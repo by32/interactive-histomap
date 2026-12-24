@@ -1,0 +1,4 @@
+{
+  "_about": "Why a state that exists before and after is missing in between. Shown in the app, and required by tests/data.unit.ts for every gap in a ribbon band. Years are the first and last missing year.",
+  "gaps": {}
+}
