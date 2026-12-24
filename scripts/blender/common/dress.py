@@ -183,7 +183,7 @@ class Body:
         lo, hi = t.min(axis=0), t.max(axis=0)
         return (lo + hi) / 2, (hi - lo) / 2
 
-    def skirt(self, top, hem, color, pad=0.03, flare=0.05, rings=7, segments=20, sway=0.65, colour_at=None):
+    def skirt(self, top, hem, color, pad=0.03, flare=0.05, rings=7, segments=20, sway=0.65, colour_at=None, metal=0.0):
         """A skirt lofted from the body's sections, from `top` down to `hem`
         (three-local heights), `pad` clear of the body and flaring by `flare`
         at the hem. Its lower sides follow the legs a little as they swing."""
@@ -209,7 +209,7 @@ class Body:
         verts = np.array(verts)
         color = _colour(color) if colour_at is None else np.array([_colour(colour_at(v)) for v in verts])
         # lofted at the resolution asked for: decimating it would tear it open
-        return Part(to_blender(verts), tris, color, np.array(gaits), 0.0, 1.0, decimate=False)
+        return Part(to_blender(verts), tris, color, np.array(gaits), metal, 1.0, decimate=False)
 
 
 def decimate(part, ratio):

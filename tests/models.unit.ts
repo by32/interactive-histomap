@@ -48,6 +48,16 @@ test('every formation has a near and far model with the rig attributes', async (
   }
 })
 
+test('a levy\'s tunics and trousers are marked for dyeing, and no one else\'s are', async () => {
+  const meshes = await loadModels()
+  for (const g of GROUPS) for (const lod of ['LOD0', 'LOD1']) {
+    const metal = new Set(Array.from(meshes.get(`${g.id}_${lod}`)!.getAttribute('_metal').array as Float32Array))
+    const levy = g.id === 'host' || g.id === 'medes'
+    expect([metal.has(-1), metal.has(-2)], `${g.id}_${lod}`).toEqual([levy, levy])
+    expect([...metal].filter((m) => m < 0 && m !== -1 && m !== -2)).toEqual([])
+  }
+})
+
 /** The figure as a distant viewer sees it: the extent of the body and its
  * shield (not the spear or the hidden sword) and its mean colour by area. */
 function appearance(geo: THREE.BufferGeometry) {
