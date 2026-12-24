@@ -185,7 +185,7 @@ export const STAGES: Stage[] = [
     kicker: 'The Persian camp',
     title: 'Xerxes waits at Trachis',
     text:
-      'The Great King camps on the Spercheios plain beneath Trachis, across the river Asopos. Herodotus counts 1,700,000 fighting men; modern estimates run from 70,000 to 300,000, and any of them dwarfs the 7,000 Greeks. A mounted scout rides up to the pass and reports Spartans exercising and combing their long hair. Demaratus, the exiled Spartan king in Xerxes’ train, explains what it means: they are preparing to die. Xerxes waits four days for the Greeks to run away.',
+      'The Great King camps on the Spercheios plain beneath Trachis, across the river Asopos. Herodotus counts 1,700,000 foot soldiers; modern estimates run from 70,000 to 300,000, and any of them dwarfs the 7,000 Greeks. A mounted scout rides up to the pass and reports Spartans exercising and combing their long hair. Demaratus, the exiled Spartan king in Xerxes’ train, explains what it means: they are preparing to die. Xerxes waits four days for the Greeks to run away.',
     camera: { pos: [-1250, -1700, 520], target: [-2900, -500, 40] },
     light: 'day',
     units: { ...greeksAtWall, ...persianCamp },
@@ -205,7 +205,7 @@ export const STAGES: Stage[] = [
     kicker: 'Day one',
     title: 'The Medes are thrown back',
     text:
-      'On the fifth day Xerxes attacks. The Medes and Cissians come first and, in Herodotus’ word, are <em>butchered</em>: on a front a few dozen men wide, numbers count for nothing, and Greek spears out-reach Persian ones. The allied contingents fight in rotation, city by city, and the Spartans stage feigned retreats that draw the Persians on to their spears. When told that Persian arrows would hide the sun, the Spartan Dieneces answered that they would fight in the shade.',
+      'On the fifth day Xerxes attacks. The Medes and Cissians come first and, in Herodotus’ words, are <em>roughly handled</em>: on a front a few dozen men wide, numbers count for nothing, and Greek spears out-reach Persian ones. The allied contingents fight in rotation, city by city, and the Spartans stage feigned retreats that draw the Persians on to their spears. When told that Persian arrows would hide the sun, the Spartan Dieneces answered that they would fight in the shade.',
     camera: { pos: [-470, -560, 120], target: [-160, -250, 5] },
     light: 'day',
     moment: 28,
@@ -310,7 +310,7 @@ export const STAGES: Stage[] = [
       phocians: PHOCIAN_REFUGE,
       host: block(-900, EAST, 70, 2.8),
       medes: block(-1500, EAST, 44, 2.6),
-      immortals: { kind: 'column', t0: 0.78, t1: 0.995, abreast: 3, march: 0.003 },
+      immortals: { kind: 'column', t0: 0.66, t1: 0.875, abreast: 3, march: 0.003 },
     },
   },
   {

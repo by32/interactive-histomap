@@ -1,10 +1,19 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+/** What goes wrong on the page as it runs. A shader that does not compile throws nothing: three.js says so in the console, and draws nothing. */
+function faults(page: Page): string[] {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && m.text().includes('THREE.')) errors.push(m.text())
+  })
+  return errors
+}
 
 // the walkthrough is a second page of the site: a three.js scene with a
 // scripted tour and a seekable film of the whole battle
 test('the Thermopylae page opens on the film and returns to the walkthrough', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  const errors = faults(page)
   await page.goto('thermopylae.html')
   await expect(page).toHaveTitle(/Thermopylae/)
   await expect(page.locator('body.ready')).toBeAttached({ timeout: 30_000 })
@@ -32,8 +41,7 @@ test('the Thermopylae page opens on the film and returns to the walkthrough', as
 test('the walkthrough steps through its scenes', async ({ page }) => {
   // many steps and both topographies against software WebGL: give it room
   test.setTimeout(360_000)
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  const errors = faults(page)
   await page.goto('thermopylae.html#s=1')
   await expect(page.locator('body.ready')).toBeAttached({ timeout: 30_000 })
   await expect(page.locator('#stage-title')).toHaveText('The Hot Gates')
@@ -86,8 +94,7 @@ test('the walkthrough steps through its scenes', async ({ page }) => {
 test('the Blender assets load: soldiers, baked terrain, scenery, stills and the rendered film', async ({ page }) => {
   // loads the GLB and both terrain textures into software WebGL: give it room
   test.setTimeout(360_000)
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  const errors = faults(page)
   await page.goto('thermopylae.html#s=3')
   await expect(page.locator('body')).toHaveAttribute('data-soldiers', 'blender', { timeout: 30_000 })
   await expect(page.locator('body')).toHaveAttribute('data-terrain', 'baked', { timeout: 60_000 })

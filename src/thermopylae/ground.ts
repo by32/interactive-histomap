@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { fbm, smooth, shoreline, stripZ, KOLONOS } from './terrain'
 import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
+import { inMountainShade } from './mountain-shade'
 
 /**
  * What lies on the ground: how much bare rock and how much worn earth or
@@ -66,15 +67,38 @@ export async function loadGround(base: string, anisotropy: number) {
 }
 
 /** a tile starts to fade at this many of its own widths from the eye, and is gone at the second */
-export const TILE_FADE = [22, 80] as const
+export const TILE_FADE = [16, 56] as const
 /** how upright the ground's normal is where the bedded cliff begins, and where it has taken over */
 export const STEEP = [0.71, 0.55] as const
-const f = (n: number) => n.toFixed(4)
 const GLSL_BEDS = (p: string) => `(.035 * ${p}.x + 2.6 * sin(${p}.x * .037 + ${p}.z * .021) + 1.2 * sin(${p}.x * .113 - ${p}.z * .087))`
+const f = (n: number) => n.toFixed(4)
+/** the sea's clock, seconds: the waves run up the sand by it */
+export const SEA_TIME = { value: 0 }
+/** heights over the sea, metres: how far up the sand is wet, from soaked to dry, and how high a wave runs, on the whole and either way */
+export const WET = [0.2, 0.46] as const
+export const RUN = [0.11, 0.075] as const
+/** The strip the sea wets. `gritty` is the scan's own light and dark there, which frays every edge. */
+const GLSL_SHORE = `
+  float shoreWet = 0.0;
+  void shore(inout vec3 colour, vec3 P, float gritty) {
+    if (P.y > .8) return;
+    float wander = sin(P.x * .11 + 2.1 * sin(P.x * .043));
+    float tide = P.y - .035 * wander - .05 * gritty;
+    float run = ${f(RUN[0])} + ${f(RUN[1])} * sin(waterTime * .62 + P.x * .06 + 1.7 * wander);
+    float foot = max(.012, fwidth(P.y));
+    shoreWet = 1.0 - smoothstep(${f(WET[0])}, ${f(WET[1])}, tide);
+    // wet sand is darker; the last of the wave lies on it as a film of water, with foam at its lip
+    colour *= mix(1.0, .56, shoreWet);
+    float under = 1.0 - smoothstep(run - foot, run + foot, tide);
+    colour = mix(colour, vec3(.20, .23, .17), under * .4);
+    float lip = under * smoothstep(run - .045 - foot, run - foot * .5, tide) * smoothstep(-.35, .25, gritty + .3 * wander);
+    colour = mix(colour, vec3(.78, .80, .76), lip * .7 * min(1.0, .06 / foot));
+  }
+`
 const GLSL_COMMON = `
   varying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;
   uniform sampler2D cliffMap, cliffBump, rockMap, rockBump, grassMap, grassBump, dirtMap, dirtBump;
-  uniform float frugal;
+  uniform float frugal, waterTime;
   vec3 groundOffset; float groundFar;
   // Tiles are picked apart by blending two sizes of the same scan, the larger turned on its side.
   // Each size fades to plain colour once it is too far off to show anything but its repeats.
@@ -94,7 +118,7 @@ const GLSL_COMMON = `
   }
   float courseShift(float y) { return ${f(GROUND_LAYERS.cliff)} * fract(sin(floor(y / ${f(GROUND_LAYERS.cliff)}) * 12.9898) * 43758.5453); }
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
-`
+${GLSL_SHORE}`
 const GLSL_COLOUR = `
   {
     vec3 P = vGround, N = normalize(vGroundNormal);
@@ -143,6 +167,7 @@ const GLSL_COLOUR = `
     }
     float r = smoothstep(.25, .75, rockW + (lum(rock) - lum(soft)) * .22);
     diffuseColor.rgb *= mix(soft, rock, r);
+    shore(diffuseColor.rgb, P, lum(soft) - 1.0);
     groundOffset = mix(softN, rockN, r);
   }
 `
@@ -159,7 +184,7 @@ export const shadowReach = { value: 1 }
 export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, FIRELIGHT, { shadowReach, frugal: frugalGround })
+    Object.assign(shader.uniforms, uniforms, FIRELIGHT, { shadowReach, frugal: frugalGround, waterTime: SEA_TIME })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 cover;\nvarying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal); vCover = cover;')
@@ -173,11 +198,13 @@ export function groundMaterial() {
         #endif
         return mix( 1.0, shadow, shadowIntensity );`))
       .replace('#include <color_fragment>', `#include <color_fragment>\n${GLSL_COLOUR}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .42, shoreWet);')
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(normalize(vGroundNormal) + groundOffset), 0.0)).xyz);`)
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vGround);\n#include <opaque_fragment>')
+    inMountainShade(shader, 'vGround')
   }
-  material.customProgramCacheKey = () => 'scanned-ground-v7'
+  material.customProgramCacheKey = () => 'scanned-ground-v8'
   return material
 }
 
@@ -204,9 +231,12 @@ export function stoneMaterial(color: number, size = 1.6) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 sw = pow(abs(normalize(vStoneNormal)), vec3(4.0)); sw /= sw.x + sw.y + sw.z;
         vec3 sp = vStone / ${f(size)};
-        diffuseColor.rgb *= vShade * 2.0 * (texture2D(rockMap, sp.zy).rgb * sw.x + texture2D(rockMap, sp.xz).rgb * sw.y + texture2D(rockMap, sp.xy).rgb * sw.z);`)
+        diffuseColor.rgb *= vShade * 2.0 * (texture2D(rockMap, sp.zy).rgb * sw.x + texture2D(rockMap, sp.xz).rgb * sw.y + texture2D(rockMap, sp.xy).rgb * sw.z);
+        // wet to the height the waves reach
+        diffuseColor.rgb *= mix(.58, 1.0, smoothstep(.25, .5, vStone.y));`)
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vStone);\n#include <opaque_fragment>')
+    inMountainShade(shader, 'vStone')
   }
-  material.customProgramCacheKey = () => `stone-v2-${size}`
+  material.customProgramCacheKey = () => `stone-v3-${size}`
   return material
 }

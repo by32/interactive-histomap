@@ -52,6 +52,8 @@ interface Layout {
   /** x, y, z, heading per figure */
   data: Float32Array
   visible: boolean
+  /** how far grown its figures are, 0 to 1, where a move was cut short as they came or went */
+  size?: number
   /** path fractions per figure for marching columns */
   t?: Float32Array
   march?: number
@@ -312,6 +314,22 @@ export function layoutHash(group: number, placement: Placement, h = 0x811c9dc5):
 export const formationHash = (units: Record<string, Placement>) =>
   GROUPS.reduce((h, def, g) => layoutHash(g, units[def.id] ?? { kind: 'hidden' }, h), 0x811c9dc5)
 
+/** A line along the coast, looked up instead of worked out: every man asks for it in every frame of a move. */
+function along(line: (x: number) => number) {
+  const start = -4000, step = 2, last = 4000
+  const known = Float32Array.from({ length: last + 1 }, (_, i) => line(start + i * step))
+  return (x: number) => {
+    const at = Math.min(last - 1e-3, Math.max(0, (x - start) / step)), i = Math.floor(at)
+    return known[i] + (known[i + 1] - known[i]) * (at - i)
+  }
+}
+const footAt = along(cliffFoot), shoreAt = along(shoreline)
+/** how far across the pass a place is, from the foot of the cliff (0) to the sea (1); less than 0 is up the slope */
+const across = (x: number, z: number) => (z - footAt(x)) / (shoreAt(x) - footAt(x))
+
+/** how far along the path a marching column goes before it halts */
+const COLUMN_REACH = 0.12
+
 /* ---------- the armies ---------- */
 /** A disc under each man, sharing his pose so it follows him down when he falls. */
 function groundShade(motion: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, battle: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
@@ -343,6 +361,8 @@ function contactShade() {
 const TRANSITION_S = 3.0
 /** radians of stride a second in the walkthrough, where men march on the spot's clock */
 const WALK_CADENCE = 6.2
+/** the ground a man covers at full stride in the time a step's move takes, metres */
+const FULL_STRIDE = (STRIDE * WALK_CADENCE * TRANSITION_S) / (Math.PI * 2)
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 /** Film moves start from rest and come to rest, unless they run on into the next
  * move or a cut: speeding up from standing (starting speed 0, arriving at the
@@ -351,6 +371,11 @@ const easeIn = (t: number) => t * t * (2 - t)
 const easeOut = (t: number) => 1 - easeIn(1 - t)
 const easeBoth = (t: number) => t * t * (3 - 2 * t)
 const linear = (t: number) => t
+/** how far grown the figures are `k` of the way from one arrangement to the next: an army comes and goes by its size */
+const grown = (from: Layout, to: Layout, k: number) => {
+  const a = from.visible ? from.size ?? 1 : 0, b = to.visible ? 1 : 0
+  return a + (b - a) * k
+}
 /** where a placement stands, whichever way its men face */
 const ground = (p: Placement | undefined) => JSON.stringify(p ? { ...p, face: undefined } : { kind: 'hidden' })
 
@@ -363,6 +388,9 @@ interface Army {
   to: Layout
   /** how each man stood when the walkthrough's step began: four numbers a man, as battlePose gives */
   stance: Float32Array
+  /** how much each man walked then, and where in their stride the men were, radians */
+  strode: Float32Array
+  phase: number
   seed: number
   /** progress of the current film move, eased */
   k: number
@@ -434,7 +462,7 @@ export class Armies {
       shade.boundingSphere = mesh.boundingSphere
       shade.renderOrder = 3
       this.shades.add(shade)
-      this.armies.push({ def, mesh, shade, from: hidden, to: hidden, stance: new Float32Array(def.count * 4), seed, k: 1, detail, matrices })
+      this.armies.push({ def, mesh, shade, from: hidden, to: hidden, stance: new Float32Array(def.count * 4), strode: new Float32Array(def.count), phase: 0, seed, k: 1, detail, matrices })
       this.root.add(mesh)
     })
     this.apply()
@@ -477,6 +505,10 @@ export class Armies {
       // start from where the figures currently stand
       a.from = this.snapshot(a)
       a.stance.set(a.mesh.geometry.getAttribute('battle').array)
+      const motion = a.mesh.geometry.getAttribute('motion')
+      for (let i = 0; i < a.def.count; i++) a.strode[i] = motion.getY(i)
+      const phase = this.strideClock.value + motion.getZ(0)
+      a.phase = Math.atan2(Math.sin(phase), Math.cos(phase))
       a.to = layoutFor(a.def, units[a.def.id] ?? { kind: 'hidden' }, a.seed)
     }
     this.progress = snap ? 1 : 0
@@ -545,13 +577,15 @@ export class Armies {
     this.apply()
   }
 
-  /** the current interpolated layout, so an interrupted move continues smoothly */
+  /** where the men now stand and how far grown they are, so an interrupted move continues smoothly */
   private snapshot(a: Army): Layout {
-    const k = ease(this.progress)
-    const n = a.def.count
-    const data = new Float32Array(n * 4)
-    for (let i = 0; i < n * 4; i++) data[i] = a.from.data[i] + (a.to.data[i] - a.from.data[i]) * k
-    return { data, visible: a.to.visible || (a.from.visible && k < 1) }
+    const k = ease(this.progress), size = grown(a.from, a.to, k)
+    const data = new Float32Array(a.def.count * 4), pos = new THREE.Vector3()
+    for (let o = 0; o < data.length; o += 4) {
+      data[o + 3] = this.place(a.from, a.to, k, o / 4, pos)
+      pos.toArray(data, o)
+    }
+    return { data, visible: size > 0.001, size }
   }
 
   /** seconds since the walkthrough's step began, stopped while a still holds it */
@@ -579,7 +613,7 @@ export class Armies {
     let marching = false
     for (const a of this.armies) {
       if (a.to.march && a.to.visible) {
-        placeColumn(a.to, Math.min(0.12, a.to.march * this.stageTime))
+        placeColumn(a.to, Math.min(COLUMN_REACH, a.to.march * this.stageTime))
         marching = true
       }
     }
@@ -626,7 +660,17 @@ export class Armies {
     pos.set(a[o] + (b[o] - a[o]) * k, a[o + 1] + (b[o + 1] - a[o + 1]) * k, a[o + 2] + (b[o + 2] - a[o + 2]) * k)
     const turn = b[o + 3] - a[o + 3]
     const heading = a[o + 3] + Math.atan2(Math.sin(turn), Math.cos(turn)) * k
-    if (this.filmProgress === null) return heading
+    if (this.filmProgress === null) {
+      if (from.visible && to.visible && k > 0 && k < 1) {
+        // the coast bends, and a straight line from one step's place to the next's runs over the bay:
+        // he keeps his place between cliff and sea, and that is what goes from the one to the other
+        const f = across(a[o], a[o + 2]), g = across(b[o], b[o + 2])
+        if (Math.min(f, g) > -1 && Math.max(f, g) < 1) pos.z = footAt(pos.x) + (f + (g - f) * k) * (shoreAt(pos.x) - footAt(pos.x))
+        // and he walks on the ground, not through the mountain
+        pos.y = Math.max(0, drawnHeight(pos.x, pos.z)) + (a[o + 1] - Math.max(0, drawnHeight(a[o], a[o + 2]))) * (1 - k)
+      }
+      return heading
+    }
     if (from.t && to.t) {
       // Interpolate distance along the trail, never a chord through the mountain.
       pathAt(from.t[i] + (to.t[i] - from.t[i]) * k, pos, tmpD)
@@ -688,15 +732,15 @@ export class Armies {
     const pose = new THREE.Vector4(), stance = new THREE.Vector4()
     const lo = new THREE.Vector3(), hi = new THREE.Vector3(), normal = new THREE.Vector3()
     const lie = new THREE.Quaternion(), slope = new THREE.Quaternion()
+    // men set off within a few steps, and pull up before the move ends
+    const setOff = Math.min(1, this.progress * 8), pullUp = Math.min(1, (1 - this.progress) * 6)
     for (const [ai, a] of this.armies.entries()) {
       const { from, to, mesh } = a
       const k = this.filmProgress === null ? staged : a.k
       const motion = mesh.geometry.getAttribute('motion') as THREE.InstancedBufferAttribute
       const battle = mesh.geometry.getAttribute('battle') as THREE.InstancedBufferAttribute
       const n = a.def.count
-      const fromS = from.visible ? 1 : 0
-      const toS = to.visible ? 1 : 0
-      const s = fromS + (toS - fromS) * k
+      const s = grown(from, to, k)
       if (s <= 0.001 && !to.visible) {
         mesh.count = a.shade.count = 0
         mesh.instanceMatrix.array.fill(0)
@@ -711,22 +755,32 @@ export class Armies {
       mesh.count = a.shade.count = n
       lo.set(Infinity, Infinity, Infinity); hi.set(-Infinity, -Infinity, -Infinity)
       for (let i = 0; i < n; i++) {
+        const o = i * 4
         // the fallen stay where they fell, whatever their formation does next
         const stood = this.filmProgress === null ? now : standsAt(now, a.def.id, i)
         const heading = stood === now ? this.place(from, to, k, i, pos) : this.placeAt(ai, i, stood, pos)
         if (this.filmProgress !== null) battlePose(now, a.def.id, i, pos.x, pose)
         else {
-          if (this.moment !== null) battlePose(this.moment, a.def.id, i, pos.x, pose)
+          // he fights as he will where he is going: who is within reach is a matter of a pace, and must not turn on his way there
+          if (this.moment !== null) battlePose(this.moment, a.def.id, i, to.data[o], pose)
           else pose.set(0, 0, 0, 0)
           // eased from the last step's stance; an army that comes into being is already in its new one, and one that goes keeps its old
           if (from.visible) pose.lerp(stance.fromArray(a.stance, i * 4), to.visible ? 1 - k : 1)
         }
         battle.setXYZW(i,pose.x,pose.y,pose.z,pose.w)
-        const o = i * 4
-        const moving = this.filmProgress !== null ? Math.hypot(to.data[o]-from.data[o],to.data[o+2]-from.data[o+2])>.1 : (k < 1 || Boolean(to.march))
-        motion.setY(i, moving && from.visible && to.visible ? (1-pose.y)*(1-pose.z)*(1-pose.x*.8) : 0)
-        // the film: his legs keep pace with the ground he covers, so his feet never skate
-        motion.setZ(i, this.filmProgress === null ? 0
+        const covers = from.visible && to.visible ? Math.hypot(to.data[o]-from.data[o],to.data[o+2]-from.data[o+2]) : 0
+        const free = (1-pose.y)*(1-pose.z)*(1-pose.x*.8)
+        if (this.filmProgress !== null) motion.setY(i, covers > .1 ? free : 0)
+        // a column marches until it halts at the end of its reach
+        else if (to.march) motion.setY(i, free * Math.min(1, Math.max(0, COLUMN_REACH / to.march - this.stageTime)))
+        else {
+          // his steps are as long as the ground asks for, taken up from whatever his legs were doing before
+          const walk = covers > .1 ? Math.min(1, covers / FULL_STRIDE) * pullUp * free : 0
+          motion.setY(i, a.strode[i] + (walk - a.strode[i]) * setOff)
+        }
+        // the film: his legs keep pace with the ground he covers, so his feet never skate;
+        // the walkthrough: each step's clock starts afresh, and his stride comes round to it from where it was
+        motion.setZ(i, this.filmProgress === null ? (to.march ? 0 : a.phase * (1 - this.progress))
           : (this.filmWalked[ai][this.filmIndex][i] + k * this.filmStep[ai][this.filmIndex][i]) * Math.PI * 2 / STRIDE)
         // shortest-way heading interpolation
         q.setFromAxisAngle(up, heading)

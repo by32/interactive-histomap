@@ -134,9 +134,14 @@ light with the page's own sun, sky, ground, plants and sea; `common/finish.py` t
 page's haze, dust, smoke, flames, bloom, tone curve and grade to each picture. When a step settles and the camera has not been
 touched, the still fades in over the live view (**Cinematic** chip, `C` key, `#c=0` to turn it
 off); any drag or scroll returns to the live scene. A still is shown only while it lines up:
-its step fingerprint (camera, formations, terrain, field of view) must match, the camera must
-be at the step's viewpoint, and the window may be no wider than the render (1920×810, 2.37:1).
-Marching columns hold at the moment the still was taken.
+its step fingerprint (camera, formations, terrain, field of view, the moment it shows, the dyes
+and the look) must match, the camera must be at the step's viewpoint, and the window may be no
+wider than the render (1920×810, 2.37:1). Marching columns hold at the moment the still was taken.
+
+**After changing the look**, raise `LOOK` in `src/thermopylae/fingerprint.ts` by one, then render
+both the stills and the film again. That means any change to models, materials, light or effects,
+on the page or only in `scripts/blender/`. It is the one part of the fingerprints that must be
+changed by hand: without it, old pictures still count as current and are shown over the new scene.
 
 **The rendered film.** `.github/workflows/render-film.yml` renders the page's 192-second
 battle film in Cycles on a farm of GitHub-hosted runners. It is manually dispatched from the
@@ -145,7 +150,9 @@ estimated one to one and a half minutes a frame on a 4-core runner, night scenes
 with a lighter path budget than the stills; four to six hours for the whole film), then stitched into MP4 and WebM with a poster and chapter track, published as the
 `thermopylae-film` release and deployed with the site (a cut with `frames` set is never
 published; `publish-film.yml` publishes a finished run's film later). The Pages deploy downloads
-that release into the site, and the film controls then offer a **Cycles render** button. Try a short cut first (frames `1440-1679`, the
+that release into the site, and the film controls then offer a **Cycles render** button, as long as
+the film's fingerprint (its keys, chapters, formations, camera path, field of view, light keys, terrain, the dyes
+and the look) still matches the page. Try a short cut first (frames `1440-1679`, the
 night march, with 4 shards). On a machine with a GPU the same frames render locally:
 
 ```sh
@@ -153,6 +160,10 @@ npm run export:scene -- --film 0-4607
 node scripts/thermopylae/blender.mjs film --start 0 --end 4607 --device OPTIX   # or CUDA, HIP, METAL
 node scripts/thermopylae/stitch.mjs    # needs ffmpeg
 ```
+
+To render at a height other than 720, add the same `--height` to both the export and the `film`
+command, and the matching `--width` to `film`: far torches are thinned to suit the height, and
+`film` stops if the two differ.
 
 ## Development
 

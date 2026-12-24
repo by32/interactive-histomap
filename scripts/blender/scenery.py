@@ -33,8 +33,8 @@ LOCK = "scripts/blender/scenery.lock.json"
 LAYERS = {
     "cliff": ("cliff_side", 0.22, 0.55),
     "rock": ("rock_boulder_dry", 0.35, 0.6),
-    "grass": ("aerial_grass_rock", 0.22, 0.55),
-    "dirt": ("dry_ground_rocks", 0.3, 0.7),
+    "grass": ("aerial_grass_rock", 0.22, 0.9),
+    "dirt": ("dry_ground_rocks", 0.3, 0.95),
 }
 MODELS = ["island_tree_01", "island_tree_02", "searsia_lucida", "grass_medium_01", "grass_medium_02",
           "namaqualand_boulder_03", "namaqualand_boulder_05", "namaqualand_boulders_01", "namaqualand_rocks_01", "rock_07"]
@@ -132,7 +132,8 @@ def ground(known):
         c = to_linear(read_image(texture_file(name, "Diffuse", known))[:, :, :3].astype(np.float64))
         lum = c @ np.array([0.2126, 0.7152, 0.0722])
         c = lum[:, :, None] * (1 - hue) + c / c.mean(axis=(0, 1)) * lum.mean() * hue
-        broad = tile_blur(c, c.shape[0] / 14)
+        # the finer the blotches evened out, the less there is for the eye to find again a tile further on
+        broad = tile_blur(c, c.shape[0] / (28 if even > 0.8 else 14))
         c = c / (broad / broad.mean(axis=(0, 1))) ** even
         c = c / c.mean(axis=(0, 1))
         write_image(f"{OUT}/{layer}.webp", to_srgb(np.clip(c / 2, 0, 1)), 74)

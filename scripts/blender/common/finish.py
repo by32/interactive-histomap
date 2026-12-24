@@ -155,6 +155,7 @@ def haze(image, mist, alpha, depth, sky, light, view):
     return image * (1 - k)[..., None] + fog * (k * a)[..., None] + sky
 
 
+DUST_WIDE, DUST_TALL = 1.15, 0.62  # effects.ts' DUST_SHAPE
 BODY = np.array([[0.66, 0.55, 0.40], [0.40, 0.38, 0.36], [0.93, 0.95, 0.96]])
 
 
@@ -176,7 +177,8 @@ def puffs(image, depth, rows, view, light, sheets):
         opacity *= float(smoothstep(3.0, 14.0, np.linalg.norm(c)))
         if d < 2 or opacity < 0.002:
             continue
-        at = view.card(c, size * 0.5 * 1.4143)
+        wide_by, tall_by = (DUST_WIDE, DUST_TALL) if kind < 0.5 else (1.0, 1.0)
+        at = view.card(c, size * 0.5 * 1.4143 * wide_by)
         if at is None:
             continue
         where, qx, qy = at
@@ -185,7 +187,7 @@ def puffs(image, depth, rows, view, light, sheets):
             continue
         # back to the puff's own turned square
         co, si = math.cos(turn), math.sin(turn)
-        qx, qy = qx * 1.4143, qy * 1.4143
+        qx, qy = qx * 1.4143, qy * 1.4143 * wide_by / tall_by
         ax, ay = co * qx + si * qy, -si * qx + co * qy
         inside = (np.abs(ax) < 1) & (np.abs(ay) < 1)
         cell = int(seed * 3.999)

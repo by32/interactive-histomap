@@ -6,6 +6,7 @@ import { plantTrees, plantShrubs, plantStones, grassTiles, grassOf, GRASS_TILE, 
 import { unhurried } from './device'
 import { stoneMaterial } from './ground'
 import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
+import { inMountainShade } from './mountain-shade'
 
 /** Metres on a side of one patch of scenery: the unit that is culled and changes detail. */
 const PATCH = 320
@@ -52,11 +53,12 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
   const material = new THREE.MeshStandardMaterial({ map: atlas, color: new THREE.Color(...options.tint), vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, alphaTest: 0.38, envMapIntensity: options.upright ? 1 : 0.6 })
   material.alphaToCoverage = true
   const vertex = (source: string) => source
-    .replace('#include <common>', `#include <common>\nuniform float wind;\nvarying float vSolid; varying float vLeafTint; varying float vTall; varying vec3 vStand;${options.fade ? '\nuniform vec4 fade;' : ''}`)
+    .replace('#include <common>', `#include <common>\nuniform float wind;\nvarying float vSolid; varying float vLeafTint; varying float vTall; varying vec4 vStand;${options.fade ? '\nuniform vec4 fade;' : ''}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vSolid = step(uv.x, -.5); vTall = position.y;
       vec3 stand = instanceMatrix[3].xyz;
-      vStand = vec3(stand.x, position.y * length(instanceMatrix[1].xyz), stand.z);
+      float rise = position.y * length(instanceMatrix[1].xyz);
+      vStand = vec4(stand.x, rise, stand.z, stand.y + rise);
       vLeafTint = fract(sin(dot(stand.xz, vec2(12.9898, 78.233))) * 43758.5453);
       ${options.fade ? 'transformed *= 1.0 - smoothstep(fade.z * .72, fade.z, distance(stand.xz, fade.xy));' : ''}
       transformed.xz += (1.0 - vSolid) * position.y * ${options.sway.toFixed(3)} * vec2(sin(wind * 1.3 + stand.x * .11 + position.x), cos(wind * 1.1 + stand.z * .13 + position.z));`)
@@ -68,9 +70,9 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
       if (m === material) Object.assign(shader.uniforms, FIRELIGHT)
       shader.vertexShader = vertex(shader.vertexShader)
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vSolid; varying float vLeafTint; varying float vTall; varying vec3 vStand;${m === material ? GLSL_FIRELIGHT : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vSolid; varying float vLeafTint; varying float vTall; varying vec4 vStand;${m === material ? GLSL_FIRELIGHT : ''}`)
         // torches below light the undersides of a crown, less the higher it goes
-        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vStand) * 1.6 * exp(-max(0.0, vStand.y - 3.0) / 4.5);\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vStand.xyz) * 1.6 * exp(-max(0.0, vStand.y - 3.0) / 4.5);\n#include <opaque_fragment>')
         // small leaves vanish in the mipmaps: hold their coverage as they shrink
         .replace('#include <map_fragment>', `
           vec4 leaf = texture2D(map, vMapUv);
@@ -88,8 +90,9 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
         .replace('#include <alphatest_fragment>', options.upright && m === material ? 'diffuseColor.a = smoothstep(.1, .75, diffuseColor.a);\nif (diffuseColor.a < .04) discard;' : '#include <alphatest_fragment>')
         // both faces of a leaf take the light the crown does, and some comes through
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nnormal = ${options.upright ? 'normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)' : 'normalize(vNormal)'};`)
+      if (m === material) inMountainShade(shader, 'vStand.xwz')
     }
-    m.customProgramCacheKey = () => `leaf-v9-${options.sway}-${options.hold}-${Boolean(options.fade)}-${m.type}`
+    m.customProgramCacheKey = () => `leaf-v10-${options.sway}-${options.hold}-${Boolean(options.fade)}-${m.type}`
   }
   return { material, depth }
 }
