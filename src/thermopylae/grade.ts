@@ -14,7 +14,8 @@ export const GRADE = {
       vec3 c = clamp(texel.rgb, 0.0, 1.0);
       c = mix(c, c * c * (3.0 - 2.0 * c), .5);
       float l = dot(c, vec3(.2126, .7152, .0722));
-      c = mix(vec3(l), c, 1.22);
+      // the eye loses colour in the dark
+      c = mix(vec3(l), c, mix(.72, 1.22, smoothstep(.03, .3, l)));
       c += mix(vec3(-.008, .0, .016), vec3(.006, .002, -.004), smoothstep(.15, .75, l));
       vec2 q = (vUv - .5) * vec2(1.05, 1.0);
       c *= 1.0 - .55 * dot(q, q) * smoothstep(.25, .75, length(q));

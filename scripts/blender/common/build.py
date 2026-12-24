@@ -1,9 +1,13 @@
 """Builds scene objects in Blender from the exported description."""
-import math
+import json
+import struct
+
 import bpy
 import numpy as np
 
 from .coords import points_to_blender
+
+SCENERY = "public/thermopylae/scenery/scenery.glb"
 
 
 def mesh_from_arrays(name, pos_blender, tris, uv=None, colors=None, smooth=True):
@@ -40,38 +44,13 @@ def terrain(data, key):
     tris = data.u32(t["idx"]).reshape(-1, 3)
     uv = data.f32(t["uv"]).reshape(-1, 2)
     col = data.f32(t["col"]).reshape(-1, 3)
-    return mesh_from_arrays(t["name"], pos, tris, uv=uv, colors=col)
+    return with_cover(mesh_from_arrays(t["name"], pos, tris, uv=uv, colors=col), data.f32(t["cover"]))
 
 
-def _icosphere(subdiv=1):
-    import bmesh
-
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
-    bmesh.ops.triangulate(bm, faces=bm.faces)
-    v = np.array([vv.co[:] for vv in bm.verts], dtype=np.float64)
-    f = np.array([[vv.index for vv in face.verts] for face in bm.faces], dtype=np.int64)
-    bm.free()
-    return v, f
-
-
-def forest(data, name="forest"):
-    """One mesh of oak canopies (three overlapping crowns, as on the page) for every tree."""
-    info = data["scenery"]["forest"]
-    mats = data.f32(info["mat"]).reshape(-1, 4, 4).transpose(0, 2, 1)  # column-major -> row-major
-    v, f = _icosphere(1)
-    # crowns in three.js-local coordinates, as buildForest() draws them
-    crowns = [
-        (np.array([4.2, 4.2 * 0.72, 4.2]), np.array([0, 7.2, 0])),
-        (np.array([4.2 * 0.75, 4.2 * 0.72 * 0.8, 4.2 * 0.7]), np.array([2.5, 7.2 * 0.8 - 0.5, 1.4])),
-        (np.array([4.2 * 0.6, 4.2 * 0.72 * 0.65, 4.2 * 0.8]), np.array([-2, 7.2 * 0.65 - 0.4, -1.6])),
-    ]
-    local = np.concatenate([v * s + c for s, c in crowns])  # three.js-local (x, y, z)
-    faces = np.concatenate([f + i * len(v) for i in range(len(crowns))])
-    homo = np.concatenate([local, np.ones((len(local), 1))], axis=1)
-    world = np.einsum("tij,vj->tvi", mats, homo)[:, :, :3].reshape(-1, 3)
-    tris = (faces[None, :, :] + (np.arange(len(mats)) * len(local))[:, None, None]).reshape(-1, 3)
-    return mesh_from_arrays(name, points_to_blender(world), tris)
+def with_cover(obj, cover):
+    """How much of each point is bare rock, and how much worn earth (ground.ts coverAt)"""
+    obj.data.attributes.new("cover", "FLOAT2", "POINT").data.foreach_set("vector", cover)
+    return obj
 
 
 def ring(data):
@@ -79,107 +58,144 @@ def ring(data):
     r = data["ring"]
     pos = points_to_blender(data.f32(r["pos"]))
     tris = data.u32(r["idx"]).reshape(-1, 3)
-    col = data.f32(r["col"]).reshape(-1, 3)
-    return mesh_from_arrays("ring", pos, tris, colors=col)
+    return with_cover(mesh_from_arrays("ring", pos, tris, colors=data.f32(r["col"]).reshape(-1, 3)), data.f32(r["cover"]))
 
 
 def skirt(data):
     """The heightfield out to the horizon, coloured by height like the page's palette."""
     s = data["skirt"]
     pos3 = data.f32(s["pos"]).reshape(-1, 3)
-    y = pos3[:, 1]
-    sea = np.array([0.1, 0.16, 0.12])
-    sand = np.array([0.55, 0.45, 0.28])
-    grass = np.array([0.2, 0.24, 0.09])
-    rock = np.array([0.33, 0.3, 0.25])
-    t_sand = np.clip(y / 2.0, 0, 1)[:, None]
-    t_rock = np.clip((y - 60) / 500, 0, 1)[:, None]
-    col = np.where(y[:, None] < 0, sea, sand * (1 - t_sand) + grass * t_sand)
-    col = col * (1 - t_rock) + rock * t_rock
-    tris = data.u32(s["idx"]).reshape(-1, 3)
-    return mesh_from_arrays("skirt", points_to_blender(pos3), tris, colors=col.astype(np.float32))
+    y = pos3[:, 1:2]
+    grass, rock = np.array([0.184, 0.171, 0.080]), np.array([0.371, 0.342, 0.279])
+    t = np.clip((y - 60) / 500, 0, 1)
+    col = grass * (1 - t) + rock * t
+    obj = mesh_from_arrays("skirt", points_to_blender(pos3), data.u32(s["idx"]).reshape(-1, 3), colors=col.astype(np.float32))
+    return with_cover(obj, np.concatenate([t, np.zeros_like(t)], axis=1).astype(np.float32).ravel())
 
 
-def planar_uv(obj):
-    """Top-down UVs over the object's footprint, for baking a heightfield's colour."""
-    me = obj.data
-    co = np.empty(len(me.vertices) * 3, dtype=np.float32)
-    me.vertices.foreach_get("co", co)
-    xy = co.reshape(-1, 3)[:, :2]
-    lo, hi = xy.min(axis=0), xy.max(axis=0)
-    uv = (xy - lo) / np.maximum(hi - lo, 1e-6)
-    idx = np.empty(len(me.loops), dtype=np.int32)
-    me.loops.foreach_get("vertex_index", idx)
-    layer = me.uv_layers.new(name="UVMap")
-    layer.data.foreach_set("uv", np.ascontiguousarray(uv[idx], dtype=np.float32).ravel())
+def placed(mats, points):
+    """Points of a model under each of the page's (column-major) matrices: copies x points x 3"""
+    m = mats.reshape(-1, 4, 4)
+    return np.einsum("tcr,vc->tvr", m[:, :3, :3], points) + m[:, None, 3, :3]
+
+
+def copies(tris, count, points):
+    return (tris[None] + (np.arange(count) * points)[:, None, None]).reshape(-1, 3)
+
+
+def own_tone(mats):
+    """Each copy's own number in 0..1, from where it stands (the page's shaders hash the same way)"""
+    x, z = mats.reshape(-1, 16)[:, 12].astype(np.float64), mats.reshape(-1, 16)[:, 14].astype(np.float64)
+    v = np.sin(x * 12.9898 + z * 78.233) * 43758.5453
+    return (v - np.floor(v))[:, None]
+
+
+def scenery_models(path=SCENERY):
+    """The scanned plants and stones as arrays, three.js-local: name -> p, uv, c, i"""
+    raw = open(path, "rb").read()
+    size = struct.unpack_from("<I", raw, 12)[0]
+    doc, blob = json.loads(raw[20 : 20 + size]), raw[28 + size :]
+    kinds = {5126: np.float32, 5123: np.uint16, 5121: np.uint8}
+
+    def read(index):
+        a = doc["accessors"][index]
+        view = doc["bufferViews"][a["bufferView"]]
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+        out = np.frombuffer(blob, dtype=kinds[a["componentType"]], count=a["count"] * width, offset=view["byteOffset"])
+        return out.reshape(-1, width) if width > 1 else out
+
+    models = {}
+    for m in doc["meshes"]:
+        prim = m["primitives"][0]
+        at = prim["attributes"]
+        models[m["name"]] = dict(p=read(at["POSITION"]), uv=read(at["TEXCOORD_0"]),
+                                 c=read(at["COLOR_0"])[:, :3] / 255.0, i=read(prim["indices"]).astype(np.int64).reshape(-1, 3))
+    return models
+
+
+def planted(name, model, mats, colours, material):
+    """One mesh of every copy of a model; colours: copies x points x 3"""
+    count, points = len(mats) // 16, len(model["p"])
+    world = placed(mats, model["p"]).reshape(-1, 3)
+    obj = mesh_from_arrays(name, points_to_blender(world), copies(model["i"], count, points), uv=np.tile(model["uv"], (count, 1)), colors=colours.reshape(-1, 3).astype(np.float32))
+    obj.data.materials.append(material)
     return obj
 
 
-def generic_meshes(data, entries, material_for):
+def scatter(data, models, entries, leaf, stone, tag=""):
+    """Every plant and stone in the entries, the ones a camera passes near in full detail"""
+    objs = []
+    for e in entries:
+        mats = data.f32(e["mat"]).reshape(-1, 16)
+        near = data.u32(e["near"]).astype(bool) if e.get("near") else np.ones(len(mats), dtype=bool)
+        kind = "tree" if e["model"].startswith("tree") else e["model"]
+        for lod, some in (("LOD0", near), ("LOD1", ~near)):
+            m = mats[some]
+            if not len(m):
+                continue
+            model, tone = models[f"{e['model']}_{lod}"], own_tone(m)[:, None]
+            if kind.startswith("rock"):
+                colours, material = np.broadcast_to(0.8 + 0.4 * tone, (len(m), len(model["p"]), 3)), stone
+            else:
+                each = np.concatenate([0.82 + 0.36 * tone, 0.88 + 0.2 * tone, 0.8 + 0.2 * tone], axis=2)
+                colours, material = model["c"][None] * each * np.array(data["look"]["foliage"][kind]["tint"]), leaf(kind)
+            obj = planted(f"{tag}{e['model']}-{lod}", model, m.ravel(), colours, material)
+            obj.visible_shadow = not kind.startswith("grass")
+            objs.append(obj)
+    return objs
+
+
+def instanced(data, info, material, smooth=False):
+    """One of the exporter's `instances`: a shape, its copies' matrices, and colours by copy or by point"""
+    mats = data.f32(info["mat"])
+    local = data.f32(info["pos"]).reshape(-1, 3)
+    tris = data.u32(info["idx"]).astype(np.int64).reshape(-1, 3) if info.get("idx") else np.arange(len(local)).reshape(-1, 3)
+    count = len(mats) // 16
+    colours = np.ones((count, len(local), 3), dtype=np.float32)
+    if info.get("tint"):
+        colours = colours * data.f32(info["tint"]).reshape(-1, 1, 3)
+    if info.get("col"):
+        colours = colours * data.f32(info["col"]).reshape(1, -1, 3)
+    obj = mesh_from_arrays(info["name"], points_to_blender(placed(mats, local).reshape(-1, 3)), copies(tris, count, len(local)), colors=colours.reshape(-1, 3), smooth=smooth)
+    obj.data.materials.append(material)
+    return obj
+
+
+def shafts(data, shape, mats, material):
+    """The page's arrows, wherever they are at one moment"""
+    local, colours = data.f32(shape["pos"]).reshape(-1, 3), data.f32(shape["col"]).reshape(-1, 3)
+    count = len(mats) // 16
+    tris = np.arange(count * len(local)).reshape(-1, 3)
+    obj = mesh_from_arrays("arrows", points_to_blender(placed(mats, local).reshape(-1, 3)), tris, colors=np.tile(colours, (count, 1)), smooth=False)
+    obj.data.materials.append(material)
+    return obj
+
+
+def generic_meshes(data, entries, material):
     objs = []
     for e in entries:
         pos = points_to_blender(data.f32(e["pos"]))
         tris = data.u32(e["idx"]).reshape(-1, 3) if e.get("idx") else np.arange(len(pos)).reshape(-1, 3)
-        obj = mesh_from_arrays(e["name"], pos, tris, smooth=False)
-        obj.data.materials.append(material_for(e))
+        colours = data.f32(e["col"]).reshape(-1, 3) if e.get("col") else np.tile(np.array(e["color"], dtype=np.float32), (len(pos), 1))
+        obj = mesh_from_arrays(e["name"], pos, tris, colors=colours, smooth=False)
+        obj.data.materials.append(material)
         objs.append(obj)
     return objs
 
 
-def tents(data, material):
-    info = data["scenery"]["tents"]
-    mats = data.f32(info["mat"]).reshape(-1, 4, 4).transpose(0, 2, 1)
-    # the page's tent: a five-sided cone, 4.2 m across and 4 m tall, apex up
-    seg = 5
-    ring = np.array([[4.2 * math.cos(2 * math.pi * k / seg), 0.0, 4.2 * math.sin(2 * math.pi * k / seg)] for k in range(seg)])
-    local = np.concatenate([ring, [[0, 4.0, 0]]])
-    faces = np.array([[k, (k + 1) % seg, seg] for k in range(seg)])
-    homo = np.concatenate([local, np.ones((len(local), 1))], axis=1)
-    world = np.einsum("tij,vj->tvi", mats, homo)[:, :, :3].reshape(-1, 3)
-    tris = (faces[None] + (np.arange(len(mats)) * len(local))[:, None, None]).reshape(-1, 3)
-    obj = mesh_from_arrays("tents", points_to_blender(world), tris, smooth=False)
+def sea(material, size=80000.0, tiles=160):
+    """The gulf, tiled: one vast triangle would be too coarse to meet the beach cleanly"""
+    line = np.linspace(-size / 2, size / 2, tiles + 1)
+    x, y = np.meshgrid(line, line)
+    pos = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], axis=1)
+    a = (np.arange(tiles)[:, None] * (tiles + 1) + np.arange(tiles)[None]).ravel()
+    tris = np.concatenate([np.stack([a, a + 1, a + tiles + 2], 1), np.stack([a, a + tiles + 2, a + tiles + 1], 1)])
+    obj = mesh_from_arrays("sea", pos, tris)
     obj.data.materials.append(material)
     return obj
 
 
-def points_as_spheres(name, pts_three, radius, material, subdiv=1):
-    """Small emissive spheres (camp fires, torches) at three.js positions."""
-    v, f = _icosphere(subdiv)
-    pts = np.asarray(pts_three, dtype=np.float64).reshape(-1, 3)
-    if not len(pts):
-        return None
-    world = (v[None] * radius + points_to_blender(pts)[:, None, :]).reshape(-1, 3)
-    tris = (f[None] + (np.arange(len(pts)) * len(v))[:, None, None]).reshape(-1, 3)
-    obj = mesh_from_arrays(name, world, tris)
-    obj.data.materials.append(material)
-    return obj
-
-
-def sea(data, material, size=80000.0):
-    """The sea surface: over the modelled extent, the terrain grid flattened to sea
-    level with the water's depth beneath each vertex; beyond it, open water."""
-    t = data["terrain"]["ancient"]
-    pos3 = data.f32(t["pos"]).reshape(-1, 3)
-    tris = data.u32(t["idx"]).reshape(-1, 3)
-    depth = np.clip(-pos3[:, 1], 0, None)
-    # keep only triangles with water over them (or touching it)
-    wet = (depth[tris] > 0).any(axis=1)
-    tris = tris[wet]
-    used, inverse = np.unique(tris, return_inverse=True)
-    flat = pos3[used].copy()
-    flat[:, 1] = 0.0
-    inner = mesh_from_arrays("sea-near", points_to_blender(flat), inverse.reshape(-1, 3), smooth=True)
-    inner.data.attributes.new("depth", "FLOAT", "POINT").data.foreach_set("value", depth[used].astype(np.float32))
-    inner.data.materials.append(material)
-    # open water beyond, a little lower so it never shows through the near sea
-    e = data["extent"]
-    h = size / 2
-    verts = [(-h, -h, -0.02), (h, -h, -0.02), (h, h, -0.02), (-h, h, -0.02)]
-    me = bpy.data.meshes.new("sea-far")
-    me.from_pydata(verts, [], [(0, 1, 2, 3)])
-    me.attributes.new("depth", "FLOAT", "POINT").data.foreach_set("value", np.full(4, 200.0, dtype=np.float32))
-    far = bpy.data.objects.new("sea-far", me)
-    bpy.context.scene.collection.objects.link(far)
-    far.data.materials.append(material)
-    _ = e
-    return inner, far
+def remove(obj):
+    me = obj.data
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(me)
