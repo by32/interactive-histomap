@@ -37,6 +37,16 @@ const DARK_BRONZE = 0x78613e
 const SKIN = 0xb38463
 const LEATHER = 0x4b3426
 
+/**
+ * Herodotus (7.61-62) gives the Persians and Medes tunics "of many colours".
+ * Under half of a levy wears its formation's own; the rest are madder, weld,
+ * undyed wool, indigo, walnut, olive and a dull purple, all greyer than they
+ * should look here: the grade brings colour back. Sent on to Blender.
+ */
+export const DYES = [0x774c3f, 0x8f7e55, 0x9e9178, 0x4a525c, 0x594b3d, 0x565a48, 0x584b4c]
+export const OWN_DYE = 0.42
+const GLSL_DYES = `vec3[${DYES.length}](${DYES.map((d) => `vec3(${new THREE.Color(d).toArray().map((v) => v.toFixed(4)).join(', ')})`).join(', ')})`
+
 function part(g: THREE.BufferGeometry, colour: number, gait = 0, metal = 0) {
   const c = new THREE.Color(colour)
   const n = g.attributes.position.count
@@ -255,6 +265,15 @@ function rigShader(vertex: string, shadow = false) {
       float tone = .76 + .46 * fract(motion.x * .7548777);
       float warm = (fract(motion.x * .5698403) - .5) * .2;
       vTint = tone * vec3(1.0 + warm, 1.0, 1.0 - warm);
+      ${shadow ? '' : `if (metal < -.5) {
+        // a levy's tunic (-1) and trousers (-2), each man's his own
+        bool legs = metal < -1.5;
+        vec2 lot = fract(motion.x * vec2(.7071068, .4142136));
+        float own = fract(dot(lot, legs ? vec2(37.1, 53.9) : vec2(43.7, 27.3)));
+        float pick = fract(dot(lot, legs ? vec2(71.3, 19.7) : vec2(61.3, 89.9)));
+        vec3 dyes[${DYES.length}] = ${GLSL_DYES};
+        if (own > ${OWN_DYE}) vColor.rgb = dyes[int(pick * ${DYES.length}.0)] * (legs ? .55 : 1.0);
+      }`}
       ${shadow ? '' : `// on the mountain at night every man walks within a pace or two of a torch
       vec3 flame = normalize(vec3(sin(motion.x * 3.1), .55, cos(motion.x * 3.1)));
       vTorch = smoothstep(45.0, 90.0, instanceMatrix[3].y) * (.12 + .88 * max(0.0, dot(normalize(objectNormal), flame)))
@@ -274,7 +293,8 @@ export function soldierDepthMaterial(time: {value:number}, stride: {value:number
 
 /** Walking, combat poses and the different reflectance of bronze and cloth. */
 export function soldierMaterial(time: { value: number }, stride: { value: number }, torchLight: { value: number }) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, metalness: 0.1 })
+  // a shield is a shell: seen from behind, its hollow has to be drawn
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, metalness: 0.1, side: THREE.DoubleSide, shadowSide: THREE.BackSide })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, RIG, { marchTime: time, strideClock: stride, torchLight })
     shader.vertexShader = rigShader(shader.vertexShader)
@@ -289,6 +309,6 @@ export function soldierMaterial(time: { value: number }, stride: { value: number
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nfloat sum = gl_FragColor.r + gl_FragColor.g + gl_FragColor.b;\ngl_FragColor.rgb = sum >= 0.0 && sum < 1e3 ? clamp(gl_FragColor.rgb, 0.0, 2.0) : vec3(.12, .1, .08);')
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalHere;')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v10'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v12'
   return material
 }

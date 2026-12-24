@@ -27,6 +27,7 @@ import {
 } from '../../src/thermopylae/scene.ts'
 import { buildCamps, buildWall } from '../../src/thermopylae/props.ts'
 import { trees, shrubs, stones, grassAlong, type Scatter } from '../../src/thermopylae/scatter.ts'
+import { DYES, OWN_DYE } from '../../src/thermopylae/soldier.ts'
 import { Armies } from '../../src/thermopylae/units.ts'
 import { terrainFingerprint, stageFingerprint, filmFingerprint } from '../../src/thermopylae/fingerprint.ts'
 import { UNIT_KEYS, LIGHT_KEYS, FILM_CHAPTERS } from '../../src/thermopylae/film.ts'
@@ -263,6 +264,7 @@ const scene: Record<string, unknown> = {
   camera: { fovV: CAMERA_FOV, near: 2, far: 50000 },
   figureScale: FIGURE_SCALE,
   stillSeconds: STILL_T,
+  dyes: DYES.map((d) => lin(new THREE.Color(d))), ownDye: OWN_DYE,
   groups: GROUPS.map((g) => ({ id: g.id, side: g.side, count: g.count, color: lin(new THREE.Color(g.color)), hex: hex(new THREE.Color(g.color)) })),
   armyStride: ARMY_STRIDE,
   figures: TOTAL_FIGURES,

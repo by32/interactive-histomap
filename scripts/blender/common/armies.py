@@ -26,6 +26,24 @@ def tint(motion_x):
     tone = 0.76 + 0.46 * np.mod(m * np.float32(0.7548777), 1.0)
     warm = (np.mod(m * np.float32(0.5698403), 1.0) - 0.5) * 0.2
     return tone[:, None] * np.stack([1.0 + warm, np.ones_like(warm), 1.0 - warm], axis=1)
+
+
+def dress(model, motion_x, dyes, own_dye):
+    """(N, V, 3) vertex colours: a levy's tunics (`_metal` -1) and trousers (-2),
+    each man's his own, picked as soldier.ts picks them (float32, like the GPU)."""
+    rgb = np.repeat(model.col[None, :, :3], len(motion_x), axis=0)
+    m = np.asarray(motion_x, dtype=np.float32)
+    a, b = np.mod(m * np.float32(0.7071068), 1.0), np.mod(m * np.float32(0.4142136), 1.0)
+    for part, (ka, kb), (pa, pb), depth in ((-1, (43.7, 27.3), (61.3, 89.9), 1.0), (-2, (37.1, 53.9), (71.3, 19.7), 0.55)):
+        cloth = np.nonzero(np.round(model.metal) == part)[0]
+        if len(cloth):
+            own = np.mod(a * np.float32(ka) + b * np.float32(kb), 1.0)
+            pick = np.mod(a * np.float32(pa) + b * np.float32(pb), 1.0)
+            dyed = np.nonzero(own > own_dye)[0]
+            rgb[np.ix_(dyed, cloth)] = (np.asarray(dyes)[(pick[dyed] * len(dyes)).astype(int)] * depth)[:, None, :]
+    return rgb
+
+
 NEAR_METRES = 160.0  # figures closer to the camera use the detailed model
 #: how far outside the picture a man is still drawn, for the shadow he may throw into it
 OFFSTAGE = 14.0
@@ -162,7 +180,7 @@ class Model:
         self.smooth = smooth[poly]
 
 
-def figures_mesh(name, model, figs, t):
+def figures_mesh(name, model, figs, t, dyes, own_dye):
     """figs: (N, 14) exported figure rows for the figures using this model."""
     heading = figs[:, 3]
     scale = figs[:, 4]
@@ -195,11 +213,12 @@ def figures_mesh(name, model, figs, t):
     col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
     # the page's per-soldier variation: dyes and skin fully, bronze less
     k = tint(figs[:, 9])[:, None, :]
-    strength = (1.0 - 0.7 * model.metal)[None, :, None]
-    rgb = model.col[None, :, :3] * (1.0 + (k - 1.0) * strength)
+    metal = np.clip(model.metal, 0.0, 1.0)
+    strength = (1.0 - 0.7 * metal)[None, :, None]
+    rgb = dress(model, figs[:, 9], dyes, own_dye) * (1.0 + (k - 1.0) * strength)
     rgba = np.concatenate([rgb, np.broadcast_to(model.col[None, :, 3:], rgb.shape[:2] + (1,))], axis=2)
     col.data.foreach_set("color", rgba.astype(np.float32).ravel())
-    me.attributes.new("_metal", "FLOAT", "POINT").data.foreach_set("value", np.tile(model.metal, n))
+    me.attributes.new("_metal", "FLOAT", "POINT").data.foreach_set("value", np.tile(metal, n))
     obj = bpy.data.objects.new(name, me)
     obj.data.materials.append(soldier_material())
     bpy.context.scene.collection.objects.link(obj)
@@ -250,5 +269,5 @@ class ArmyBuilder:
             near = np.linalg.norm(figs[:, 0:3] - cam, axis=1) < NEAR_METRES
             for lod, mask in (("LOD0", near), ("LOD1", ~near)):
                 if mask.any():
-                    self.objects.append(figures_mesh(f"{g['id']}-{lod}", self.models[f"{g['id']}_{lod}"], figs[mask], t))
+                    self.objects.append(figures_mesh(f"{g['id']}-{lod}", self.models[f"{g['id']}_{lod}"], figs[mask], t, self.data["dyes"], self.data["ownDye"]))
         return self.objects

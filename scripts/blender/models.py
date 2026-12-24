@@ -20,7 +20,8 @@ legend. The page varies each figure's tone a little on top.
 
 The page animates figures with a vertex-shader rig (src/thermopylae/soldier.ts).
 Each mesh carries, per vertex, `gait` (0 body, +-1 legs, +-2 arms with the
-shield on -2, spear 3, sword 4), `metal` (0..1) and `weight` (how far a vertex
+shield on -2, spear 3, sword 4), `metal` (0..1; -1 marks a dyed tunic and -2 dyed
+trousers, whose colour soldier.ts varies from man to man) and `weight` (how far a vertex
 follows its limb), and each object the joints the rig pivots on (`rig`: hip
 and shoulder (y, z), weapon hand (x, y, z), metres in the page's frame before
 FIGURE_SIZE). Feet stand on the ground and +z (three.js) is the front.
@@ -58,8 +59,8 @@ DRESS = {
     # Persian formations: tunic (or robe), trousers. Herodotus (7.61) gives the
     # Persians and Medes sleeved tunics "of many colours": dyed wool, not the
     # undyed tan of skin, so a man never reads as one colour from cap to boot
-    "host": (0x7B3F2C, 0x3B342C),
-    "medes": (0x4F5638, 0x3E3528),
+    "host": (0x744A3C, 0x3B342C),
+    "medes": (0x4F543F, 0x3E3528),
     "immortals": (0xA88F63, 0x4F4032),
 }
 BUDGET = {"LOD0": 2400, "LOD1": 500}
@@ -361,10 +362,10 @@ def persian(b, group, detail, immortal=False):
         fig.add(b.shell(head & ~face & ((y > 1.64) | (z < HEAD_Z)), 0.012, HAIR))
         fig.add(b.shell(head & (y > 1.655) & (y < 1.69), 0.02, GOLD, metal=0.7))
     else:
-        fig.add(b.shell(trunk, 0.022, tunic))
-        fig.add(b.shell(sleeve, 0.02, tunic))
-        fig.add(b.skirt(0.99, hem, tunic, pad=0.035, flare=0.07, rings=5 if detail else 3, segments=20 if detail else 10))
-        fig.add(b.shell(legs & (y > 0.06), 0.017, trousers))
+        fig.add(b.shell(trunk, 0.022, tunic, metal=-1))
+        fig.add(b.shell(sleeve, 0.02, tunic, metal=-1))
+        fig.add(b.skirt(0.99, hem, tunic, pad=0.035, flare=0.07, rings=5 if detail else 3, segments=20 if detail else 10, metal=-1))
+        fig.add(b.shell(legs & (y > 0.06), 0.017, trousers, metal=-2))
         # a soft felt tiara in the formation's colour, with flaps over the chin and neck
         cap = head & ~face & ((y > 1.64) | (np.abs(x) > 0.055) | (z < HEAD_Z))
         peak = np.stack([np.zeros_like(y), np.maximum(y - 1.68, 0) * 1.2, -np.maximum(y - 1.68, 0) * 0.4], axis=1)
