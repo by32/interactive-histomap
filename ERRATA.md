@@ -349,23 +349,26 @@ In `scripts/corrections.json`, applied before anything is measured:
 26. **Hungarian Nationalists, 1956 to 1957.** All of Hungary is labelled 'Hungarian Nationalists' for 1956–1957. The uprising against the People's Republic lasted from 23 October to 10 November 1956 and did not replace the state. (Source: Wikipedia, 'Hungarian Revolution of 1956'.)
 27. **East Africa Protectorate, 1961 to 1972.** Britain's remaining African colonies, from the Gambia to Rhodesia, are labelled 'East Africa Protectorate' for 1961–1972. That was the name of what is now Kenya, and it ended in 1920; until 1960 the same land is 'British Africa'. (Source: Cliopatria's own 1960 row; Wikipedia, 'East Africa Protectorate'.)
 28. **Kuomintang, 1917 to 1923.** The republic governed from Beijing is labelled 'Kuomintang' for 1917–1923. The Kuomintang then held little more than Canton; the government in Beijing was the internationally recognised one until 1928. (Source: Wikipedia, 'Beiyang government'.)
-29. **Kingdom of Spain, 1529 to 1555.** Austria, Bohemia and western Hungary (about 250,000 km²) are drawn as part of Spain for 1529–1555. Charles V ruled Spain, but his brother Ferdinand held these lands: Austria from 1521–1522, Bohemia and Hungary from 1526. Cliopatria itself draws them as the Habsburg Monarchy from 1556. (Source: Cliopatria's own 1528 and 1556 rows; Wikipedia, 'Ferdinand I, Holy Roman Emperor'.)
+29. **Kingdom of Spain, 1529 to 1555.** Austria, Bohemia and western Hungary (about 250,000 km², and 329,000 from 1540) are drawn as part of Spain for 1529–1555. Charles V ruled Spain, but his brother Ferdinand held these lands: Austria from 1521–1522, Bohemia and Hungary from 1526. Cliopatria itself draws them as the Habsburg Monarchy from 1556. (Source: Cliopatria's own 1528 and 1556 rows; Wikipedia, 'Ferdinand I, Holy Roman Emperor'.)
 30. **Ottoman Empire, 1529 to 1533.** Vienna and the land around it are drawn as Ottoman for 1529–1533. The siege of 1529 lasted under three weeks and failed. (Source: Wikipedia, 'Siege of Vienna (1529)'.)
-31. **Ottoman Empire, 1683 to 1686.** The same after the second siege: it lasted from July to 12 September 1683 and failed. (Source: Wikipedia, 'Battle of Vienna'.)
-32. **Kingdom of England, 1609 to 1639.** Scotland is drawn as part of the Kingdom of England for 1609–1639. King James inherited England in 1603, but the two kingdoms kept separate parliaments, laws and churches until the Union of 1707. (Source: Cliopatria's own 1608 row; Wikipedia, 'Union of the Crowns'.)
-33. **Kingdom of England, 1662 to 1705.** The same after the Commonwealth, which joined the two by force until 1660. From 1706 we follow the source. (Source: Cliopatria's own 1608 row; Wikipedia, 'Kingdom of Scotland'.)
-34. **Grand Duchy of Berg, 1814.** Paris, northern France and Belgium (about 88,000 km²) are labelled as the Grand Duchy of Berg, a small state on the Rhine that had been dissolved in 1813. (Source: Cliopatria's own 1813 row; Wikipedia, 'Grand Duchy of Berg'.)
-35. **French Louisiana, 1803 to 1804.** Haiti is labelled 'French Louisiana' for 1803–1804. It was the French colony of Saint-Domingue until it declared independence on 1 January 1804; the Empire of Haiti follows from 1805. (Source: Cliopatria's own 1802 and 1805 rows; Wikipedia, 'Saint-Domingue'.)
-36. **French Louisiana, 1803 to 1804.** The east of the island has the same label. Spain ceded it to France in 1795 and the colony of Saint-Domingue took it over in 1801. (Source: Wikipedia, 'Captaincy General of Santo Domingo'.)
-37. **British Cape Colony, 1797 to 1802.** Freetown and its surroundings (3,573 km²) are labelled 'British Cape Colony', 5,000 km away, for 1797–1802. It was the British settlement of Sierra Leone throughout. (Source: Cliopatria's own 1788 row; Wikipedia, 'Sierra Leone Colony and Protectorate'.)
-38. **British Cape Colony, 1803 to 1805.** In 1803–1805 the Cape was Dutch again, and this land is all the 'British Cape Colony' row holds. (Source: Cliopatria's own 1788 row; Wikipedia, 'Sierra Leone Colony and Protectorate'.)
-39. **British Cape Colony, 1806 to 1884.** Freetown and its surroundings (3,573 km²) are labelled 'British Cape Colony', 5,000 km away, for 1806–1884 again. It was the British settlement of Sierra Leone throughout. (Source: Cliopatria's own 1788 row; Wikipedia, 'Sierra Leone Colony and Protectorate'.)
-40. **Dutch Gold Coast, 1861 to 1872.** Lagos (about 5,000 km²) is labelled 'Dutch Gold Coast' for 1861–1872. Britain annexed it in 1861; the source files it with the British Gold Coast from 1873. (Source: Wikipedia, 'Lagos Colony'.)
-41. **Kazakh Khanate, 1475 to 1501.** Samarkand and Bukhara are drawn as part of the Kazakh Khanate for 1475–1501. They were the seat of the Timurids until the Uzbeks under Muhammad Shaybani took them in 1500–1501; the Kazakhs held the steppe to the north. (Source: Wikipedia, 'Timurid Empire' and 'Muhammad Shaybani'.)
-42. **Aquitaine, AD 661 to AD 673.** Most of the Frankish kingdom, Paris included, is labelled 'Aquitaine' for 661–673 and the Franks are left with 91 km². The Merovingian kings ruled there throughout; Aquitaine is the land south of the Loire. (Source: Cliopatria's own 660 and 674 rows; Wikipedia, 'Francia'.)
-43. **Ptolemaic Kingdom, 31 BC.** Greece, Asia Minor and Syria (about 720,000 km²) are drawn as Ptolemaic in 31 BC. They were Roman provinces under Mark Antony, who fought Octavian as Cleopatra's ally. (Source: Cliopatria's own 32 BC and 30 BC rows; Wikipedia, 'War of Actium'.)
-44. **British Empire, 1820 to 1839.** Hanover (about 38,000 km²) is drawn as part of the British Empire for 1820–1839. It shared a king with Britain until 1837, but was a separate kingdom and a member of the German Confederation. (Source: Cliopatria's own 1840 row; Wikipedia, 'Kingdom of Hanover'.)
-45. **New Caledonia, 1859.** Saigon and the lands around it are labelled 'New Caledonia', an island 7,000 km away, in 1859. (Source: Cliopatria's own 1860 row; Wikipedia, 'French Cochinchina'.)
+31. **Ottoman Empire, 1529 to 1533.** The road to Vienna: a strip of western Hungary (about 14,000 km²), Sopron included, is Ottoman for the same years and Hungarian before and after. (Source: Cliopatria's own 1528 and 1534 rows.)
+32. **Ottoman Empire, 1683 to 1686.** The same after the second siege: it lasted from July to 12 September 1683 and failed. (Source: Wikipedia, 'Battle of Vienna'.)
+33. **Kingdom of England, 1609 to 1639.** Scotland is drawn as part of the Kingdom of England for 1609–1639. King James inherited England in 1603, but the two stayed separate kingdoms, each with its own parliament, until the Union of 1707. The part of Ulster that the 1608 row gives Scotland is left with England. (Source: Cliopatria's own 1608 row; Wikipedia, 'Union of the Crowns'.)
+34. **Kingdom of England, 1662 to 1705.** The same after the Commonwealth, which joined the two by force until 1660. From 1706 we follow the source. (Source: Cliopatria's own 1608 row; Wikipedia, 'Kingdom of Scotland'.)
+35. **Grand Duchy of Berg, 1814.** Northern and eastern France, Paris included, Belgium and the Rhineland (about 96,000 km²) are labelled as the Grand Duchy of Berg, a small state on the Rhine that had been dissolved in 1813. (Source: Cliopatria's own 1813 row; Wikipedia, 'Grand Duchy of Berg'.)
+36. **French Louisiana, 1803 to 1804.** Haiti is labelled 'French Louisiana' for 1803–1804. It was the French colony of Saint-Domingue until it declared independence on 1 January 1804; the Empire of Haiti follows from 1805. (Source: Cliopatria's own 1802 and 1805 rows; Wikipedia, 'Saint-Domingue'.)
+37. **French Louisiana, 1803 to 1804.** The east of the island has the same label. Spain ceded it to France in 1795 and the colony of Saint-Domingue took it over in 1801. (Source: Wikipedia, 'Captaincy General of Santo Domingo'.)
+38. **British Cape Colony, 1797 to 1802.** Freetown and its surroundings (3,573 km²) are labelled 'British Cape Colony', at the other end of Africa, for 1797–1802. It was the British settlement of Sierra Leone throughout. (Source: Cliopatria's own 1788 row; Wikipedia, 'Sierra Leone Colony and Protectorate'.)
+39. **British Cape Colony, 1803 to 1805.** In 1803–1805 the Cape was Dutch again, and this land is all the 'British Cape Colony' row holds. (Source: Cliopatria's own 1788 row; Wikipedia, 'Sierra Leone Colony and Protectorate'.)
+40. **British Cape Colony, 1806 to 1884.** Freetown has the same label again for 1806–1884, and with it the rest of Sierra Leone: 3,573 km² until 1819, about 24,000 from 1820 and 77,000 from 1828. We correct the name and keep the source's extent, although the interior became British only in 1896. (Source: Cliopatria's own 1788 row; Wikipedia, 'Sierra Leone Colony and Protectorate'.)
+41. **Dutch Gold Coast, 1861 to 1872.** Lagos (about 5,000 km²) is labelled 'Dutch Gold Coast' for 1861–1872. Britain annexed it in 1861; the source files it with the British Gold Coast from 1873. (Source: Wikipedia, 'Lagos Colony'.)
+42. **Kazakh Khanate, 1475 to 1501.** Samarkand (until 1501) and Bukhara (until 1496) are drawn as part of the Kazakh Khanate from 1475. They were the seat of the Timurids until the Uzbeks under Muhammad Shaybani took them; the Kazakhs held the steppe to the north. (Source: Wikipedia, 'Timurid Empire' and 'Muhammad Shaybani'.)
+43. **Aquitaine, AD 661 to AD 673.** Most of the Frankish kingdom, Paris included, is labelled 'Aquitaine' for 661–673, and until 665 the Franks are left with 91 km². The Merovingian kings ruled there throughout; Aquitaine is the land south of the Loire. (Source: Cliopatria's own 660 and 674 rows; Wikipedia, 'Francia'.)
+44. **Ptolemaic Kingdom, 31 BC.** Greece, Asia Minor, Syria and Cyrenaica (about 720,000 km²) are drawn as Ptolemaic in 31 BC. They were Roman provinces under Mark Antony, who fought Octavian as Cleopatra's ally. (Source: Cliopatria's own 32 BC and 30 BC rows; Wikipedia, 'War of Actium'.)
+45. **British Empire, 1820 to 1839.** Hanover (about 38,000 km²) is drawn as part of the British Empire for 1820–1839. It shared a king with Britain until 1837, but was a separate kingdom and a member of the German Confederation. (Source: Cliopatria's own 1840 row; Wikipedia, 'Kingdom of Hanover'.)
+46. **New Caledonia, 1859.** Saigon and the lands around it are labelled 'New Caledonia', an island 7,000 km away, in 1859. (Source: Cliopatria's own 1860 row; Wikipedia, 'French Cochinchina'.)
+47. **Assyrian Egypt, 650 BC to 616 BC.** The whole Assyrian empire (1.3–1.4M km²), Nineveh included, is labelled 'Assyrian Egypt' for 650–616 BC. (Source: Cliopatria's own 651 BC and 615 BC rows.)
+48. **New Netherland, 1622 to 1669.** The Dutch colonies in Brazil, Guiana and the Caribbean share one row with New Netherland, on the Hudson, under the name of the smallest. At its largest, in 1642, more than nine tenths of it is in South America. The Dutch West India Company governed them all. (Source: Wikipedia, 'Dutch West India Company' and 'Dutch Brazil'.)
 <!-- end:corrections -->
 
 ## Corrections to historical-basemaps
@@ -488,13 +491,14 @@ the conventional date, so the event's own state is not yet on the map:
   that kept its own king. Until 1278 only the island of Tamna (Jeju) is left in the Korean band. Both
   sources draw it this way.
 - **Constantinople, 1261–1278**, stays with the Latin Empire. The Byzantines retook it in 1261.
-- **Assyria, 650–616 BC.** The source calls the whole empire "Assyrian Egypt" in these years; we show it as
-  the Neo-Assyrian Empire. It still holds Memphis and Thebes until 616 BC, although Egypt had been independent
-  under Psamtik I since about 655 BC.
+- **Assyria** holds Memphis and Thebes until 616 BC, although Egypt had been independent under Psamtik I since
+  about 655 BC.
+- **Tashkent, 1475–1501,** is drawn as part of the Kazakh Khanate. It was Timurid until about 1485, then
+  belonged to the khans of Moghulistan.
 - **The Low Countries, 1482–1581,** change between "House of Habsburg", "Habsburg Monarchy" and "Spain" every few decades.
   They were one inheritance, held by Charles V from 1506 and by Philip II of Spain from 1555.
 - **Scotland** has no state in 1640–1652, and is counted under England in 1706–1708, a year before the
-  Union of 1707. We correct 1609–1639 and 1662–1705 above.
+  Union of 1707. We correct 1609–1639 and 1662–1705 above. In 1552–1608 it also has the east of Ulster.
 - **Southern China, 1673–1682** (up to 1.9M km²) is labelled "Southern Ming". The last Ming claimant on the
   mainland was killed in 1662. This was the Revolt of the Three Feudatories, whose leader Wu Sangui made
   himself emperor of a new Zhou dynasty in 1678; only Taiwan still used the Ming calendar.
@@ -543,12 +547,17 @@ the conventional date, so the event's own state is not yet on the map:
 - **The Chaco** is drawn as Bolivian until 1935. Bolivia and Paraguay both claimed it, and the war of
   1932–1935 gave most of it to Paraguay.
 - **Independence is often dated a little late,** usually by one to four years: East Timor appears in 2006
-  (independent in 2002), South Sudan in 2014 (2011) and Fiji in 1973 (1970).
+  (independent in 2002), South Sudan in 2014 (2011) and Fiji in 1973 (1970). Haiti, independent on 1 January
+  1804, is still the colony of Saint-Domingue that year.
+- **The Gold Coast** is Dutch until 1872, British forts included: Cape Coast had been the British headquarters
+  since the 1660s, and Britain bought the Danish forts at Accra in 1850.
+- **The Grand Duchy of Berg** is left with land in Thuringia and Hesse until 1827. The duchy lay on the Rhine and ended
+  in 1813.
 - **Twelve small countries are missing in 2024:** Comoros, Kiribati, Liechtenstein, the Maldives, the Marshall
   Islands, Nauru, Samoa, San Marino, Tonga, Tuvalu, Vatican City, and the State of Palestine (Gaza has a row
   of its own; the West Bank is drawn as Israel's). A few islands are filed under the wrong owner for some
-  years, such as the Seychelles under South Africa in 1973–1975, the Gambia and Mauritius under the Cape Colony
-  before 1885, and Anguilla, a British colony since 1650, under France until 1944.
+  years, such as the Seychelles under the Cape Colony until 1884 and South Africa in 1973–1975, the Gambia
+  under the Cape Colony from 1820 to 1884, and Anguilla, a British colony since 1650, under France until 1944.
 - **The Khanate of Sibir in 1475** reaches 4.4M km², north to the Arctic coast. The
   khanate was a loose set of dominions under a khan's nominal authority, so this is probably far
   too wide.

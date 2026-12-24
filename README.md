@@ -24,7 +24,7 @@ This version keeps the ribbon and adds the map:
   borders are dashed, and peoples and cultures are on the map but not counted as states. The
   checks, corrections and known errors are in the in-app *About* panel and [ERRATA.md](ERRATA.md).
 - **Search** every one of the 1,551 states in the source, plus peoples and cultures. Type a year
-  ("480 BC") to go there. Share any moment by its URL (`#y=1279&e=mongol-empire`).
+  ("480 BC") to go there. Share any moment by its URL (`#y=1279&s=mongol-empire`).
 - **Play** through history at three speeds, **focus** on one state to see its footprint through
   time, and export the whole ribbon as a printable **poster**.
 - **136 events** along the ribbon's margin, 41 of them battles that also appear on the map, and

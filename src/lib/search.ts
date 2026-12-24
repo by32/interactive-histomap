@@ -33,7 +33,9 @@ export function drawnAs(id: string, timeline: Timeline, entities: EntityIndex, y
     if (!info) return null
     if (!info.in || onMap(info, timeline, year)) return id
     const holder = valueIn(info.in, year)
-    if (info.maps?.length && !(entities[holder] && onMap(entities[holder], timeline, year))) return id
+    // nobody is known to have held it before the first of them did
+    const known = typeof info.in === 'string' || info.in[0][0] <= year
+    if (info.maps?.length && !(known && entities[holder] && onMap(entities[holder], timeline, year))) return id
     id = holder
   }
   return null
@@ -133,9 +135,9 @@ export function search(index: SearchIndex, query: string): Match[] {
   const found = index
     .filter((m) => m.folded.some((n) => n.includes(q) || loose(n)))
     .sort((a, b) => rank(a) - rank(b) || (a.kind === b.kind ? b.peak - a.peak : a.kind === 's' ? -1 : 1))
-  // a band known by the short name of one of its states ("Srivijaya") gives way to that state
+  // a band of several states, known by the name of a large one ("Srivijaya & Majapahit"), gives way to that state
   const [top] = found
-  const own = top && top.folded[0] !== q ? found.findIndex((m) => m.id === top.id && m.folded[0] === q) : -1
+  const own = top?.name.includes(' & ') ? found.findIndex((m) => m.id === top.id && m.folded[0] === q && m.peak > top.peak / 3) : -1
   if (own > 0) found.unshift(...found.splice(own, 1))
   return found
     .slice(0, 10)

@@ -96,9 +96,9 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
 function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes | null, id: string, year: number): string {
   const gap = timeline.gaps[id]?.find(([from, to]) => from <= year && year <= to)
   if (!gap) {
-    const empire = disputes?.inside?.[id]?.find(([from, to]) => from <= year && year <= to)?.[2]
+    const [, , empire, partly] = disputes?.inside?.[id]?.find(([from, to]) => from <= year && year <= to) ?? []
     return empire
-      ? `not recorded separately. Its land is counted under ${nameOf(entities, empire)}.`
+      ? `not recorded separately. ${partly ? 'Most of its' : 'Its'} land is counted under ${nameOf(entities, empire)}.`
       : 'not on the map this year'
   }
   const [from, to, held, why] = gap

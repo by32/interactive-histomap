@@ -5,7 +5,7 @@ import { cellArea, eachCell } from '../scripts/data/grid.mjs'
 import { clusterEvents, FULL_VIEW, layoutFrame, makeAxis, placeLabels, stackBands, ticks, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
 import { areaAt, areaAtIndex, clampYear, dwellMs, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
 import { buildSearch, drawnAs, fold, onMap, search, valueIn } from '../src/lib/search'
-import { resolveEntity } from '../src/lib/urlState'
+import { linkTo, linkedState, resolveEntity } from '../src/lib/urlState'
 import { formatYear } from '../src/lib/format'
 import { inShape, openSpot } from '../src/lib/shapes'
 import { unpack } from '../src/data/eras'
@@ -107,6 +107,8 @@ test('everyday names find the state first, in the right period', () => {
     ['Aztecs', 'aztec'], ['Vikings', 'norse'], ['Sparta', 'greece-city-states', -500, -400], ['PRC', 'china-modern'], ['USSR', 'ussr'], ['Tiwanaku', 'andean-states', 600, 1000], ['Congo', 'congo-brazzaville', 1960],
     ['Castille', 'spain', 1400, 1600], ['Aksum', 'aksum', 100, 900], ['Srivijaya', 'srivijaya', 600, 1200], ['Benin', 'x-benin', 1960],
     ['Eswatini', 'x-eswatini'], ['Swaziland', 'x-eswatini'], ['Danzig', 'x-free-city-of-danzig'], ['Trucial Oman', 'x-trucial-states'],
+    // a well-known people or dynasty, not a small early state of the same name
+    ['Norse', 'norse', 800, 1100], ['Sikhs', 'sikh', 1800, 1850], ['Qin', 'qin', -221, -206], ['New Netherland', 'dutch-colonies', 1622, 1669],
     ['North Macedonia', 'x-north-macedonia', 1990], ['Wessex', 'britain', 700, 900], ['Great Zimbabwe', 'kongo', 1200, 1400],
   ]
   for (const [name, id, from = -Infinity, to = Infinity] of first) {
@@ -114,6 +116,13 @@ test('everyday names find the state first, in the right period', () => {
     expect(m?.id, name).toBe(id)
     expect(m.year >= from && m.year <= to, `${name} goes to ${m.year}`).toBe(true)
   }
+})
+
+test('the name in the note and the panel is the corrected one, not only the label on the map', () => {
+  const polities = parsePolities(json('public/data/polities.json'))
+  const names = polities.map((p) => p.name)
+  expect(names).toEqual(expect.arrayContaining(['Neo-Assyrian Empire', 'Dutch West India Company']))
+  expect(names.filter((n) => ['Assyrian Egypt', 'New Netherland'].includes(n))).toEqual([])
 })
 
 test('names are spelled out, and no present-day state links to the article of an earlier one', () => {
@@ -305,6 +314,15 @@ test('capitals and heartlands belong to the right state', () => {
     ['Samarkand', 67, 39.6, [[1470, 'Timurid Empire'], [1480, 'Timurid Empire'], [1500, 'Timurid Empire'], [1505, 'Shaybanids']]],
     ['Athens', 23.8, 38.1, [[-32, 'Roman Republic'], [-31, 'Roman Empire'], [-30, 'Roman Empire']]],
     ['Alexandria', 30.1, 31, [[-31, 'Ptolemaic Kingdom']]],
+    // and what those corrections must leave alone
+    ['Belfast', -5.95, 54.6, [[1620, 'Kingdom of England'], [1690, 'Kingdom of England']]],
+    ['Bo', -11.7, 7.95, [[1850, 'Freetown Colony']]],
+    ['Sopron', 16.6, 47.7, [[1528, 'Kingdom of Hungary'], [1530, 'Kingdom of Hungary'], [1535, 'Kingdom of Hungary']]],
+    ['western Slavonia', 16.96, 45.36, [[1530, 'Habsburg Monarchy']]],
+    ['Naples', 14.4, 41, [[1530, 'Spain'], [1550, 'Spain']]],
+    ['Karak', 36.2, 31.2, [[-31, 'Roman Empire']]],
+    ['Siwa', 24.9, 30.5, [[-32, 'Ptolemaic Kingdom'], [-31, 'Ptolemaic Kingdom'], [-30, 'Ptolemaic Kingdom']]],
+    ['Recife', -35.2, -8.2, [[1642, 'Dutch West India Company']]],
     ['Hanover', 9.7, 52.4, [[1830, 'Kingdom of Hanover'], [1850, 'Kingdom of Hanover']]],
     ['Saigon', 106.7, 10.9, [[1859, 'French Indochina']]],
   ]
@@ -356,6 +374,25 @@ test('an old link opens the state it meant, in the year it was shared', () => {
   ]
   for (const [id, year, to] of links) expect(resolveEntity(id, timeline, entities, year), `${id} in ${year}`).toBe(to)
   expect(drawnAs('peru-viceroyalty', timeline, entities, 1700)).toBe('spain')
+  // nobody is recorded there yet: the later empire does not stand for it
+  for (const id of ['x-buganda', 'x-ndebele', 'x-basutoland']) expect(resolveEntity(id, timeline, entities, 1800), id).toBe(id)
+})
+
+test('reloading a page, or opening a link made now, keeps the state it shows', () => {
+  const wrong: string[] = []
+  for (const [id, e] of Object.entries(entities)) {
+    if (!e.spans?.length && !e.maps?.length) continue
+    for (const year of dates) {
+      const link = new URLSearchParams(linkTo(year, id).slice(1))
+      const back = linkedState(link, timeline, entities, Number(link.get('y')))
+      if (back !== id) wrong.push(`${id} in ${year}: ${back}`)
+    }
+  }
+  expect(wrong).toEqual([])
+  expect(linkTo(1066, null)).toBe('#y=1066')
+  // a state that has since been renamed still opens
+  expect(linkedState(new URLSearchParams('y=2010&s=x-swaziland'), timeline, entities, 2010)).toBe('x-eswatini')
+  expect(linkedState(new URLSearchParams('y=2010&e=x-swaziland'), timeline, entities, 2010)).toBe('x-eswatini')
 })
 
 test('a state counted under an empire names the one that held its land', () => {
@@ -374,14 +411,20 @@ test('a state counted under an empire names the one that held its land', () => {
   for (const [id, list] of Object.entries(disputes.inside)) {
     const spans = entities[id].spans
     if (!spans?.length) continue
-    for (const [from, to, holder] of list)
+    for (const [from, to, holder, partly] of list) {
+      const shares = []
       for (const year of dates.filter((d) => from <= d && d <= to)) {
         // its own land, on the nearest date it is recorded
         const own = land(id, spans.flat().reduce((a, b) => (Math.abs(b - year) < Math.abs(a - year) ? b : a)))
         const share = km2(own.intersection(land(holder, year))) / km2(own)
         checked++
+        shares.push(share)
         if (share < 0.45 || inSpans(spans, year)) wrong.push(`${id} in ${year}: ${holder} held ${Math.round(share * 100)}%`)
       }
+      // "its land", or only "most of its land"
+      const least = Math.min(...shares)
+      if (partly ? least > 0.93 : least < 0.87) wrong.push(`${id} ${from}..${to}: ${holder} held ${Math.round(least * 100)}%, partly=${partly ?? 0}`)
+    }
   }
   expect(wrong).toEqual([])
   expect(checked).toBeGreaterThan(100)
@@ -389,6 +432,9 @@ test('a state counted under an empire names the one that held its land', () => {
   const said = (id: string, year: number) => disputes.inside[id]?.find(([a, b]) => a <= year && year <= b)?.[2]
   expect([said('canada', 1920), said('bangladesh', 1947), said('brazil-colonial', 1830)]).toEqual(['britain', 'pakistan', 'brazil'])
   expect([said('australia', 1850), said('canada', 1900)]).toEqual([undefined, undefined])
+  // said in every year until its own record begins, not only near a map that shows it
+  for (const year of [1920, 1945, 1960]) expect(said('zambia', year), `zambia in ${year}`).toBe('british-africa')
+  expect(disputes.inside['portuguese-africa'].find(([a]) => a === 1976)?.[3]).toBe(1)
 })
 
 test('a hatched state keeps its name while much of it is in view', () => {

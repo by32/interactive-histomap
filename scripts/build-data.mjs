@@ -375,11 +375,14 @@ const counted = new Map() // state -> the times it is not recorded, and who held
     }
     const list = []
     for (const d of dates) {
-      if (spans?.some(([a, b]) => a <= d && d <= b) || !years.includes(nearest(shared, d))) continue
+      if (spans?.some(([a, b]) => a <= d && d <= b)) continue
+      // once drawn, it stays so until its own record begins
+      const soon = d >= years[0] && spans && d < spans[0][0]
+      if (!soon && !years.includes(nearest(shared, d))) continue
       const own = landOf(d)
       const last = list.at(-1)
       if (last?.land === own.land && nextYear(last.to) === d) last.to = LAST_OF.get(d)
-      else list.push({ from: d, to: LAST_OF.get(d), held: [], ...own })
+      else list.push({ from: d, to: LAST_OF.get(d), held: [], exact: true, ...own })
     }
     counted.set(id, list)
   }
@@ -401,7 +404,9 @@ const counted = new Map() // state -> the times it is not recorded, and who held
       km2[0] = 0
       const most = Math.max(...km2)
       const by = most > g.total / 2 ? ids[km2.indexOf(most) - 1] : nobody < g.total / 2 ? 'divided' : 'none'
-      if (g.held.at(-1)?.[1] !== by) g.held.push([d, by])
+      const partly = g.exact && most < g.total * 0.9
+      const last = g.held.at(-1)
+      if (last?.[1] !== by || !last[2] !== !partly) g.held.push(partly ? [d, by, 1] : [d, by])
     }
   }
 }
@@ -569,7 +574,7 @@ for (const b of [...basemap.values()].sort((x, y) => x.id.localeCompare(y.id))) 
     ...(cur?.wiki ? { w: cur.wiki } : {}),
     ...(years.length ? { maps: years } : {}),
     // in years it is not drawn in its own right, links to it open the state that holds its land
-    ...(b.kind === 'c' ? {} : { in: oneOrMore(covered.get(b.id)) ?? cur?.within }),
+    ...(b.kind === 'c' ? {} : { in: covered.get(b.id) ?? cur?.within }),
     peak: Math.round(Math.max(...b.perYear.values())),
     // where searching for it goes: the year it was largest
     ...(years.length || b.kind === 'c' ? {} : { peakYear: [...b.perYear].sort((x, y) => y[1] - x[1])[0][0] }),
@@ -612,10 +617,10 @@ write('disputes.json', {
   years: checkYears,
   ratio: AGREE_RATIO,
   figures,
-  // [from, to, holder] while one state held over half of the land
+  // [from, to, holder] while one state held over half of the land, then 1 while that is less than 90%
   inside: Object.fromEntries(
     [...counted].flatMap(([id, list]) => {
-      const held = list.flatMap((g) => g.held.map(([from, by], i) => [from, g.held[i + 1] ? prevYear(g.held[i + 1][0]) : g.to, by]))
+      const held = list.flatMap((g) => g.held.map(([from, by, ...partly], i) => [from, g.held[i + 1] ? prevYear(g.held[i + 1][0]) : g.to, by, ...partly]))
       const one = held.filter(([, , by]) => by !== 'none' && by !== 'divided' && by !== id)
       return one.length ? [[id, one]] : []
     }),

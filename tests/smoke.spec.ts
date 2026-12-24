@@ -112,7 +112,7 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   await expect(tooltip).not.toContainText('not counted')
 
   // between Egypt's two stretches of rule, the panel names who held it that year
-  await page.goto('#y=1500&e=egypt')
+  await page.goto('#y=1500&s=egypt')
   await page.reload()
   await expect(page.locator('.year-label')).toHaveText('1500')
   await expect(page.locator('.info-panel')).toContainText('In 1500 most of its land is counted under Mamluk Sultanate')
@@ -121,6 +121,18 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   await page.goto('#y=1920&e=canada')
   await page.reload()
   await expect(page.locator('.info-panel')).toContainText('Its land is counted under Britain')
+  await page.goto('#y=1976&s=portuguese-africa')
+  await page.reload()
+  await expect(page.locator('.info-panel')).toContainText('Most of its land is counted under Angola')
+
+  // stepping to a year before the state existed, and reloading, keeps it open
+  await page.goto('#y=1965&s=algeria-modern')
+  await page.reload()
+  await expect(page.locator('.info-panel h2')).toHaveText('Algeria')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page).toHaveURL(/y=19(5|6[0-4])\d?&s=algeria-modern/)
+  await page.reload()
+  await expect(page.locator('.info-panel h2')).toHaveText('Algeria')
 
   // a published figure keeps its own author and year
   await page.goto('#y=1270&e=mongol-empire')

@@ -2,21 +2,33 @@ import { useStore } from '../store'
 import { drawnAs, valueIn } from './search'
 import type { EntityIndex, Timeline } from '../types'
 
-/** today's id for one from a link shared in `year`, or null if it was never ours */
+/** today's id for one from an old link shared in `year`, or null if it was never ours */
 export function resolveEntity(id: string, timeline: Timeline, entities: EntityIndex, year: number): string | null {
   // one old name can mean different states at different times ("India", "Bavaria")
   return drawnAs(valueIn(timeline.redirects[id] ?? id, year), timeline, entities, year)
 }
 
-/** apply #y=<year>&e=<entityId> once after boot data is in the store */
+/** the link to a state in a year; `e=` was the same before states were redrawn, and may need translating */
+export const linkTo = (year: number, id: string | null): string =>
+  `#${new URLSearchParams({ y: String(year), ...(id ? { s: id } : {}) })}`
+
+/** the state a link names */
+export function linkedState(params: URLSearchParams, timeline: Timeline, entities: EntityIndex, year: number): string | null {
+  const id = params.get('s')
+  if (id && entities[id]) return id
+  const old = id ?? params.get('e')
+  return old ? resolveEntity(old, timeline, entities, year) : null
+}
+
+/** apply the link once after boot data is in the store */
 export function initUrlState(): void {
   const params = new URLSearchParams(location.hash.slice(1))
   const y = params.get('y')
-  const e = params.get('e')
   const { timeline, entities, setYear, setSelected } = useStore.getState()
   if (!timeline || !entities) return
   if (y && Number.isFinite(Number(y))) setYear(Number(y))
-  if (e) setSelected(resolveEntity(e, timeline, entities, useStore.getState().year))
+  const id = linkedState(params, timeline, entities, useStore.getState().year)
+  if (id) setSelected(id)
 }
 
 /** keep the hash in sync (debounced) so any moment is shareable */
@@ -27,9 +39,7 @@ export function syncUrlState(): () => void {
     clearTimeout(timer)
     timer = window.setTimeout(() => {
       const { year, selectedId } = useStore.getState()
-      const params = new URLSearchParams({ y: String(year) })
-      if (selectedId) params.set('e', selectedId)
-      history.replaceState(null, '', `#${params.toString()}`)
+      history.replaceState(null, '', linkTo(year, selectedId))
     }, 250)
   })
 }

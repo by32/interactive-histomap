@@ -101,7 +101,7 @@ export interface Disputes {
   ratio: number
   figures: Record<string, Figure[]>
   /** states compared as part of an empire: the years one state held most of their land, as [from, to, that state] */
-  inside: Record<string, [number, number, string][]>
+  inside: Record<string, [from: number, to: number, holder: string, partly?: 1][]>
   rulings: Ruling[]
   /** peak areas published by other researchers; `of` names the one state meant, if not all of it */
   published: Record<string, [km2: number, year: number, source: string, of?: string][]>

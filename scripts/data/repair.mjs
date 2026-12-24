@@ -38,14 +38,19 @@ async function split(msRun, row, others) {
 export async function applyPatches(rows, patches, homeOf, msRun) {
   const added = []
   // regions may name another row, so resolve them before anything changes
-  const regions = patches.map((c) => {
-    if (typeof c.region !== 'string') return c.region && { type: 'Polygon', coordinates: [c.region] }
+  const polygon = (ring) => ({ type: 'Polygon', coordinates: [ring] })
+  const regions = []
+  for (const c of patches) {
+    if (typeof c.region !== 'string') {
+      regions.push(c.region && polygon(c.region))
+      continue
+    }
     const at = c.region.lastIndexOf(' ')
     const [name, year] = [c.region.slice(0, at), Number(c.region.slice(at + 1))]
     const row = rows.find((r) => r.name === name && r.from <= year && r.to >= year)
     if (!row) throw new Error(`correction region not found: ${c.region}`)
-    return row.geometry
-  })
+    regions.push(c.within ? await overlay(msRun, 'clip', row.geometry, [polygon(c.within)]) : row.geometry)
+  }
   const renames = []
   let filled = 0
   let moved = 0
@@ -78,7 +83,7 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
     for (const r of hit) {
       if (r.from < c.from || r.to > c.to) throw new Error(`correction splits a row: ${c.name} ${r.from}..${r.to}`)
       if (c.op === 'rename') {
-        renames.push([r, c.as])
+        renames.push([r, c.as, c.wiki])
         continue
       }
       const [outside, inside] = await split(msRun, r, [regions[i]])
@@ -86,17 +91,18 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
       Object.assign(r, outside)
       added.push(inside)
       moved++
-      renames.push([inside, c.as])
+      renames.push([inside, c.as, c.wiki])
     }
   }
   // renames last, so a swap does not undo itself; the article and the union come
-  // from the new owner's own row nearest in time
+  // from the new owner's own row nearest in time, or from the patch if it has none
   const renamed = new Set(renames.map(([r]) => r))
   const own = Map.groupBy(rows.filter((r) => !renamed.has(r)), (r) => r.name)
   const apart = (a, b) => Math.max(a.from - b.to, b.from - a.to)
-  for (const [r, name] of renames) {
+  for (const [r, name, wiki = null] of renames) {
     const near = own.get(name)?.reduce((a, b) => (apart(r, b) < apart(r, a) ? b : a))
-    Object.assign(r, { name, home: homeOf(name, r.from), wiki: near?.wiki ?? null, part: near?.part ?? null })
+    if (near) Object.assign(r, { name, home: homeOf(name, r.from), wiki: near.wiki, part: near.part })
+    else Object.assign(r, { name, wiki })
   }
   rows.push(...added)
   return { filled, moved, renamed: renames.length - moved }

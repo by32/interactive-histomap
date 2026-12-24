@@ -483,7 +483,7 @@
   "_synonyms": "Everyday names that neither source uses, for search: a name goes to the state's peak, or to the year given with it.",
   "synonyms": {
     "x-trucial-states": ["Trucial Oman"], "x-county-of-toulouse": ["Comté de Toulouse"], "x-turkish-republic-of-northern-cyprus": ["Turkish Cypriot-administered area"],
-    "spain": [["Castille", 1492]], "aksum": [["Aksum", 500], ["Kingdom of Aksum", 500]],
+    "dutch-colonies": [["New Netherland", 1655]], "spain": [["Castille", 1492]], "aksum": [["Aksum", 500], ["Kingdom of Aksum", 500]],
     "usa": ["USA", "US"], "britain": ["UK", "Great Britain"], "hre": ["HRE"], "inca": ["Incas"], "song": ["Song dynasty"],
     "china-modern": ["PRC"], "norse": ["Vikings"], "germany": [["Third Reich", 1942]],
     "greece-city-states": [["Athens", -480], ["Sparta", -480]], "andean-states": [["Tiwanaku", 800], ["Wari Empire", 800]]
