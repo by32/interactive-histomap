@@ -1,0 +1,168 @@
+import * as THREE from 'three'
+import { fbm, smooth, shoreline, stripZ, KOLONOS } from './terrain'
+
+/**
+ * What lies on the ground: how much bare rock and how much worn earth or
+ * shingle (dry grass is the rest). One function answers for the terrain's
+ * colours, its textures on the page and in Blender, and where grass grows.
+ */
+export interface Cover { rock: number; dirt: number }
+
+const bell = (v: number, c: number, s: number) => Math.exp(-((v - c) ** 2) / (2 * s * s))
+
+export function coverAt(x: number, z: number, y: number, slope: number, out: Cover = { rock: 0, dirt: 0 }): Cover {
+  const patch = fbm(x * 0.021 + 4.4, z * 0.021, 3)
+  const fine = fbm(x * 0.11, z * 0.11 + 8.3, 2)
+  out.rock = Math.max(smooth(0.5, 0.95, slope + (fine - 0.5) * 0.3), smooth(0.62, 0.74, patch) * smooth(30, 160, y) * 0.8)
+  const beach = 1 - smooth(1.1, 2.9, y + (fine - 0.5) * 1.6)
+  let worn = smooth(0.55, 0.72, patch) * 0.75
+  if (y < 40) {
+    // the coast road, and the ground the armies fought over, are trodden bare
+    const road = Math.abs(z - stripZ(x, 0.5) - 6 * (patch - 0.5))
+    worn = Math.max(worn, bell(road, 0, 7) * 0.85)
+    const fought = Math.max(bell(x, -125, 42), bell(x, -335, 55)) * (z > shoreline(x) ? 1 : 0)
+    worn = Math.max(worn, fought * (0.45 + 0.9 * (fine - 0.25)))
+    // the mound keeps its grass on the flanks and loses it on the crown
+    const mound = Math.hypot(x - KOLONOS.x, z - KOLONOS.z)
+    if (mound < KOLONOS.r * 1.6) worn = Math.max(worn * 0.6, (1 - smooth(10, 40, mound)) * (0.4 + fine * 0.7))
+  }
+  out.dirt = Math.min(1, Math.max(beach, worn)) * (1 - out.rock)
+  return out
+}
+
+/** the tiling scans, and how many metres one tile covers */
+export const GROUND_LAYERS = {
+  cliff: 31,
+  rock: 5.5,
+  grass: 7.5,
+  dirt: 4.6,
+} as const
+export type GroundLayer = keyof typeof GROUND_LAYERS
+
+/** mid-grey in linear light: the detail maps multiply by twice their value */
+const plain = (rgb: [number, number, number], srgb: boolean) => {
+  const t = new THREE.DataTexture(new Uint8Array([...rgb, 255]), 1, 1)
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+}
+const uniforms: Record<string, { value: THREE.Texture }> = {}
+for (const layer of Object.keys(GROUND_LAYERS)) {
+  uniforms[`${layer}Map`] = { value: plain([188, 188, 188], true) }
+  uniforms[`${layer}Bump`] = { value: plain([128, 128, 255], false) }
+}
+
+/** Bring in the scanned ground; until it arrives, and without it, the plain colours show. */
+export async function loadGround(base: string, anisotropy: number) {
+  const loader = new THREE.TextureLoader()
+  await Promise.all(Object.keys(GROUND_LAYERS).flatMap((layer) => [['Map', ''], ['Bump', '-n']].map(async ([kind, suffix]) => {
+    const texture = await loader.loadAsync(`${base}${layer}${suffix}.webp`)
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+    texture.anisotropy = anisotropy
+    if (kind === 'Map') texture.colorSpace = THREE.SRGBColorSpace
+    uniforms[`${layer}${kind}`].value = texture
+  })))
+}
+
+const f = (n: number) => n.toFixed(4)
+const GLSL_COMMON = `
+  varying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;
+  uniform sampler2D cliffMap, cliffBump, rockMap, rockBump, grassMap, grassBump, dirtMap, dirtBump;
+  vec3 groundOffset;
+  // Tiles are picked apart by blending two sizes of the same scan, the larger turned on its side.
+  vec3 tileColour(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size, float broad) {
+    vec3 near = textureGrad(map, p / size, dx / size, dy / size).rgb * 2.0;
+    float s = size * 6.7;
+    vec3 far = textureGrad(map, p.yx / s + .37, dx.yx / s, dy.yx / s).rgb * 2.0;
+    return near * mix(vec3(1.0), far, broad);
+  }
+  vec2 tileBump(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size) {
+    return textureGrad(map, p / size, dx / size, dy / size).rg * 2.0 - 1.0;
+  }
+  float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+`
+const GLSL_COLOUR = `
+  {
+    vec3 P = vGround, N = normalize(vGroundNormal);
+    vec3 dPx = dFdx(P), dPy = dFdy(P);
+    float rockW = vCover.x, dirtW = vCover.y;
+    vec3 soft = vec3(1.0), rock = vec3(1.0);
+    vec3 softN = vec3(0.0), rockN = vec3(0.0);
+    if (rockW < .985) {
+      vec3 g = tileColour(grassMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.grass)}, .55);
+      vec3 d = tileColour(dirtMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.dirt)}, .45);
+      // grass gives way to earth along its own edges, not in a wash
+      float k = smoothstep(.3, .7, dirtW + (lum(d) - lum(g)) * .28);
+      soft = mix(g, d, k);
+      vec2 b = mix(tileBump(grassBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.grass)}), tileBump(dirtBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.dirt)}), k);
+      softN = vec3(b.x, 0.0, b.y) * .9;
+    }
+    if (rockW > .015) {
+      vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z;
+      vec3 close = tileColour(rockMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)}, .5);
+      vec2 cb = tileBump(rockBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)});
+      rock = close * w.y; rockN = vec3(cb.x, 0.0, cb.y) * .8 * w.y;
+      // the beds dip gently east, as the crags in the terrain do
+      vec3 Q = vec3(P.x, P.y + .035 * P.x, P.z), dQx = vec3(dPx.x, dPx.y + .035 * dPx.x, dPx.z), dQy = vec3(dPy.x, dPy.y + .035 * dPy.x, dPy.z);
+      if (w.x > .02) {
+        rock += tileColour(cliffMap, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)}, .35) * w.x;
+        vec2 b = tileBump(cliffBump, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)});
+        rockN += vec3(0.0, b.y, b.x) * 1.5 * w.x;
+      }
+      if (w.z > .02) {
+        rock += tileColour(cliffMap, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)}, .35) * w.z;
+        vec2 b = tileBump(cliffBump, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)});
+        rockN += vec3(b.x, b.y, 0.0) * 1.5 * w.z;
+      }
+    }
+    float r = smoothstep(.25, .75, rockW + (lum(rock) - lum(soft)) * .22);
+    diffuseColor.rgb *= mix(soft, rock, r);
+    groundOffset = mix(softN, rockN, r);
+  }
+`
+
+/** Scanned rock, earth and dry grass over the terrain's own broad colours. */
+export function groundMaterial() {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 cover;\nvarying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal); vCover = cover;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${GLSL_COMMON}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${GLSL_COLOUR}`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        normal = normalize((viewMatrix * vec4(normalize(normalize(vGroundNormal) + groundOffset), 0.0)).xyz);`)
+  }
+  material.customProgramCacheKey = () => 'scanned-ground-v1'
+  return material
+}
+
+/** Limestone for loose stones and masonry: the scanned rock wrapped round each piece. */
+export function stoneMaterial(color: number, size = 1.6) {
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.95 })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.rockMap = uniforms.rockMap
+    shader.uniforms.rockBump = uniforms.rockBump
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStone; varying vec3 vStoneNormal; varying float vShade;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 stoneAt = vec4(transformed, 1.0);
+        vStoneNormal = objectNormal; vShade = 1.0;
+        #ifdef USE_INSTANCING
+          stoneAt = instanceMatrix * stoneAt;
+          vStoneNormal = mat3(instanceMatrix) * objectNormal;
+          vShade = .78 + .4 * fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+        #endif
+        vStone = (modelMatrix * stoneAt).xyz;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStone; varying vec3 vStoneNormal; varying float vShade;\nuniform sampler2D rockMap, rockBump;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 sw = pow(abs(normalize(vStoneNormal)), vec3(4.0)); sw /= sw.x + sw.y + sw.z;
+        vec3 sp = vStone / ${f(size)};
+        diffuseColor.rgb *= vShade * 2.0 * (texture2D(rockMap, sp.zy).rgb * sw.x + texture2D(rockMap, sp.xz).rgb * sw.y + texture2D(rockMap, sp.xy).rgb * sw.z);`)
+  }
+  material.customProgramCacheKey = () => `stone-v1-${size}`
+  return material
+}

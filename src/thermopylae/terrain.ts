@@ -127,6 +127,43 @@ export function clampToStrip(x: number, z: number, margin = 3): number {
 /** Kolonos, the low mound of the last stand, just east of the wall */
 export const KOLONOS = { x: 350, z: -125, r: 62, h: 15 }
 
+/** metres from the Anopaea path, up to `limit` */
+function pathDistance(x: number, z: number, limit: number): number {
+  let best = limit * limit
+  for (let i = 1; i < ANOPAEA_XZ.length; i++) {
+    const [ax, az] = ANOPAEA_XZ[i - 1]
+    const [bx, bz] = ANOPAEA_XZ[i]
+    // most points are nowhere near most legs of the path
+    if (x < Math.min(ax, bx) - limit || x > Math.max(ax, bx) + limit || z < Math.min(az, bz) - limit || z > Math.max(az, bz) + limit) continue
+    const dx = bx - ax
+    const dz = bz - az
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1)
+    best = Math.min(best, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2)
+  }
+  return Math.sqrt(best)
+}
+
+/** Thickness of a limestone bed, metres: a cliff band with a ledge above it. */
+const BED = 27
+
+/**
+ * The face of Kallidromo is bedded limestone: near-vertical bands a few men
+ * high broken by sloping ledges, cut by chimneys and buttresses. This is what
+ * it adds to the smooth mountain at `d` metres behind the cliff foot; nothing
+ * at the foot itself, up on the wooded shoulder or along the Anopaea.
+ */
+function crags(x: number, z: number, d: number, h: number): number {
+  const w = smooth(6, 45, d) * (1 - smooth(380, 820, d)) * smooth(45, 130, pathDistance(x, z, 130))
+  if (w <= 0) return 0
+  const bed = (h + 0.035 * x + 22 * (fbm(x * 0.0045, z * 0.0045 + 3.7, 3) - 0.5)) / BED
+  const f = bed - Math.floor(bed)
+  // which beds stand out varies along the face
+  const bold = 0.35 + 0.65 * smooth(0.35, 0.65, fbm(x * 0.006 + 9.1, Math.floor(bed) * 3.3, 2))
+  const terrace = (smooth(0.42, 0.9, f) - f) * BED * 0.72 * bold
+  const cut = 1 - Math.abs(2 * fbm(x * 0.019 + 2.2, z * 0.008, 3) - 1)
+  return w * (terrace - 11 * cut ** 5 + 9 * (fbm(x * 0.028, z * 0.028, 3) - 0.5))
+}
+
 export function heightAt(x: number, z: number): number {
   const cf = cliffFoot(x)
   const sh = shoreline(x)
@@ -160,6 +197,7 @@ export function heightAt(x: number, z: number): number {
   const g2 = fbm(x * 0.0026 + 5.1, z * 0.0026, 3)
   h -= (20 + 0.07 * h) * (1 - Math.abs(2 * g2 - 1)) ** 2 * smooth(0, 220, d)
   h += 10 * (fbm(x * 0.007, z * 0.007, 2) - 0.5) * smooth(0, 60, d)
+  h += crags(x, z, d, h)
   // the Asopos gorge cuts the mountain south-west of the West Gate
   const gorge = gauss(x, -2480, 120) * smooth(0, 250, d)
   h *= 1 - 0.62 * gorge
