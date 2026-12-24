@@ -111,7 +111,7 @@ sample the film with them. Set `$BLENDER` to a Blender binary (for example a GPU
 install) to run the same scripts under full Blender instead of the Python module.
 
 ```sh
-npm run bake:terrain       # terrain colour + ambient occlusion -> public/thermopylae/terrain/ (about 12 min on 4 cores)
+npm run bake:terrain       # terrain colour + ambient occlusion -> public/thermopylae/terrain/ (about 4 min on 4 cores)
 npm run render:stills      # Cycles stills of every step -> .cache/thermopylae/stills/ (-- --only wall for one)
 npm run encode:stills      # AVIF + WebP for the page -> public/thermopylae/stills/
 ```
