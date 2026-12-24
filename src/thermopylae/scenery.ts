@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { heightAt } from './terrain'
 import { LIGHTS } from './scene'
-import { trees, shrubs, stones, grassAround, GRASS_TILE, type Scatter } from './scatter'
+import { plantTrees, plantShrubs, plantStones, grassTiles, grassOf, GRASS_TILE, type Scatter } from './scatter'
+import { unhurried } from './device'
 import { stoneMaterial } from './ground'
 import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
 
@@ -93,13 +94,21 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
   return { material, depth }
 }
 
+/** how far the grass reaches from the middle of the view, metres, and the most tufts drawn */
+const MEADOW = 104, TUFTS = 20000
+interface Look { material: THREE.Material; depth?: THREE.Material }
+
 /** Trees, shrubs, stones and grass: the scans, planted where scatter.ts says. */
 export class Scenery {
   readonly root = new THREE.Group()
   private patches: Patch[] = []
-  private grass: THREE.InstancedMesh[] = []
+  private grass: THREE.InstancedMesh | null = null
   private fade = { value: new THREE.Vector4(0, 0, 1, 0) }
-  private planted = ''
+  /** the tile the meadow is centred on, the tiles it needs, those still to be planted, and every one planted so far */
+  private meadow = ''
+  private wanted: [number, number][] = []
+  private missing: [number, number][] = []
+  private tiles = new Map<string, Float32Array>()
 
   constructor() {
     this.root.name = 'scenery'
@@ -107,6 +116,9 @@ export class Scenery {
 
   /** for a device that cannot keep up: no grass, and the simple models at half the distance */
   frugal = false
+
+  /** whether each frame waits for all its grass, however long that takes: for recording */
+  atOnce = false
 
   /** the wind's clock, seconds */
   set time(t: number) { WIND.value = t }
@@ -123,26 +135,24 @@ export class Scenery {
     gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) models.set(o.name, (o as THREE.Mesh).geometry) })
     const crown = leafMaterial(atlas, { sway: 0.006, ...FOLIAGE.tree })
     const maquis = leafMaterial(atlas, { sway: 0.02, ...FOLIAGE.shrub })
-    const blades = {
-      grass1: leafMaterial(atlas, { sway: 0.09, fade: this.fade, ...FOLIAGE.grass1, hold: 0.12, upright: true }),
-      grass2: leafMaterial(atlas, { sway: 0.08, fade: this.fade, ...FOLIAGE.grass2, hold: 0.08, upright: true }),
-    }
     const stone = stoneMaterial(0xc2b8a2, 1.1)
-    this.plant(trees(), models, crown, light ? 160 : 330, Infinity)
-    this.plant(shrubs(), models, maquis, light ? 90 : 190, light ? 900 : 1900)
-    this.plant(stones(), models, { material: stone }, light ? 70 : 150, light ? 500 : 1100)
-    if (!light) for (const kind of ['grass1', 'grass2'] as const) {
-      const mesh = new THREE.InstancedMesh(models.get(`${kind}_LOD0`)!, blades[kind].material, 16000)
-      mesh.count = 0
-      mesh.frustumCulled = false
-      mesh.receiveShadow = true
-      mesh.name = kind
-      this.grass.push(mesh)
-      this.root.add(mesh)
-    }
+    // a few milliseconds at a time, for the film may be playing already
+    const plant = async (what: () => Generator<void, Scatter>, look: Look, detailWithin: number, seenWithin: number) =>
+      unhurried(this.plant(await unhurried(what()), models, look, detailWithin, seenWithin))
+    await plant(plantTrees, crown, light ? 160 : 330, Infinity)
+    await plant(plantShrubs, maquis, light ? 90 : 190, light ? 900 : 1900)
+    await plant(plantStones, { material: stone }, light ? 70 : 150, light ? 500 : 1100)
+    if (light) return
+    const blades = leafMaterial(atlas, { sway: 0.09, fade: this.fade, ...FOLIAGE.grass1, hold: 0.12, upright: true })
+    this.grass = new THREE.InstancedMesh(models.get('grass1_LOD0')!, blades.material, TUFTS)
+    this.grass.count = 0
+    this.grass.frustumCulled = false
+    this.grass.receiveShadow = true
+    this.grass.name = 'grass'
+    this.root.add(this.grass)
   }
 
-  private plant(scatter: Scatter, models: Map<string, THREE.BufferGeometry>, look: { material: THREE.Material; depth?: THREE.Material }, detailWithin: number, seenWithin: number) {
+  private* plant(scatter: Scatter, models: Map<string, THREE.BufferGeometry>, look: Look, detailWithin: number, seenWithin: number): Generator<void, void> {
     for (const [kind, matrices] of Object.entries(scatter)) {
       const near = models.get(`${kind}_LOD0`), far = models.get(`${kind}_LOD1`)
       if (!near || !far) throw new Error(`the scenery has no ${kind}`)
@@ -156,6 +166,7 @@ export class Scenery {
         cells.set(key, list)
       }
       for (const [key, list] of cells) {
+        yield
         const mesh = new THREE.InstancedMesh(far, look.material, list.length)
         list.forEach((i, j) => mesh.instanceMatrix.array.set(matrices.subarray(i, i + 16), j * 16))
         mesh.receiveShadow = true
@@ -176,27 +187,48 @@ export class Scenery {
       p.mesh.visible = d < (this.frugal ? p.seenWithin / 2 : p.seenWithin)
       p.mesh.geometry = d < p.detailWithin && !this.frugal ? p.near : p.far
     }
-    if (!this.grass.length) return
+    if (!this.grass) return
     // the patch of ground in view: between the eye's foot and what it looks at, and nearer the eye
     const away = Math.hypot(target.x - camera.x, target.z - camera.z)
     const k = Math.min(1, 55 / Math.max(1, away))
     const x = camera.x + (target.x - camera.x) * k, z = camera.z + (target.z - camera.z) * k
     const above = camera.y - Math.max(0, heightAt(x, z))
-    const show = above < 130 && !this.frugal
-    for (const g of this.grass) g.visible = show
-    if (!show) return
-    const radius = 104
-    const cx = (Math.floor(x / GRASS_TILE) + 0.5) * GRASS_TILE, cz = (Math.floor(z / GRASS_TILE) + 0.5) * GRASS_TILE
-    this.fade.value.set(x, z, radius - GRASS_TILE, 0)
-    const id = `${cx},${cz}`
-    if (id === this.planted) return
-    this.planted = id
-    const tufts = grassAround(cx, cz, radius)
-    for (const g of this.grass) {
-      const m = tufts[g.name]
-      g.count = Math.min(16000, m ? m.length / 16 : 0)
-      if (m) (g.instanceMatrix.array as Float32Array).set(m.subarray(0, g.count * 16))
-      g.instanceMatrix.needsUpdate = true
+    this.grass.visible = above < 130 && !this.frugal
+    if (!this.grass.visible) return
+    this.fade.value.set(x, z, MEADOW - GRASS_TILE, 0)
+    const cx = Math.floor(x / GRASS_TILE), cz = Math.floor(z / GRASS_TILE), centre = `${cx},${cz}`
+    if (centre !== this.meadow) {
+      this.meadow = centre
+      this.wanted = grassTiles((cx + 0.5) * GRASS_TILE, (cz + 0.5) * GRASS_TILE, MEADOW)
+      this.missing = this.wanted.filter(([tx, tz]) => !this.tiles.has(`${tx},${tz}`))
+      // kept for a while, lest a camera that turns back wait for them again
+      if (this.tiles.size > 1500) {
+        const near = new Set(this.wanted.map(([tx, tz]) => `${tx},${tz}`))
+        for (const id of this.tiles.keys()) if (!near.has(id)) this.tiles.delete(id)
+      }
+    } else if (!this.missing.length) return
+    // As the eye moves, the new tiles at the rim are planted a few to a frame,
+    // the nearest first, while they are still faded out. After a cut they are all wanted now.
+    const cut = this.missing.length > this.wanted.length / 2
+    const since = performance.now()
+    let done = 0
+    while (done < this.missing.length && (cut || this.atOnce || performance.now() - since < 2)) {
+      const [tx, tz] = this.missing[done++]
+      this.tiles.set(`${tx},${tz}`, grassOf(tx, tz))
     }
+    this.missing.splice(0, done)
+    const into = this.grass.instanceMatrix.array as Float32Array
+    let n = 0
+    for (const [tx, tz] of this.wanted) {
+      const tufts = this.tiles.get(`${tx},${tz}`)
+      if (!tufts) continue
+      if (n + tufts.length > into.length) break
+      into.set(tufts, n)
+      n += tufts.length
+    }
+    this.grass.count = n / 16
+    this.grass.instanceMatrix.clearUpdateRanges()
+    this.grass.instanceMatrix.addUpdateRange(0, n)
+    this.grass.instanceMatrix.needsUpdate = true
   }
 }

@@ -4,6 +4,7 @@ import { CAMERA_FOV, GROUPS, STILL_SECONDS, type Stage } from './script'
 import { formationHash, layoutHash } from './units'
 import { FILM_CHAPTERS, LIGHT_KEYS, UNIT_KEYS } from './film'
 import { FilmCamera } from './film-camera'
+import { DYES, OWN_DYE } from './soldier'
 import { FILM_DURATION } from './timeline'
 
 /** FNV-1a over a string, as 8 hex digits */
@@ -42,10 +43,13 @@ export function terrainFingerprint(modern = false): string {
   return (h >>> 0).toString(16).padStart(8, '0')
 }
 
+/** Raise this by one after changing how things look (models, materials, light, effects): the stills must then be rendered again. */
+const LOOK = 2
+
 /**
  * What a step's rendered still depends on for lining up with the live view:
- * its camera, formations, the terrain, the field of view and the moment the
- * still is taken. A still is shown only while this matches.
+ * its camera, formations, the terrain, the field of view, the moment the still
+ * is taken and the look. A still is shown only while this matches.
  */
 const stageFingerprints = new WeakMap<Stage, string>()
 export function stageFingerprint(stage: Stage): string {
@@ -61,6 +65,8 @@ export function stageFingerprint(stage: Stage): string {
       still: STILL_SECONDS,
       groups: GROUPS.map((g) => [g.id, g.count]),
       terrain: terrainFingerprint(false),
+      dyes: [DYES, OWN_DYE],
+      look: LOOK,
     }),
   )
   stageFingerprints.set(stage, print)
