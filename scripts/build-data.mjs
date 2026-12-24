@@ -93,6 +93,7 @@ const classify = basemapClassifier(curation)
 const basemap = new Map() // eid -> {id, label, kind, perYear: Map(year -> km²)}
 const dissolvedByYear = new Map()
 const redirects = {} // ids from old shared links -> today's id, or [[from year, id], …] if it changes
+const matched = new Set() // corrections that found something to correct
 const said = new Map() // basemap state -> its names in the source -> {km2, year} of the largest
 for (const year of YEARS) {
   const raw = readJson(SRC, year < 0 ? `world_bc${-year}.geojson` : `world_${year}.geojson`)
@@ -106,6 +107,7 @@ for (const year of YEARS) {
     for (let i = raw.features.length - 1; i >= 0; i--) {
       const f = raw.features[i]
       if (key(f.properties?.NAME) !== key(c.whereName)) continue
+      matched.add(c)
       if (c.drop) raw.features.splice(i, 1)
       else Object.assign(f.properties, c.set)
     }
@@ -137,6 +139,7 @@ for (const year of YEARS) {
   }
   dissolvedByYear.set(year, dissolved)
 }
+for (const c of corrections) if (!matched.has(c)) failures.push(`corrections.json: nothing is called "${c.whereName}" in ${c.year ?? `${c.from}..${c.to}`}`)
 log(`historical-basemaps: ${YEARS.length} snapshots, ${basemap.size} names`)
 
 // ---- Cliopatria: assign, repair, measure ---------------------------------
@@ -159,10 +162,11 @@ for (const r of rows) {
   const k = `${r.name}|${r.eid}`
   let p = polities.get(k)
   if (!p) {
-    p = { name: r.name, label, eid: r.eid, family: own ? r.home.slice(1) || null : null, wiki: r.wiki, part: r.part, spans: [], peak: 0 }
+    p = { name: r.name, label, eid: r.eid, family: own ? r.home.slice(1) || null : null, wiki: [], part: r.part, spans: [], peak: 0 }
     polities.set(k, p)
   }
   p.spans.push([r.from, r.to])
+  if (r.wiki) p.wiki.push([r.from, r.wiki])
   if (r.km2 > p.peak) Object.assign(p, { peak: r.km2, peakYear: r.from })
   p.part ??= r.part
   r.polity = p
@@ -177,7 +181,14 @@ const mergeSpans = (spans) => {
   }
   return out
 }
-for (const p of polities.values()) p.spans = mergeSpans(p.spans)
+/** [[from year, value], …] in order, without repeats */
+const changes = (byYear) => byYear.sort((a, b) => a[0] - b[0]).filter(([, v], i, all) => v !== all[i - 1]?.[1])
+/** one value, or [[from year, value], …] when it changes over time */
+const oneOrMore = (byYear) => (byYear?.length > 1 ? byYear : byYear?.[0]?.[1])
+for (const p of polities.values()) {
+  p.spans = mergeSpans(p.spans)
+  p.wiki = oneOrMore(changes(p.wiki))
+}
 const polityList = [...polities.values()].sort((a, b) => a.spans[0][0] - b.spans[0][0] || a.name.localeCompare(b.name))
 polityList.forEach((p, i) => (p.index = i))
 
@@ -225,6 +236,7 @@ const topHolder = (geometry, owner, names) => {
 const checks = [] // {year, id, a: Cliopatria km², b: basemap km², holder: who has the land in the other source}
 const visible = new Map() // year -> states drawn from historical-basemaps alone
 const covered = new Map() // basemap state -> [[from year, Cliopatria state that holds its land], …]
+const inside = {} // state -> [[year, holder], …] in years its figure is compared as part of its empire's
 for (const year of YEARS) {
   const active = rows.filter((r) => r.from <= year && r.to >= year)
   const basemapStates = dissolvedByYear.get(year).features.filter((f) => f.properties.kind === 's' && f.properties.eid !== '_minor')
@@ -258,6 +270,7 @@ for (const year of YEARS) {
       const seen = covered.get(eid) ?? []
       covered.set(eid, seen)
       if (seen.at(-1)?.[1] !== holder) seen.push([year, holder])
+      if (as !== eid) (inside[eid] ??= []).push([year, holder])
     }
   }
   visible.set(year, drawn)
@@ -310,9 +323,11 @@ const colorOf = (id, kind, family) =>
 
 // ---- gaps: a band that stops and starts again must say why ---------------
 const rowsOf = Map.groupBy(rows, (r) => r.eid)
-/** the land `s` held at its largest within a century of `year`, looking one way in time */
+/** the land `s` held at its largest within a century of `year`, looking one way in time, or at the nearest date it is recorded */
 const homeland = (s, year, step) => {
-  const near = dates.flatMap((d, i) => (s.km2[i] && (step < 0 ? d < year && d >= year - 100 : d >= year && d <= year + 100) ? [i] : []))
+  const held = dates.flatMap((d, i) => (s.km2[i] && (step < 0 ? d < year : d >= year) ? [i] : []))
+  const century = held.filter((i) => Math.abs(dates[i] - year) <= 100)
+  const near = century.length ? century : held.slice(step < 0 ? -1 : 0, step < 0 ? undefined : 1)
   const best = dates[near.sort((a, b) => s.km2[b] - s.km2[a] || Math.abs(dates[a] - year) - Math.abs(dates[b] - year))[0]]
   const cells = new Set()
   for (const r of rowsOf.get(s.id)) if (r.from <= best && r.to >= best) eachCell(r.geometry, (c) => cells.add(c))
@@ -329,6 +344,7 @@ const gapsOf = (s) =>
     const both = before.intersection(after)
     const enough = Math.max(Math.min(measure(before), measure(after)) / 4, measure(before) / 20)
     const land = measure(both) >= enough ? both : before
+    if (!land.size) failures.push(`${s.id} ${from}..${to}: no land to look for its holder on`)
     const note = gapNotes.gaps[s.id]?.find((g) => g.from === from && g.to === to)
     return { from, to, land: Int32Array.from(land), total: measure(land), held: [], note: note?.why ?? null }
   })
@@ -447,16 +463,16 @@ const other = new Float64Array(dates.length)
 for (const s of states.values()) if (!streamIds.has(s.id)) s.km2.forEach((v, d) => (other[d] += v))
 const byId = [...states.values()].sort((a, b) => a.id.localeCompare(b.id))
 
-/** one id, or [[from year, id], …] when it changes over time */
-const oneOrMore = (byYear) => (byYear?.length > 1 ? byYear : byYear?.[0][1])
-
 // old shared links: names the basemap spelled out that now live inside a state
-Object.assign(redirects, { 'z-bahamas': [[0, 'caribbean']], 'egypt-khedivate': [[0, 'egypt']] })
+Object.assign(redirects, { 'z-bahamas': [[0, 'caribbean']], 'egypt-khedivate': [[0, 'egypt']], 'x-m-ori': [[0, 'z-maori']] })
 for (const [from, to] of Object.entries(redirects)) {
-  const known = to.filter(([, id]) => id !== from && (states.has(id) || basemap.has(id)))
-  if (states.has(from) || !known.length) delete redirects[from]
+  // the years in which a name stands for itself count too, or a neighbour's would be used
+  const known = to.filter(([, id]) => states.has(id) || basemap.has(id))
+  if (states.has(from) || known.every(([, id]) => id === from)) delete redirects[from]
   else redirects[from] = oneOrMore(known)
 }
+// two states share this name; the live site gave both the modern one's id
+redirects['congo-brazzaville'] = [[1492, 'kongo'], [1880, 'congo-brazzaville']]
 
 write('timeline.json', {
   dates,
@@ -503,8 +519,9 @@ for (const b of [...basemap.values()].sort((x, y) => x.id.localeCompare(y.id))) 
   entities[b.id] = {
     ...describe(b.id, b.kind, cur?.label ?? b.label, cur?.family),
     ...(cur?.wiki ? { w: cur.wiki } : {}),
-    // never drawn in its own right: links to it open the state that holds its land
-    ...(years.length ? { maps: years } : { in: cur?.within ?? oneOrMore(covered.get(b.id)) }),
+    ...(years.length ? { maps: years } : {}),
+    // in years it is not drawn in its own right, links to it open the state that holds its land
+    ...(b.kind === 'c' ? {} : { in: oneOrMore(covered.get(b.id)) ?? cur?.within }),
     peak: Math.round(Math.max(...b.perYear.values())),
     // where searching for it goes: the year it was largest
     ...(years.length || b.kind === 'c' ? {} : { peakYear: [...b.perYear].sort((x, y) => y[1] - x[1])[0][0] }),
@@ -517,6 +534,10 @@ for (const [id, names] of said) {
   const also = [...names].filter(([name]) => entities[id] && !listed.has(plain(name))).map(([name, { year }]) => [name, year])
   if (also.length) entities[id].also = also
 }
+// and the everyday names neither source uses
+for (const [id, names] of Object.entries(curation.synonyms))
+  if (!entities[id]) failures.push(`curation.json synonyms: no state called ${id}`)
+  else (entities[id].also ??= []).push(...names.map((name) => (typeof name === 'string' ? [name, entities[id].peakYear] : name)))
 entities._other = { n: 'Other states', s: 'Other states', k: 's', c: '#b9a88a', spans: [], peak: 0 }
 for (const [id, e] of Object.entries(curation.entities))
   if (!entities[id] && !redirects[id]) failures.push(`curated state ${id} (${e.label}) is in neither source`)
@@ -543,6 +564,7 @@ write('disputes.json', {
   years: checkYears,
   ratio: AGREE_RATIO,
   figures,
+  inside: Object.fromEntries(Object.entries(inside).map(([id, list]) => [id, list.map(([year, holder]) => [checkYears.indexOf(year), holder])])),
   rulings: rulings.map(({ id, from, to, why, article }) => ({ id, from, to, why, source: `https://en.wikipedia.org/wiki/${encodeURI(article.replaceAll(' ', '_'))}` })),
   published: Object.fromEntries(
     Map.groupBy(published, (p) => p.id)

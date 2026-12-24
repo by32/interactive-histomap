@@ -12,8 +12,8 @@ export interface Family {
  */
 export type Gap = [from: number, to: number, held: [from: number, by: string][], why?: string]
 
-/** a state id, or one from each year on when it changes over time */
-export type ByYear = string | [from: number, id: string][]
+/** a state id or article title, or one from each year on when it changes over time */
+export type ByYear = string | [from: number, value: string][]
 
 /** public/data/timeline.json */
 export interface TimelineFile {
@@ -56,17 +56,17 @@ export interface EntityInfo {
   /** family id */
   f?: string
   /** Wikipedia article title */
-  w?: string
+  w?: ByYear
   /** years the primary source records the state, as [from, to] pairs */
   spans?: [number, number][]
   /** years whose basemap draws it, for peoples and basemap-only states */
   maps?: number[]
-  /** never drawn itself: the state that holds its land, or one from each year on */
+  /** the state that holds its land in years it is not drawn itself, or one from each year on */
   in?: ByYear
   /** peak area, km² */
   peak: number
   peakYear?: number
-  /** other names it has in the second source, with the year each was largest */
+  /** other names for it, with the year to go to */
   also?: [name: string, year: number][]
 }
 
@@ -78,7 +78,7 @@ export interface Polity {
   label: string
   entity: string
   /** article title, when it is not simply the label */
-  wiki?: string
+  wiki?: ByYear
   /** the union it belonged to, if any */
   part?: string
   spans: [number, number][]
@@ -100,6 +100,8 @@ export interface Disputes {
   /** the sources agree when their figures are within this ratio */
   ratio: number
   figures: Record<string, Figure[]>
+  /** states compared as part of an empire: [year index, the empire] */
+  inside: Record<string, [number, string][]>
   rulings: Ruling[]
   /** peak areas published by other researchers; `of` names the one state meant, if not all of it */
   published: Record<string, [km2: number, year: number, source: string, of?: string][]>

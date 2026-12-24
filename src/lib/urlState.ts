@@ -1,11 +1,11 @@
 import { useStore } from '../store'
-import { drawnAs, idIn } from './search'
+import { drawnAs, valueIn } from './search'
 import type { EntityIndex, Timeline } from '../types'
 
 /** today's id for one from a link shared in `year`, or null if it was never ours */
 export function resolveEntity(id: string, timeline: Timeline, entities: EntityIndex, year: number): string | null {
   // one old name can mean different states at different times ("India", "Bavaria")
-  return drawnAs(idIn(timeline.redirects[id] ?? id, year), entities, year)
+  return drawnAs(valueIn(timeline.redirects[id] ?? id, year), timeline, entities, year)
 }
 
 /** apply #y=<year>&e=<entityId> once after boot data is in the store */

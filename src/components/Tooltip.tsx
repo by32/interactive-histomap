@@ -16,6 +16,7 @@ export default function Tooltip() {
   const hoveredId = useStore((s) => s.hoveredId)
   const hoveredCity = useStore((s) => s.hoveredCity)
   const hoveredEvents = useStore((s) => s.hoveredEvents)
+  const tapped = useStore((s) => s.tapped)
   const hoveredPolity = useStore((s) => s.hoveredPolity)
   const hoveredOn = useStore((s) => s.hoveredOn)
   const peoplesNow = useStore((s) => s.peoplesNow)
@@ -29,11 +30,17 @@ export default function Tooltip() {
       lastPointer.x = e.clientX
       lastPointer.y = e.clientY
     }
+    // a tapped note goes with the next tap, wherever that lands
+    const down = (e: PointerEvent) => {
+      track(e)
+      const s = useStore.getState()
+      if (s.tapped) s.setHoveredEvents([])
+    }
     window.addEventListener('pointermove', track)
-    window.addEventListener('pointerdown', track)
+    window.addEventListener('pointerdown', down, true)
     return () => {
       window.removeEventListener('pointermove', track)
-      window.removeEventListener('pointerdown', track)
+      window.removeEventListener('pointerdown', down, true)
     }
   }, [])
 
@@ -72,11 +79,15 @@ export default function Tooltip() {
             </strong>
             <div className="tooltip-sub">
               {ev.t}
-              {hoveredEvents.length === 1 && ev.w && ' · click for the 3D walkthrough'}
+              {!tapped && hoveredEvents.length === 1 && ev.w && ' · click for the 3D walkthrough'}
             </div>
           </div>
         ))}
-        {more > 0 && <div className="tooltip-sub">and {more} more · click to zoom in</div>}
+        {more > 0 && (
+          <div className="tooltip-sub">
+            and {more} more{!tapped && ' · click to zoom in'}
+          </div>
+        )}
       </div>
     )
   }

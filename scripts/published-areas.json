@@ -66,7 +66,7 @@
   {"id": "srivijaya", "of": "Srivijaya", "estimates": [[1200000, 1200, "Turchin et al. 2006"]]},
   {"id": "mali-empire", "estimates": [[1100000, 1380, "Taagepera 1997, Turchin et al. 2006"]]},
   {"id": "poland", "estimates": [[1100000, 1480, "Turchin et al. 2006"], [1100000, 1650, "Taagepera 1997"]]},
-  {"id": "kanauj", "of": "Harsha's Empire", "estimates": [[1000000, 648, "Taagepera 1997, Turchin et al. 2006"]]},
+  {"id": "kanauj", "of": "Harsha's Empire", "estimates": [[1000000, 625, "Taagepera 1997"], [1000000, 648, "Taagepera 1997, Turchin et al. 2006"]]},
   {"id": "pratihara", "estimates": [[1000000, 860, "Taagepera 1997"]]},
   {"id": "hre", "estimates": [[1000000, 1050, "Taagepera 1997"]]},
   {"id": "khazars", "estimates": [[3000000, 850, "Turchin et al. 2006"], [1000000, 900, "Taagepera 1997"]]},

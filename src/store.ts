@@ -34,6 +34,8 @@ interface HistomapState {
   hoveredCity: { n: string; f: number; t?: number; w?: string } | null
   /** hovered event markers (ribbon or map); a cluster holds several */
   hoveredEvents: HistoricalEvent[]
+  /** those events were tapped, not hovered: nothing in their note is clickable */
+  tapped: boolean
   /** empire-focus mode: trace the selected polity across its whole history */
   focusOn: boolean
   setData: (timeline: Timeline, entities: EntityIndex, polities: Polity[]) => void
@@ -54,7 +56,7 @@ interface HistomapState {
   setShowDisputes: (show: boolean) => void
   setHoveredCity: (city: HistomapState['hoveredCity']) => void
   setHoveredEvents: (events: HistoricalEvent[]) => void
-  /** show events for a few seconds after a tap: touch screens never hover */
+  /** show events after a tap, for a few seconds or until the next one: touch screens never hover */
   noteEvents: (events: HistoricalEvent[]) => void
   setFocusOn: (on: boolean) => void
 }
@@ -85,6 +87,7 @@ export const useStore = create<HistomapState>((set, get) => ({
   showDisputes: true,
   hoveredCity: null,
   hoveredEvents: NONE,
+  tapped: false,
   focusOn: false,
   setData: (timeline, entities, polities) => set({ timeline, entities, polities }),
   setPeoplesNow: (peoplesNow) => set({ peoplesNow }),
@@ -119,13 +122,12 @@ export const useStore = create<HistomapState>((set, get) => ({
   setShowDisputes: (showDisputes) => set({ showDisputes }),
   setHoveredCity: (hoveredCity) => set({ hoveredCity }),
   setHoveredEvents: (events) => {
-    if (events.length || get().hoveredEvents.length) set({ hoveredEvents: events.length ? events : NONE })
+    if (events.length || get().hoveredEvents.length) set({ hoveredEvents: events.length ? events : NONE, tapped: false })
   },
   noteEvents: (events) => {
     clearTimeout(noteTimer)
-    // nothing here is clickable, so leave out the "click for the walkthrough" line
-    get().setHoveredEvents(events.map((ev) => ({ ...ev, w: undefined })))
-    noteTimer = setTimeout(() => get().setHoveredEvents([]), NOTE_MS)
+    set({ hoveredEvents: events, tapped: true })
+    noteTimer = setTimeout(() => get().tapped && get().setHoveredEvents([]), NOTE_MS)
   },
   setFocusOn: (focusOn) => set({ focusOn }),
 }))

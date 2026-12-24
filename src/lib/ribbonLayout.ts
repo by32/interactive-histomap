@@ -392,7 +392,8 @@ export function viewOfYears(axis: Axis, from: number, to: number): View {
 
 /**
  * Round years about `gap` px apart: centuries when zoomed out, single years when
- * zoomed in. `drawnAt` is where a label really goes, if the edges push it inward.
+ * zoomed in. `drawnAt` is where a label really goes, if the edges push it inward,
+ * and `room` the space it needs on either side.
  */
 export function ticks(
   t: Timeline,
@@ -400,6 +401,7 @@ export function ticks(
   extent: number,
   gap: number,
   drawnAt: (px: number) => number = (px) => px,
+  room: (year: number) => number = () => gap / 2,
 ): number[] {
   const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
   const candidates = (step: number) => {
@@ -415,7 +417,7 @@ export function ticks(
       if (seen.has(y)) continue
       const at = toPx(y)
       const px = drawnAt(at)
-      if (at < 0 || at > extent || placed.some((p) => Math.abs(p.px - px) < gap)) continue
+      if (at < 0 || at > extent || placed.some((p) => Math.abs(p.px - px) < room(p.y) + room(y))) continue
       seen.add(y)
       placed.push({ y, px })
     }

@@ -75,7 +75,7 @@
       {
         "from": 1227,
         "to": 1278,
-        "why": "Crusaders had taken Constantinople in 1204. The Byzantine court ruled from Nicaea, which has its own band, and retook the city in 1261; Cliopatria changes the name back in 1279."
+        "why": "Crusaders had taken Constantinople in 1204. The Byzantine court ruled from Nicaea, which the map shows as a separate state, and retook the city in 1261; Cliopatria changes the name back in 1279."
       }
     ],
     "south-africa": [
@@ -96,14 +96,14 @@
       {
         "from": 1241,
         "to": 1284,
-        "why": "Novgorod kept its own government and paid tribute to the Mongols. Cliopatria leaves its land unclaimed in these years."
+        "why": "Novgorod kept its own government and paid tribute to the Mongols. Cliopatria counts the city and the south inside the Mongol Empire and leaves the northern forest unclaimed."
       }
     ],
     "elam": [
       {
         "from": -2700,
         "to": -2201,
-        "why": "Cliopatria records no state here between the earliest period of Elam and 2200 BC, although the kings of Awan ruled in part of that time."
+        "why": "Cliopatria puts Susa under the Sumerian cities and then, from 2300 BC, the Akkadian Empire, although the kings of Awan ruled in part of that time."
       }
     ],
     "kanauj": [
@@ -111,6 +111,20 @@
         "from": 656,
         "to": 731,
         "why": "Harsha's empire broke up after he died in 647. No state is recorded at Kannauj until the Varman dynasty."
+      }
+    ],
+    "poland": [
+      {
+        "from": 1794,
+        "to": 1808,
+        "why": "Russia, Prussia and Austria divided Poland between them in 1772, 1793 and 1795. Russia took the largest part. Napoleon made most of the Prussian part the Duchy of Warsaw in 1807."
+      }
+    ],
+    "malay-states": [
+      {
+        "from": 1914,
+        "to": 1945,
+        "why": "Most of this land was in the Dutch East Indies; Britain held the Malay Peninsula and northern Borneo. Japan occupied both from 1942 to 1945."
       }
     ]
   }

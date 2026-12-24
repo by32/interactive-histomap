@@ -352,7 +352,7 @@
  },
  "none": ["Odrysian Kingdom", "Thracian Kingdom", "Illyrian Kingdom", "Albanian Principalities", "Principality of Valona", "Principality of Valona and Kanina", "Albania", "People's Socialist Republic of Albania", "Republic of Albania", "Kosovo", "Malta", "Republic of Cyprus", "Turkish Republic of Northern Cyprus", "Palau", "Solomon Islands", "Vanuatu", "Micronesia", "Kingdom of Fiji", "Republic of Fiji"],
  "labels": {
-  "Principality of Andorra": "Andorra",
+  "Principality of Andorra": "Andorra", "Principality of Montenegro": "Montenegro", "Kingdom of Montenegro": "Montenegro",
   "Banate of Bosnia": "Bosnia",
   "Kingdom of Bosnia": "Bosnia",
   "Kingdom of Hejaz": "Hejaz",

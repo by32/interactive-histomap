@@ -1,7 +1,7 @@
 // Finding a state, people or culture by name.
 import { formatSpan } from './format'
-import { inSpans } from './time'
-import type { ByYear, EntityIndex, EntityKind, Polity } from '../types'
+import { inSpans, peoplesYear } from './time'
+import type { ByYear, EntityIndex, EntityInfo, EntityKind, Polity, Timeline } from '../types'
 
 export interface Match {
   key: string
@@ -18,23 +18,36 @@ export interface Match {
   hint: string
 }
 
-/** the id in force in `year` */
-export const idIn = (ids: ByYear, year: number): string =>
-  typeof ids === 'string' ? ids : (ids.findLast(([from]) => from <= year) ?? ids[0])[1]
+/** the id or title in force in `year` */
+export const valueIn = (values: ByYear, year: number): string =>
+  typeof values === 'string' ? values : (values.findLast(([from]) => from <= year) ?? values[0])[1]
 
-/** what stands for `id` on the map: some names are never drawn themselves, only the state that held their land that year */
-export function drawnAs(id: string, entities: EntityIndex, year: number): string | null {
+/** whether the map draws it in `year` */
+export const onMap = ({ spans, maps }: EntityInfo, t: Timeline, year: number): boolean =>
+  inSpans(spans, year) || (maps?.includes(peoplesYear(t, year)) ?? false)
+
+/** what stands for `id` on the map: a name that is not drawn that year gives way to the state that held its land */
+export function drawnAs(id: string, timeline: Timeline, entities: EntityIndex, year: number): string | null {
   for (let hops = 0; id && hops < 5; hops++) {
-    const info: EntityIndex[string] | undefined = entities[id]
+    const info: EntityInfo | undefined = entities[id]
     if (!info) return null
-    if (info.spans?.length || info.maps?.length || !info.in) return id
-    id = idIn(info.in, year)
+    if (!info.in || onMap(info, timeline, year)) return id
+    const holder = valueIn(info.in, year)
+    if (info.maps?.length && !(entities[holder] && onMap(entities[holder], timeline, year))) return id
+    id = holder
   }
   return null
 }
 
+/** `year`, or the nearest one in which the state is on the map */
+function nearestYear(info: EntityInfo, t: Timeline, year: number): number {
+  if (onMap(info, t, year)) return year
+  const years = [...(info.spans ?? []).flat(), ...(info.maps ?? [])]
+  return years.reduce((a, b) => (Math.abs(b - year) < Math.abs(a - year) ? b : a), years[0] ?? year)
+}
+
 /** every name on the map, then the individual states inside each band, then names that are part of another state */
-function everything(entities: EntityIndex, polities: Polity[]): Match[] {
+function everything(timeline: Timeline, entities: EntityIndex, polities: Polity[]): Match[] {
   const out: Match[] = []
   for (const [id, e] of Object.entries(entities)) {
     if (id === '_other') continue
@@ -56,9 +69,9 @@ function everything(entities: EntityIndex, polities: Polity[]): Match[] {
       })
     } else elsewhere.push([e.n, e.peakYear ?? 0])
     for (const [name, year] of elsewhere) {
-      const at = drawnAs(id, entities, year)
+      const at = drawnAs(id, timeline, entities, year)
       if (!at) continue
-      const { n, c, spans, peakYear } = entities[at]
+      const { n, c } = entities[at]
       out.push({
         key: `${id} ${name}`,
         id: at,
@@ -68,8 +81,8 @@ function everything(entities: EntityIndex, polities: Polity[]): Match[] {
         color: c,
         kind: e.k,
         peak: e.peak,
-        // the year the source shows it, if the state that stands for it is there too
-        year: peakYear === undefined || inSpans(spans, year) ? year : peakYear,
+        // the year the source shows it, or as near to it as the state that stands for it is there
+        year: nearestYear(entities[at], timeline, year),
         hint: `see ${n}`,
       })
     }
@@ -100,8 +113,8 @@ export const fold = (s: string) =>
 
 export type SearchIndex = (Match & { folded: string[] })[]
 
-export function buildSearch(entities: EntityIndex, polities: Polity[]): SearchIndex {
-  return everything(entities, polities).map((m) => ({ ...m, folded: [m.name, m.label ?? ''].map(fold) }))
+export function buildSearch(timeline: Timeline, entities: EntityIndex, polities: Polity[]): SearchIndex {
+  return everything(timeline, entities, polities).map((m) => ({ ...m, folded: [m.name, m.label ?? ''].map(fold) }))
 }
 
 /** the ten best matches; a state found by its map label is listed under that label */

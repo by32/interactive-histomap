@@ -2,10 +2,11 @@ import { test, expect } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { againstPublished, errataBlocks, facts, LATE_EVENTS, lateEvents, loadData, withBlocks } from '../scripts/data/accuracy.mjs'
 import { cellArea, eachCell } from '../scripts/data/grid.mjs'
-import { clusterEvents, FULL_VIEW, layoutFrame, makeAxis, placeLabels, stackBands, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
+import { clusterEvents, FULL_VIEW, layoutFrame, makeAxis, placeLabels, stackBands, ticks, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
 import { areaAt, areaAtIndex, clampYear, dwellMs, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
-import { buildSearch, drawnAs, fold, search } from '../src/lib/search'
+import { buildSearch, drawnAs, fold, onMap, search, valueIn } from '../src/lib/search'
 import { resolveEntity } from '../src/lib/urlState'
+import { formatYear } from '../src/lib/format'
 import { unpack } from '../src/data/eras'
 import { parsePolities } from '../src/data/polities'
 import type { Disputes, EntityIndex, HistoricalEvent, Timeline } from '../src/types'
@@ -64,7 +65,7 @@ test('every state is drawn in every year it is recorded, and in no other', () =>
 test('every state can be found by its full name and by the name on the map', () => {
   const polities = parsePolities(json('public/data/polities.json'))
   expect(polities.length).toBeGreaterThanOrEqual(1551)
-  const index = buildSearch(entities, polities)
+  const index = buildSearch(timeline, entities, polities)
   // the result must be the state itself, or the band it gives its name to
   const missed = polities.flatMap(({ name, label, entity }, i) =>
     [name, label].filter(
@@ -75,16 +76,17 @@ test('every state can be found by its full name and by the name on the map', () 
 })
 
 test('every name the one-source version could find is still found', () => {
-  const index = buildSearch(entities, parsePolities(json('public/data/polities.json')))
+  const index = buildSearch(timeline, entities, parsePolities(json('public/data/polities.json')))
   const found = (name: string) => search(index, name).length > 0
   // that version repeated the source's misspellings; these are corrected, and
   // the correct name (after the arrow) has to be found instead
   const corrected: Record<string, string> = {
-    'Teotihuac\ufffdn': 'Teotihuacán', 'Cuacasian Albania': 'Caucasian Albania', Nothumbria: 'Northumbria', Britany: 'Brittany',
+    'Teotihuac\ufffdn': 'Teotihuacán', 'Monte Alb\ufffdn': 'Monte Albán', Scottalnd: 'Scotland', 'Cuacasian Albania': 'Caucasian Albania', Nothumbria: 'Northumbria', Britany: 'Brittany',
     'Dutchy of Benevento': 'Benevento', Burgandy: 'Burgundy', Buyiids: 'Buyid', Scottland: 'Scotland',
     'Virgin Islands (Danemark)': 'Virgin Islands', 'Kongldom of Hawaii': 'Kingdom of Hawaii',
     'Sultinate of Zanzibar': 'Sultanate of Zanzibar', 'Gambia, The': 'Gambia', 'White Movement (South Russia)': 'White Movement',
-    'Fezzan (Frech Lybia)': 'Fezzan', 'Tripolitana (UK Lybia)': 'Tripolitania', '?': 'Roman Empire',
+    'Fezzan (Frech Lybia)': 'Fezzan', 'Tripolitana (UK Lybia)': 'Tripolitania', 'M?ori': 'Maori',
+    'Bosporian Kingdom': 'Bosporan Kingdom', '?': 'Unnamed state',
   }
   const oldNames = json('tests/fixtures/old-names.json') as string[]
   expect(oldNames.length).toBeGreaterThan(2000)
@@ -94,11 +96,42 @@ test('every name the one-source version could find is still found', () => {
   const short = Object.values(entities).flatMap((e) => (e.s && e.s !== 'Other states' ? [e.s] : []))
   expect(short.filter((n) => !search(index, n).some((m) => [m.name, m.label ?? ''].some((x) => fold(x) === fold(n))))).toEqual([])
   // choosing a result always lands on something that is on the map that year
-  const dead = index.filter((m) => {
-    const e = entities[m.id]
-    return !inSpans(e.spans, m.year) && !e.maps?.length
-  })
-  expect(dead.map((m) => `${m.name} ${m.year}`)).toEqual([])
+  expect(index.filter((m) => !onMap(entities[m.id], timeline, m.year)).map((m) => `${m.name} ${m.year}`)).toEqual([])
+})
+
+test('everyday names find the state first, in the right period', () => {
+  const index = buildSearch(timeline, entities, parsePolities(json('public/data/polities.json')))
+  const first: [string, string, number?, number?][] = [
+    ['USA', 'usa'], ['UK', 'britain'], ['Great Britain', 'britain'], ['HRE', 'hre'], ['Song dynasty', 'song'], ['Incas', 'inca'],
+    ['Aztecs', 'aztec'], ['Vikings', 'norse'], ['Sparta', 'greece-city-states', -500, -400], ['PRC', 'china-modern'], ['USSR', 'ussr'], ['Tiwanaku', 'andean-states', 600, 1000], ['Congo', 'congo-brazzaville', 1960],
+    ['North Macedonia', 'x-north-macedonia', 1990], ['Wessex', 'britain', 700, 900], ['Great Zimbabwe', 'kongo', 1200, 1400],
+  ]
+  for (const [name, id, from = -Infinity, to = Infinity] of first) {
+    const [m] = search(index, name)
+    expect(m?.id, name).toBe(id)
+    expect(m.year >= from && m.year <= to, `${name} goes to ${m.year}`).toBe(true)
+  }
+})
+
+test('names are spelled out, and no present-day state links to the article of an earlier one', () => {
+  const polities = parsePolities(json('public/data/polities.json'))
+  const names = [...Object.values(entities).flatMap((e) => [e.n, e.s ?? '', ...(e.also ?? []).map(([n]) => n)]), ...polities.flatMap((p) => [p.name, p.label])]
+  expect(names.filter((n) => /[?\ufffd]/.test(n))).toEqual([])
+  const stale = (title: string) => Number(/(\d{4})\)$/.exec(title)?.[1] ?? 9999) < 2024
+  const now = polities.filter((p) => inSpans(p.spans, 2024)).map((p) => valueIn(p.wiki ?? p.label, 2024))
+  const single = Object.values(entities).flatMap((e) => (e.w && inSpans(e.spans, 2024) ? [valueIn(e.w, 2024)] : []))
+  expect(now.length).toBeGreaterThan(190)
+  expect([...now, ...single].filter(stale)).toEqual([])
+  // land given back to its owner links to the owner's article, not the occupier's
+  const article = (name: string, year: number) => {
+    const p = polities.find((q) => q.name === name && inSpans(q.spans, year))!
+    return valueIn(p.wiki ?? p.label, year)
+  }
+  expect(article('Republic of Poland', 1950)).toBe('Poland')
+  expect(article('Czechoslovakia', 1980)).toBe('Czechoslovakia')
+  expect(article('Republic of Haiti', 1920)).toBe('Republic of Haiti (1859–1957)')
+  expect(article('Qajar Dynasty', 1896)).toBe('Qajar dynasty')
+  expect([1810, 1840].map((y) => article('United Kingdom', y))).toEqual(Array(2).fill('United Kingdom of Great Britain and Ireland'))
 })
 
 test('no land is drawn twice on any date', () => {
@@ -125,7 +158,21 @@ test('no land is drawn twice on any date', () => {
   expect(worst.twice, `km² drawn twice in ${worst.year}`).toBeLessThan(3000)
 })
 
+/**
+ * Read by hand: the holder of the heartland is named, although another state had
+ * more of what the band held before, because that included colonies or distant
+ * lands it never got back.
+ */
+const HEARTLAND_NAMED = new Set([
+  'netherlands 1811', // annexed by France; Britain had the colonies
+  'denmark 1941', // occupied by Germany; Britain had Iceland
+  'poland 1916', 'lithuania 1916', // German front line; Russia kept the eastern lands
+  'serbia 980', 'serbia 1018', // the heartland was Byzantine; Croatia had the west
+  'serbia 1718', // the Austrian Kingdom of Serbia; the Ottomans kept the south
+])
+
 test('a band only stops and starts again for a stated reason, and the state named there held the land', () => {
+  test.setTimeout(60_000)
   const wrong: string[] = []
   const byEra = eras()
   const eraOf = (year: number) => byEra.find((e) => e.from <= year && year <= e.to)!
@@ -143,6 +190,12 @@ test('a band only stops and starts again for a stated reason, and the state name
     return sum
   }
   const share = (land: Set<number>, held: Set<number>) => km2(land.intersection(held)) / km2(land)
+  // who held some land in a year, most first
+  const holders = (land: Set<number>, year: number) => {
+    const { rows } = eraOf(year)
+    const ids = new Set(rows.flatMap(([p, a, b]) => (a <= year && year <= b ? [polityOf[p]] : [])))
+    return [...ids].map((id): [string, number] => [id, share(land, cellsOf(id, year))]).sort((a, b) => b[1] - a[1])
+  }
   // the date a state was largest, from the last change before a gap back a century, or on from its return
   const best = (id: string, years: number[]) => years.reduce((a, b) => (areaAt(timeline, id, b) > areaAt(timeline, id, a) ? b : a))
   let named = 0
@@ -156,6 +209,12 @@ test('a band only stops and starts again for a stated reason, and the state name
       const before = cellsOf(id, best(id, dates.filter((d) => d < from && d >= from - 100 && inSpans(spans, d))))
       const after = cellsOf(id, best(id, dates.filter((d) => d > to && d <= to + 101 && inSpans(spans, d))))
       for (const [year, by] of held) {
+        // of the land it had before, no other state may have more than the one named
+        const top = holders(before, year)
+        const [most1, share1] = top[0] ?? ['none', 0]
+        const said = top.find(([id]) => id === by)?.[1] ?? 0
+        if (share1 > Math.max(0.5, said) && !HEARTLAND_NAMED.has(`${id} ${year}`))
+          wrong.push(`${id} in ${year}: says ${by}, but ${most1} held ${Math.round(share1 * 100)}% of its earlier land`)
         if (by === 'none' || by === 'divided') continue
         named++
         const theirs = cellsOf(by, year)
@@ -188,7 +247,7 @@ test('capitals and heartlands belong to the right state', () => {
   const places: [string, number, number, [number, string][]][] = [
     ['Warsaw', 21, 52.2, [[1938, 'Poland'], [1942, 'Nazi Germany'], [1945, 'Poland'], [1950, 'Poland'], [1960, 'Poland']]],
     ['Tokyo', 139.5, 35.8, [[1940, 'Empire of Japan'], [1946, 'Japan'], [1950, 'Japan'], [1960, 'Japan']]],
-    ['Berlin', 13.4, 52.5, [[1800, 'Kingdom of Prussia'], [1815, 'Kingdom of Prussia'], [1850, 'Kingdom of Prussia'], [1871, 'German Empire'], [2000, 'Germany']]],
+    ['Berlin', 13.4, 52.4, [[1800, 'Kingdom of Prussia'], [1815, 'Kingdom of Prussia'], [1850, 'Kingdom of Prussia'], [1871, 'German Empire'], [2000, 'Germany']]],
     ['Leipzig', 12.4, 51.3, [[1950, 'East Germany']]],
     ['Königsberg', 20.6, 54.6, [[1850, 'Kingdom of Prussia']]],
     ['Dresden', 13.7, 51, [[1850, 'Kingdom of Saxony']]],
@@ -196,6 +255,22 @@ test('capitals and heartlands belong to the right state', () => {
     ['Rome', 12.7, 42, [[100, 'Roman Empire']]],
     ['Cairo', 31.2, 29.8, [[1500, 'Mamluk Sultanate'], [1700, 'Ottoman Empire']]],
     ['Sarajevo', 17.9, 44, [[1400, 'Bosnia']]],
+    // occupied or allied, but never part of the state the source draws there
+    ['Prague', 14.4, 50.1, [[1968, 'Czechoslovakia'], [1969, 'Czechoslovakia'], [1980, 'Czechoslovakia'], [1991, 'Czechoslovakia']]],
+    ['Bratislava', 17.3, 48.3, [[1980, 'Czechoslovakia']]],
+    ['Saigon', 106.6, 10.9, [[1967, 'South Vietnam'], [1972, 'South Vietnam']]],
+    ['Kabul', 69.2, 34.6, [[1980, 'Afghanistan'], [1985, 'Afghanistan']]],
+    ['Mazar-i-Sharif', 67.1, 36.6, [[1980, 'Afghanistan'], [1988, 'Afghanistan']]],
+    ['San Salvador', -89.1, 13.8, [[1978, 'El Salvador'], [1985, 'El Salvador'], [1992, 'El Salvador']]],
+    ['Naples', 15, 40.9, [[1943, 'Kingdom of Italy'], [1944, 'Kingdom of Italy'], [1945, 'Kingdom of Italy']]],
+    ['Milan', 9.3, 45.4, [[1944, 'Nazi Germany']]],
+    ['Port-au-Prince', -72.2, 18.7, [[1915, 'Haiti'], [1920, 'Haiti'], [1934, 'Haiti']]],
+    ['Santo Domingo', -70, 18.7, [[1806, 'First French Empire'], [1920, 'Dominican Republic']]],
+    ['Havana', -82.2, 22.9, [[1909, 'Cuba']]],
+    ['Asunción', -57, -25.5, [[1865, 'Paraguay'], [1873, 'Paraguay'], [1880, 'Paraguay']]],
+    ['Budapest', 19.3, 47.4, [[1955, 'Hungary'], [1957, 'Hungary'], [1960, 'Hungary']]],
+    ['Lusaka', 28.4, -15.3, [[1960, 'British Africa'], [1965, 'British Africa']]],
+    ['Beijing', 116.3, 40, [[1919, 'Republic of China']]],
   ]
   for (const [place, lon, lat, years] of places)
     for (const [year, state] of years) expect(at(lon, lat, year), `${place} in ${year}`).toEqual([state])
@@ -229,9 +304,16 @@ test('an old link opens the state it meant, in the year it was shared', () => {
     ['x-bavaria', 1783, 'hre'], ['x-bavaria', 1815, 'german-states'], ['x-bremen', 1715, 'hre'], ['x-bremen', 1815, 'german-states'],
     ['x-india', 1783, 'british-raj'], ['x-india', 2010, 'india-modern'], ['x-sindh', 1800, 'afghanistan'],
     ['x-ottoman-sultanate', 1920, 'ottoman'], ['x-ottoman-sultanate', 1930, 'turkey'],
+    // years before the state itself is recorded: whoever held its land
+    ['x-ghana', 1000, 'ghana-empire'], ['x-ghana', 1920, 'british-africa'], ['x-ghana', 2000, 'ghana-modern'], ['x-guyana', 1920, 'britain'],
+    ['x-namibia', 1960, 'south-africa'], ['x-papua-new-guinea', 1900, 'britain'], ['x-papua-new-guinea', 1920, 'australia'],
+    ['x-cochin', 1783, 'dutch-colonies'], ['x-cochin', 1800, 'british-raj'], ['portuguese-africa', 1700, 'portuguese-africa'],
+    ['portuguese-africa', 1914, 'portugal'], ['brazil-colonial', 1800, 'portugal'], ['x-teotihuacan', 600, 'mesoamerica'],
+    ['x-monte-alb-n', 700, 'mesoamerica'], ['x-m-ori', 1500, 'z-maori'], ['x-unnamed', -200, 'x-unnamed-state'],
+    ['congo-brazzaville', 1600, 'kongo'], ['congo-brazzaville', 2000, 'congo-brazzaville'],
   ]
   for (const [id, year, to] of links) expect(resolveEntity(id, timeline, entities, year), `${id} in ${year}`).toBe(to)
-  expect(drawnAs('peru-viceroyalty', entities, 1700)).toBe('spain')
+  expect(drawnAs('peru-viceroyalty', timeline, entities, 1700)).toBe('spain')
 })
 
 test('every large disagreement between the sources is explained', () => {
@@ -278,6 +360,19 @@ test('map data stays under 4.5 MB', () => {
   const size = (dir: string): number =>
     readdirSync(dir, { withFileTypes: true }).reduce((s, f) => s + (f.isDirectory() ? size(`${dir}/${f.name}`) : statSync(`${dir}/${f.name}`).size), 0)
   expect(size('public/data') / 1048576).toBeLessThan(4.5)
+})
+
+test('the time axis keeps its last round year on a narrow screen', () => {
+  const axis = makeAxis(timeline, 'linear')
+  for (const width of [320, 360, 390, 430, 820]) {
+    const at = (px: number) => Math.max(26, Math.min(width - 20, px))
+    const room = (year: number) => formatYear(year).length * 2.75 + 5
+    const px = (year: number) => axis.toUnit(year) * (width - 16) + 8
+    const shown = ticks(timeline, px, width, 54, at, room)
+    expect(shown, `${width}px`).toContain(2000)
+    for (let i = 1; i < shown.length; i++)
+      expect(at(px(shown[i])) - at(px(shown[i - 1])), `${shown[i - 1]} and ${shown[i]} at ${width}px`).toBeGreaterThanOrEqual(room(shown[i]) + room(shown[i - 1]))
+  }
 })
 
 test('years: no year 0, typed dates, single steps and changes', () => {

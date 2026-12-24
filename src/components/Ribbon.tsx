@@ -240,6 +240,8 @@ const Furniture = memo(function Furniture({
   const prehistory = start - toPx(timeline.first)
   // year labels stay whole at the ends of the axis
   const labelAt = (t: number) => (vertical ? Math.max(8, Math.min(h - 7, t)) : Math.max(26, Math.min(w - 20, t)))
+  // side by side, a label needs its own width and a little air
+  const room = vertical ? undefined : (year: number) => formatYear(year).length * 2.75 + 5
   // recorded changes, as ticks: only where they are far enough apart to read
   const changes: number[] = []
   for (let i = frame.first; i <= frame.last; i++) {
@@ -249,7 +251,7 @@ const Furniture = memo(function Furniture({
   return (
     <>
       <g className="ribbon-axis">
-        {ticks(timeline, toPx, geo.extent, vertical ? 24 : 54, labelAt).map((year) => {
+        {ticks(timeline, toPx, geo.extent, vertical ? 24 : 54, labelAt, room).map((year) => {
           const t = toPx(year)
           return (
             <g key={year}>

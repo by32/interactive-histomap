@@ -2,7 +2,7 @@ import { feature } from 'topojson-client'
 import type { MultiPolygon, Position } from 'geojson'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { Disputes, EntityIndex, Polity, Timeline, TimelineFile } from '../types'
-import { indexAt, makeTimeline, nearest } from '../lib/time'
+import { indexAt, makeTimeline, peoplesYear } from '../lib/time'
 import { unpack, type PackedShapes } from './eras'
 import { parsePolities, type PolityRow } from './polities'
 
@@ -81,7 +81,6 @@ export interface PeopleShape {
   label: Position | null
   geometry: () => MultiPolygon
 }
-export const peoplesYear = (t: Timeline, year: number): number => nearest(t.peoples, year)
 export const loadPeoples = cached(async (mapYear: number): Promise<PeopleShape[]> => {
   const file = await getJson<PackedShapes>(`peoples/${mapYear}.json`)
   const geometry = unpack(file)

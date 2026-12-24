@@ -373,7 +373,7 @@
       "id": "hindu-kingdoms",
       "from": 1100,
       "to": 1100,
-      "why": "historical-basemaps uses one label for many small kingdoms. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow.",
+      "why": "More than half of the historical-basemaps figure is in Borneo, Sumatra and the Malay Peninsula. The rest is north-west India, which Cliopatria gives mostly to the Ghaznavids, Sindh and the Rajput dynasties. Ours counts Kamarupa and the Eastern Gangas, in the east. The two figures do not measure the same states.",
       "article": "Middle kingdoms of India",
       "quote": "political entities in the Indian subcontinent from 230 BCE to 1206 CE"
     },
@@ -853,9 +853,9 @@
       "id": "saudi",
       "from": 1783,
       "to": 1783,
-      "why": "historical-basemaps already shades most of the Arabian interior as one Saudi state. Cliopatria starts with the land around Diriyah and reaches a similar size by 1800.",
+      "why": "historical-basemaps already shades much of the Arabian interior as one Saudi state. Cliopatria starts with the land around Diriyah and reaches a similar size by 1800.",
       "article": "Unification of Saudi Arabia",
-      "quote": "In 1902, Abdulaziz Al Saud recaptured Riyadh"
+      "quote": "the Al Saud clan founded the First Saudi State"
     },
     {
       "id": "saudi",

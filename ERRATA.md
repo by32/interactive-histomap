@@ -37,7 +37,7 @@ The tables between `begin` and `end` markers are generated from the data by `scr
 | 1895: the Russian Empire at its greatest extent | pass | 22.34M km² against 22.80M (Taagepera 1997) |
 | 1920: the British Empire at its greatest extent, all its parts added up | pass | 36.71M km² against 35.50M (Taagepera 1997) |
 | 1938: Austria is inside Germany after the Anschluss | pass | Germany 0.50M in 1937, 0.63M in 1938 |
-| 1991 and 1992: Russia follows the Soviet Union | pass | USSR 22.04M, then Russia 16.92M |
+| 1991 and 1992: Russia follows the Soviet Union | pass | USSR 21.92M, then Russia 16.92M |
 | 2024: the seven largest countries match their official areas within 5% | pass | Russia 16.95M/17.1M, Canada 10.03M/9.98M, United States 9.44M/9.83M, China (PRC) 9.40M/9.6M, Brazil 8.53M/8.51M, Australia 7.78M/7.74M, India 3.18M/3.29M |
 <!-- end:facts -->
 
@@ -50,7 +50,7 @@ version still opens the right state, and every name it could find is still found
 ## The two sources compared
 
 <!-- begin:agreement -->
-4,494 area figures were compared at 48 shared dates. Both sources have the state in 2,040 of them, and 1,203 of those (59%) agree within 25%. Of the 1,080 figures of 500,000 km² or more, 331 conflict by more than 2× or appear in one source only.
+4,468 area figures were compared at 48 shared dates. Both sources have the state in 2,048 of them, and 1,209 of those (59%) agree within 25%. Of the 1,080 figures of 500,000 km² or more, 331 conflict by more than 2× or appear in one source only.
 <!-- end:agreement -->
 
 The ribbon always uses Cliopatria. Where the sources differ by more than 25%, the ribbon can be
@@ -111,7 +111,7 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Hindu Kingdoms | 500 BC to 300 BC | historical-basemaps uses one label for the many small kingdoms of India. Cliopatria draws only the larger ones, such as Magadha, and leaves the rest unclaimed. The larger figure is not one state, but our ribbon does leave these kingdoms out. | [Magadha](https://en.wikipedia.org/wiki/Magadha) |
 | Hindu Kingdoms | 1 BC to AD 100 | historical-basemaps puts one label on northern India and the far south. Cliopatria draws the southern kingdoms alone and leaves most of the north unclaimed. Our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
 | Hindu Kingdoms | AD 600 to AD 800 | historical-basemaps uses one label for many small kingdoms, and in some years stretches it into Southeast Asia. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
-| Hindu Kingdoms | 1100 | historical-basemaps uses one label for many small kingdoms. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
+| Hindu Kingdoms | 1100 | More than half of the historical-basemaps figure is in Borneo, Sumatra and the Malay Peninsula. The rest is north-west India, which Cliopatria gives mostly to the Ghaznavids, Sindh and the Rajput dynasties. Ours counts Kamarupa and the Eastern Gangas, in the east. The two figures do not measure the same states. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
 | Hindu Kingdoms | 1200 | Cliopatria names the Yadavas, Kakatiyas, Eastern Gangas and Hoysalas. historical-basemaps gives nearly all their land to “Rajput Kingdoms”. Ours is more exact. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
 | Hindu Kingdoms | 1500 to 1650 | historical-basemaps labels this land only “Islamic states” or “Islamic and Hindu states”. Cliopatria names some of them, such as the Mughals and the Deccan sultanates, and leaves the rest unclaimed. The larger figure is not one state. | [Delhi Sultanate](https://en.wikipedia.org/wiki/Delhi_Sultanate) |
 | Holy Roman Empire | 1700 | historical-basemaps includes Austrian and Prussian land inside the Empire. We show Austria and Prussia as their own bands and count only the smaller states here. | [Holy Roman Empire](https://en.wikipedia.org/wiki/Holy_Roman_Empire) |
@@ -171,7 +171,7 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Rouran Khaganate | AD 400 | The Rouran were united in 402, which is when Cliopatria starts them. historical-basemaps shows them two years early. | [Rouran Khaganate](https://en.wikipedia.org/wiki/Rouran_Khaganate) |
 | Rus' Principalities | 1100 to 1200 | Cliopatria adds up all the principalities. historical-basemaps keeps one Kievan Rus in 1100 and labels several principalities separately in 1200. The land is much the same. | [Kievan Rus'](https://en.wikipedia.org/wiki/Kievan_Rus') |
 | Rus' Principalities | 1279 | The principalities had fallen to the Mongols. Cliopatria counts them inside the Mongol Empire; historical-basemaps draws them as states. | [Principality of Ryazan](https://en.wikipedia.org/wiki/Principality_of_Ryazan) |
-| Saudi Arabia | 1783 | historical-basemaps already shades most of the Arabian interior as one Saudi state. Cliopatria starts with the land around Diriyah and reaches a similar size by 1800. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
+| Saudi Arabia | 1783 | historical-basemaps already shades much of the Arabian interior as one Saudi state. Cliopatria starts with the land around Diriyah and reaches a similar size by 1800. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
 | Saudi Arabia | 1880 to 1914 | historical-basemaps shades the Arabian interior as one Saudi state, much of it held by no state in Cliopatria. The Saudis lost Riyadh to the Rashidis in 1891 and retook it in 1902. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
 | Saudi Arabia | 1930 | historical-basemaps still gives the north to other emirates. Ibn Saud had taken all of it by 1926. Ours is right. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
 | Scythians & Sakas | 500 BC | Cliopatria draws the Scythian kingdom north of the Black Sea. historical-basemaps leaves the same land unclaimed. | [Scythians](https://en.wikipedia.org/wiki/Scythians) |
@@ -220,7 +220,7 @@ Wikipedia's [List of largest empires](https://en.wikipedia.org/wiki/List_of_larg
 independently of both our sources. Where ours is much smaller, the band is probably too narrow.
 
 <!-- begin:published -->
-Published peak areas for 90 states. Ours is within 25% of a published figure in the same year for 42, and our own peak, whenever it falls, is within 25% for 50.
+Published peak areas for 90 states. Ours is within 25% of a published figure in the same year for 43, and our own peak, whenever it falls, is within 25% for 50.
 
 | State | Published peak | Ours that year | Our peak | Verdict |
 |---|---|---|---|---|
@@ -248,7 +248,7 @@ Published peak areas for 90 states. Ours is within 25% of a published figure in 
 | Timurid Empire | 4.40M, 1405 (Taagepera 1997, Turchin et al. 2006) | 5.14M | 5.14M, 1402 | agrees |
 | Fatimid Caliphate | 4.10M, AD 969 (Taagepera 1997, Turchin et al. 2006) | 0.52M | 1.95M, AD 980 | **ours is smaller** |
 | Hunnic Empire | 4.00M, AD 441 (Taagepera 1979, Turchin et al. 2006) | 1.22M | 1.89M, AD 451 | **ours is smaller** |
-| Mughal Empire | 4.00M, 1690 (Taagepera 1997, Turchin et al. 2006) | 3.41M | 3.77M, 1700 | agrees |
+| Mughal Empire | 4.00M, 1690 (Taagepera 1997, Turchin et al. 2006) | 3.41M | 3.76M, 1700 | agrees |
 | Great Seljuk Empire | 3.90M, 1080 (Taagepera 1997, Turchin et al. 2006) | 3.13M | 4.14M, 1085 | agrees |
 | Seleucid Empire | 3.90M, 301 BC (Taagepera 1979, Turchin et al. 2006) | 2.98M | 2.98M, 301 BC | **ours is smaller** |
 | Ilkhanate | 3.75M, 1310 (Taagepera 1997, Turchin et al. 2006) | 3.71M | 3.94M, 1294 | agrees |
@@ -288,7 +288,7 @@ Published peak areas for 90 states. Ours is within 25% of a published figure in 
 | Srivijaya | 1.20M, 1200 (Turchin et al. 2006) | 0.46M | 0.54M, AD 718 | **ours is smaller** |
 | Mali Empire | 1.10M, 1380 (Taagepera 1997, Turchin et al. 2006) | 0.97M | 1.11M, 1415 | agrees |
 | Poland & Lithuania | 1.10M, 1480 (Turchin et al. 2006)<br>1.10M, 1650 (Taagepera 1997) | 1.05M<br>0.89M | 1.05M, 1482 | agrees |
-| Harsha's Empire | 1.00M, AD 648 (Taagepera 1997, Turchin et al. 2006) | 0.16M | 1.06M, AD 626 | peak agrees, in another year |
+| Harsha's Empire | 1.00M, AD 625 (Taagepera 1997)<br>1.00M, AD 648 (Taagepera 1997, Turchin et al. 2006) | 1.06M<br>0.16M | 1.06M, AD 626 | agrees with Taagepera 1997 |
 | Gurjara-Pratihara | 1.00M, AD 860 (Taagepera 1997) | 0.64M | 0.92M, AD 783 | peak agrees, in another year |
 | Holy Roman Empire | 1.00M, 1050 (Taagepera 1997) | 0.89M | 0.91M, 1169 | agrees |
 | Khazar Khaganate | 3.00M, AD 850 (Turchin et al. 2006)<br>1.00M, AD 900 (Taagepera 1997) | 0.75M<br>0.75M | 0.80M, AD 763 | peak agrees, in another year |
@@ -335,6 +335,19 @@ In `scripts/corrections.json`, applied before anything is measured:
 12. **United States of America, 1946 to 1952.** Japan (410,950 km²) is drawn as United States territory until 1953. The Allied occupation governed through Japan's own government and never annexed the country; it ended on 28 April 1952. Cliopatria's own 1953 borders are carried back. (Source: Treaty of Peace with Japan, San Francisco, 8 September 1951, article 1; Cliopatria's own 1953 row.)
 13. **German Confederation, 1820 to 1865.** These rows (281,569–295,446 km²) hold Berlin, Königsberg, Posen, Breslau and Cologne: they are the Kingdom of Prussia, while Bavaria, Hanover, Saxony and the other members of the Confederation have rows of their own. Left as they are, Prussia is missing from 1815 to 1865. (Source: Cliopatria's own rows for the other member states; Wikipedia, 'Kingdom of Prussia'.)
 14. **German Confederation, 1815 to 1819.** The other part of the same mislabelling: the 1815–1819 row (343,946 km²) joins Prussia to some of the smaller states. The part inside the 1820 borders is Prussia. (Source: Cliopatria's own 1820 row; Congress of Vienna, Final Act (9 June 1815), articles 23–25.)
+15. **Union of Soviet Socialist Republics, 1969 to 1991.** Czechoslovakia (129,198 km²) is drawn as Soviet territory for 23 years. Soviet troops stayed after the invasion of August 1968, but it remained a separate state with its own government and a member of the United Nations. Cliopatria's own 1968 borders, which match the Czech Republic and Slovakia of 1992, are carried on. (Source: Cliopatria's own 1953–1968 and 1992 rows; Wikipedia, 'Czechoslovak Socialist Republic'.)
+16. **United States of America, 1967 to 1972.** South Vietnam (170,000 km²) is drawn as United States territory for 1967–1972. American forces fought there at the request of the Republic of Vietnam, which kept its own government throughout; the United States never annexed it. (Source: Paris Peace Accords (27 January 1973); Cliopatria's own 1956–1966 and 1973–1975 rows.)
+17. **Union of Soviet Socialist Republics, 1979 to 1989.** The north of Afghanistan, and Kabul until 1982, are drawn as Soviet territory (9–17% of the country). Soviet troops fought there for the government in Kabul; the country was never annexed. (Source: UN General Assembly Resolution ES-6/2 (14 January 1980); Geneva Accords (14 April 1988).)
+18. **Republic of El Salvador, 1979 to 1991.** El Salvador has no row for 1979–1991 and is an empty hole in the map. The state existed throughout its civil war; the 1978 borders, identical to those of 1992, are carried across. (Source: Cliopatria's own 1978 and 1992 rows; Wikipedia, 'Salvadoran Civil War'.)
+19. **Kingdom of Italy, 1944.** In 1944 the row for the Kingdom of Italy holds only 316 km², so Rome, the south, Sicily and Sardinia belong to nobody. They were governed by the kingdom, which had changed sides in 1943, with the Allies. The 1945 borders are used wherever no other state is drawn; the north stays with Germany. (Source: Cliopatria's own 1943 and 1945 rows; Wikipedia, 'Kingdom of Italy'.)
+20. **United States of America, 1916 to 1935.** Haiti is drawn as United States territory for 1916–1935. United States marines occupied it from 1915 to 1934, but it kept its own president and was never annexed. (Source: Haitian–American Convention (16 September 1915); Wikipedia, 'United States occupation of Haiti'.)
+21. **United States of America, 1916 to 1923.** The Dominican Republic is drawn as United States territory for 1916–1923. It was under a United States military government, but its sovereignty was never ended. (Source: Wikipedia, 'United States occupation of the Dominican Republic (1916–1924)'.)
+22. **United States of America, 1908 to 1910.** Cuba is drawn as United States territory for 1908–1910. The second occupation (1906–1909) was a provisional administration of the Republic of Cuba, not an annexation. (Source: Wikipedia, 'Second Occupation of Cuba'.)
+23. **Empire of Brazil, 1870 to 1876.** Paraguay is drawn as Brazilian territory for 1870–1876. Brazil occupied it after the Paraguayan War, but a Paraguayan government sat in Asunción from August 1869. Cliopatria's own 1877 borders are carried back. (Source: Wikipedia, 'Paraguayan War'; Cliopatria's own 1877 row.)
+24. **Portuguese Empire, 1805 to 1808.** Santo Domingo, today's Dominican Republic, is drawn as Portuguese for 1805–1808. Spain ceded it to France in 1795, and a French garrison held it until 1809. Portugal never did. (Source: Peace of Basel (22 July 1795); Wikipedia, 'Captaincy General of Santo Domingo'.)
+25. **Hungarian Nationalists, 1956 to 1957.** All of Hungary is labelled 'Hungarian Nationalists' for 1956–1957. The uprising against the People's Republic lasted from 23 October to 10 November 1956 and did not replace the state. (Source: Wikipedia, 'Hungarian Revolution of 1956'.)
+26. **East Africa Protectorate, 1961 to 1972.** Britain's remaining African colonies, from the Gambia to Rhodesia, are labelled 'East Africa Protectorate' for 1961–1972. That was the name of what is now Kenya, and it ended in 1920; until 1960 the same land is 'British Africa'. (Source: Cliopatria's own 1960 row; Wikipedia, 'East Africa Protectorate'.)
+27. **Kuomintang, 1917 to 1923.** The republic governed from Beijing is labelled 'Kuomintang' for 1917–1923. The Kuomintang then held little more than Canton; the government in Beijing was the internationally recognised one until 1928. (Source: Wikipedia, 'Beiyang government'.)
 <!-- end:corrections -->
 
 ## Corrections to historical-basemaps
@@ -461,21 +474,47 @@ the conventional date, so the event's own state is not yet on the map:
   under the Confederation of the Rhine, which Prussia never joined. For 1866–1867 one row called the
   German Confederation joins it to Hanover, Saxony and Hesse. We correct 1815–1865 above; in these
   years Cliopatria has no border that would separate Prussia from its neighbours.
-- **Land under military occupation, 1940–1952**, is mostly drawn as the occupier's, although little of it
-  was annexed. Germany holds Norway, Denmark, the Low Countries, France, Poland, Yugoslavia and Greece
-  for most of 1940–1944. Britain holds Iceland in 1940–1941, Iran in 1942–1945 and Iraq in 1943–1946.
-  The United States holds Iceland in 1942–1945, southern Germany in 1945–1949 and South Korea in
-  1946–1947. The Soviet Union holds Czechoslovakia, Hungary, Romania, Bulgaria and eastern Austria in
-  1945–1946, eastern Germany in 1945–1948 and North Korea in 1946–1947. We correct Poland and Japan,
-  which would otherwise be missing until 1953. The peaks of the Soviet Union (24.2M km² in 1946) and
-  the United States (10.0M in 1946) include occupied land.
-- **Berlin, 1945–1990**, is drawn as two occupied sectors, the west as French and the east as Soviet, so the
-  city belongs to neither German state on the map. Both sectors together are under 1,000 km².
+- **Land under military occupation** is mostly drawn as the occupier's, although little of it was annexed.
+  - *1915–1918.* Germany holds Belgium and Luxembourg. Austria-Hungary holds Serbia and Montenegro from
+    1916 and most of Albania, and most of Romania in 1917–1918.
+  - *1940–1944.* Germany holds Norway, Denmark, the Low Countries, all of Poland from 1942, Serbia, and
+    northern France (Vichy France holds the rest until 1942, Germany nearly all of it in 1943–1944).
+    Croatia and Bosnia are the Independent State of Croatia. Italy and Bulgaria hold other parts of
+    Yugoslavia. Most of Greece is German in 1941 and 1944; in 1942–1943 Italy has about half of it.
+  - *Allied occupations.* Iceland is British in 1940–1941 and American in 1942–1945. In Iran, Britain holds
+    the south (18%) in 1942–1945 and the Soviet Union the north-west (11%) in 1942–1946. Iraq is
+    British in 1943–1946.
+  - *After 1945.* The Soviet Union holds Czechoslovakia, Hungary, Romania and Bulgaria in 1945–1946,
+    eastern Germany until 1948, and in 1946–1947 North Korea and 1.3M km² of Manchuria. The United
+    States, Britain and France divide the rest of Germany until 1949, with the British zone drawn as
+    American from 1947. Austria is divided among all four in 1945 and still partly Soviet in 1946. South
+    Korea is American in 1946–1947.
+
+  We correct Poland and Japan, which would otherwise be missing until 1953, and the later cases in the
+  list above. The peaks of the Soviet Union (24.3M km²) and the United States (10.0M), both in 1946,
+  include occupied land.
+- **Berlin, 1945–1990**, is drawn as four occupied sectors (British, French, American and Soviet), but they lie
+  about 10 km too far north, and the south of the city, West Berlin's districts included, is drawn as
+  East Germany. In 1973–1975 the French and Soviet sectors are too. All four together are under 1,000 km².
+- **Civil wars are drawn by who held the ground.** In 1992–1995 the parts of Bosnia (61%) and Croatia (27%)
+  held by Serb forces count as Serbia-Montenegro. Most of Afghanistan is labelled as the mujahideen's in
+  1987–1995, although the government they fought lasted in Kabul until 1992. China in 1924–1929 is
+  labelled "Kuomintang", although the government in Beijing was the recognised one until 1928.
+- **The Chaco** is drawn as Bolivian until 1935. Bolivia and Paraguay both claimed it, and the war of
+  1932–1935 gave most of it to Paraguay.
+- **Independence is often dated a little late,** usually by one to four years: East Timor appears in 2006
+  (independent in 2002), South Sudan in 2014 (2011) and Fiji in 1973 (1970).
+- **Twelve small countries are missing in 2024:** Comoros, Kiribati, Liechtenstein, the Maldives, the Marshall
+  Islands, Nauru, Samoa, San Marino, Tonga, Tuvalu, Vatican City, and the State of Palestine (Gaza has a row
+  of its own; the West Bank is drawn as Israel's). A few islands are filed under the wrong owner for some
+  years, such as the Seychelles under South Africa in 1973–1975.
 - **The Khanate of Sibir in 1475** reaches 4.4M km², north to the Arctic coast. The
   khanate was a loose set of dominions under a khan's nominal authority, so this is probably far
   too wide.
-- **Xinjiang, 1864–1876**, belongs to nobody: the state of Yaqub Beg is missing. Parts of western
-  China likewise drop out for single years in the warlord era.
+- **Land drops out of the record in some rebellions and civil wars,** although states or rulers held it:
+  Arabia, Egypt and southern Iraq in 682–691 (Ibn al-Zubayr's caliphate), the Ganges plain in 1857–1858,
+  Xinjiang in 1864–1876 (the state of Yaqub Beg), Manchuria and other parts of China in 1917–1928, and
+  Mongolia in 1920–1921.
 - **States that are probably drawn too small** are the ones marked so in the table of published
   estimates, above all the Xiongnu, Aksum, Shang China, the Fatimids, the Almohads and the Huns.
 
@@ -502,7 +541,7 @@ the conventional date, so the event's own state is not yet on the map:
   ones (France, Britain, Japan, the Aztecs…). The rest add up to "Other states". Every state can be
   found by search and has its own page, whether or not it has a band.
 - **Territory is not power**, and a share of state land is not a share of people or wealth.
-- **Names and groupings** are ours. Cliopatria's 1,551 states are grouped into 506 by
+- **Names and groupings** are ours. Cliopatria's 1,551 states are grouped into 504 by
   `scripts/cliopatria.json`; for example, Castile, Aragon and Spain share a band. The details panel
   names the state actually shown. Balhae (698–926) is counted with Korea.
 - **Events, battles and cities are curated.** The 136 events (41 of them battles) and 106 cities use

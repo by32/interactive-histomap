@@ -6,9 +6,10 @@ export default function SearchBox() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const timeline = useStore((s) => s.timeline)
   const entities = useStore((s) => s.entities)
   const polities = useStore((s) => s.polities)
-  const index = useMemo(() => (entities ? buildSearch(entities, polities) : []), [entities, polities])
+  const index = useMemo(() => (timeline && entities ? buildSearch(timeline, entities, polities) : []), [timeline, entities, polities])
   const matches = useMemo(() => search(index, query), [index, query])
 
   const choose = (m: Match) => {

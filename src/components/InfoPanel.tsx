@@ -3,7 +3,8 @@ import { useStore } from '../store'
 import { loadDisputes } from '../data/loader'
 import { formatArea, formatShare, formatSpan, formatYear, precisionLabel, wikipediaUrl } from '../lib/format'
 import { figureFor, ratioOf } from '../lib/ribbonLayout'
-import { areaAt, inSpans, nextYear, shareAt } from '../lib/time'
+import { valueIn } from '../lib/search'
+import { areaAt, inSpans, nearest, nextYear, shareAt } from '../lib/time'
 import type { Disputes, EntityIndex, Timeline } from '../types'
 
 /** a state's size over its own lifetime; click to go to a year */
@@ -91,10 +92,16 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
   )
 }
 
-/** why a state is missing in a year between two stretches of its record */
-function absence(timeline: Timeline, entities: EntityIndex, id: string, year: number): string {
+/** why a state is missing in a year */
+function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes | null, id: string, year: number): string {
   const gap = timeline.gaps[id]?.find(([from, to]) => from <= year && year <= to)
-  if (!gap) return 'not on the map this year'
+  if (!gap) {
+    const compared = disputes?.years.indexOf(nearest(disputes.years, year))
+    const empire = disputes?.inside?.[id]?.find(([i]) => i === compared)?.[1]
+    return empire && inSpans(entities[empire]?.spans, year)
+      ? `not recorded separately. Its land is counted under ${nameOf(entities, empire)}.`
+      : 'not on the map this year'
+  }
   const [from, to, held, why] = gap
   const by = held.findLast(([date]) => date <= year)?.[1] ?? 'none'
   const then =
@@ -134,7 +141,10 @@ export default function InfoPanel() {
   const member = polity && polity.name !== info.n ? polity : undefined
   const life = info.spans?.length ? formatSpan([info.spans[0][0], info.spans[info.spans.length - 1][1]]) : null
   const published = disputes?.published?.[selectedId]
-  const article = member ? wikipediaUrl(member.wiki ?? member.label, member.name) : wikipediaUrl(info.w, info.n)
+  // a state's article can change with its government
+  const article = member
+    ? wikipediaUrl(valueIn(member.wiki ?? member.label, year), member.name)
+    : wikipediaUrl(info.w && valueIn(info.w, year), info.n)
 
   return (
     <section className="info-panel" aria-label={`Details for ${info.n}`}>
@@ -172,7 +182,7 @@ export default function InfoPanel() {
             ? `${formatArea(areaAt(timeline, selectedId, year))} · ${formatShare(shareAt(timeline, selectedId, year))} of state-held land`
             : onBasemap !== undefined && peoplesNow
               ? `about ${formatArea(onBasemap)}, from the ${formatYear(peoplesNow.year)} map${info.k === 's' ? '. Only historical-basemaps draws it, so it is hatched and not counted.' : ''}`
-              : absence(timeline, entities, selectedId, year)}
+              : absence(timeline, entities, disputes, selectedId, year)}
         </dd>
         {recorded && (
           <>

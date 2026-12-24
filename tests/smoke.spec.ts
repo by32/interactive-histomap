@@ -117,6 +117,11 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   await expect(page.locator('.year-label')).toHaveText('1500')
   await expect(page.locator('.info-panel')).toContainText('In 1500 most of its land is counted under Mamluk Sultanate')
 
+  // before a colony is recorded by itself, the panel says where its land is counted
+  await page.goto('#y=1920&e=canada')
+  await page.reload()
+  await expect(page.locator('.info-panel')).toContainText('Its land is counted under Britain')
+
   // a published figure keeps its own author and year
   await page.goto('#y=1270&e=mongol-empire')
   await page.reload()
@@ -162,7 +167,20 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   await expect(dot).toBeAttached({ timeout: 20_000 })
   const at = (await dot.boundingBox())!
   await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
-  await expect(page.locator('.tooltip-event')).toBeVisible()
-  await expect(page.locator('.tooltip-event')).toHaveCount(0, { timeout: 5_000 })
+  const note = page.locator('.tooltip-event')
+  await expect(note.first()).toBeVisible()
+  await expect(note).toHaveCount(0, { timeout: 5_000 })
+  // the next tap, wherever it lands, puts the note away at once
+  await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+  await expect(note.first()).toBeVisible()
+  await page.touchscreen.tap(195, 40)
+  await expect(note).toHaveCount(0, { timeout: 1_000 })
+  // the last round year is on the axis even here
+  await expect(page.locator('.tick-text', { hasText: /^2000$/ })).toHaveCount(1)
+  // a cluster lists its first events, without telling a finger to click
+  const cluster = page.locator('.event-cluster', { hasText: /^[1-9]\d$/ }).first()
+  const box = (await cluster.boundingBox())!
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.locator('.tooltip')).toContainText(/and \d+ more$/)
   await context.close()
 })

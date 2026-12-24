@@ -27,6 +27,9 @@ export function nearest(sorted: number[], target: number): number {
   return next !== undefined && next - target < target - sorted[i] ? next : sorted[i]
 }
 
+/** the map of peoples and cultures that stands for `year` */
+export const peoplesYear = (t: Timeline, year: number): number => nearest(t.peoples, year)
+
 export const clampYear = (t: Timeline, year: number): number => {
   const y = Math.max(t.first, Math.min(t.last, Math.round(year)))
   return y === 0 ? 1 : y

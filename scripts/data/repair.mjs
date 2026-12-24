@@ -22,6 +22,17 @@ async function overlay(msRun, op, geometry, others) {
   return JSON.parse(out['out.json']).features[0]?.geometry ?? null
 }
 
+/**
+ * A row in two parts: the land outside `others` and the land inside (null if
+ * there is none). They share out the row's own figure, so no land appears or
+ * disappears where the dataset measures a shape slightly differently.
+ */
+async function split(msRun, row, others) {
+  const parts = [await overlay(msRun, 'erase', row.geometry, others), await overlay(msRun, 'clip', row.geometry, others)]
+  const areas = parts.map((g) => (g ? km2(g) : 0))
+  return parts.map((geometry, i) => geometry && { ...row, geometry, km2: (row.km2 * areas[i]) / (areas[0] + areas[1]) })
+}
+
 /** apply the documented patches; every one must match, and cover whole rows */
 export async function applyPatches(rows, patches, homeOf, msRun) {
   const added = []
@@ -40,8 +51,11 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
     const hit = rows.filter((r) => r.name === c.name && r.to >= c.from && r.from <= c.to)
     if (c.op === 'fill') {
       const like = rows.find((r) => r.name === c.name && r.from <= c.like && r.to >= c.like)
-      if (hit.length || !like) throw new Error(`correction fills nothing: ${c.name} ${c.from}..${c.to}`)
-      added.push({ ...like, from: c.from, to: c.to })
+      // only land nobody holds in those years
+      const taken = rows.concat(added).filter((r) => r.from <= c.to && r.to >= c.from)
+      const [free] = like ? await split(msRun, like, taken.map((r) => r.geometry)) : []
+      if (!free) throw new Error(`correction fills nothing: ${c.name} ${c.from}..${c.to}`)
+      added.push({ ...free, from: c.from, to: c.to })
       filled++
       continue
     }
@@ -52,21 +66,24 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
         renames.push([r, c.as])
         continue
       }
-      const inside = await overlay(msRun, 'clip', r.geometry, [regions[i]])
-      const outside = await overlay(msRun, 'erase', r.geometry, [regions[i]])
+      const [outside, inside] = await split(msRun, r, [regions[i]])
       if (!inside || !outside) throw new Error(`correction moves nothing or everything: ${c.name} ${r.from}`)
-      r.geometry = outside
-      r.km2 = km2(outside)
-      added.push({ ...r, name: c.as, home: homeOf(c.as, r.from), geometry: inside, km2: km2(inside) })
+      Object.assign(r, outside)
+      added.push(inside)
+      renames.push([inside, c.as])
     }
   }
-  // renames last, so a swap does not undo itself
+  // renames last, so a swap does not undo itself; the article and the union come
+  // from the new owner's own row nearest in time
+  const renamed = new Set(renames.map(([r]) => r))
+  const own = Map.groupBy(rows.filter((r) => !renamed.has(r)), (r) => r.name)
+  const apart = (a, b) => Math.max(a.from - b.to, b.from - a.to)
   for (const [r, name] of renames) {
-    r.name = name
-    r.home = homeOf(name, r.from)
+    const near = own.get(name)?.reduce((a, b) => (apart(r, b) < apart(r, a) ? b : a))
+    Object.assign(r, { name, home: homeOf(name, r.from), wiki: near?.wiki ?? null, part: near?.part ?? null })
   }
   rows.push(...added)
-  return { filled, moved: added.length - filled, renamed: renames.length }
+  return { filled, moved: added.length - filled, renamed: renames.length - (added.length - filled) }
 }
 
 /**
@@ -132,7 +149,7 @@ export async function removeDoubleClaims(rows, dates, msRun, minKm2 = 100) {
       const geometry = on.length
         ? await overlay(msRun, 'erase', r.geometry, on.map((s) => rows[s].geometry))
         : r.geometry
-      if (geometry) fresh.push({ ...r, from, to, geometry, km2: on.length ? km2(geometry) : r.km2 })
+      if (geometry) fresh.push({ ...r, from, to, geometry, km2: on.length ? (r.km2 * km2(geometry)) / km2(r.geometry) : r.km2 })
     }
     replaced.add(big)
   }
