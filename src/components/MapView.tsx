@@ -164,6 +164,7 @@ export default function MapView() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const hoveredRef = useRef<string | null>(null)
+  const peoplesKey = useRef('')
   const [ready, setReady] = useState(false)
   const timeline = useStore((s) => s.timeline)
   const entities = useStore((s) => s.entities)
@@ -181,6 +182,8 @@ export default function MapView() {
       minZoom: 0.6,
       maxZoom: 7,
       renderWorldCopies: true,
+      // fading names in and out would redraw the map for 300 ms after every change
+      fadeDuration: 0,
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
@@ -197,11 +200,10 @@ export default function MapView() {
 
     map.on('load', () => {
       map.addImage('hatch', hatchIcon(), { pixelRatio: 2 })
-      for (const id of ['land', 'sea', 'polity-labels', 'people-labels'])
+      for (const id of ['sea', 'polity-labels', 'people-labels'])
         map.addSource(id, { type: 'geojson', data: EMPTY })
       // every state of an entity shares its id, so hovering lights all of them
       for (const id of ['peoples', 'polities']) map.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      map.addLayer({ id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': UNCLAIMED } })
       // peoples and cultures, then states only historical-basemaps draws, then states
       map.addLayer({
         id: 'peoples-fill',
@@ -451,8 +453,9 @@ export default function MapView() {
     loadLand('land.json')
       .then((land) => {
         if (!mapRef.current) return
-        ;(map.getSource('land') as GeoJSONSource).setData(shape({}, land))
+        // with the sea drawn on top, whatever shows through underneath is unclaimed land
         ;(map.getSource('sea') as GeoJSONSource).setData(collect(seaFrom(land.coordinates)))
+        map.once('idle', () => map.setPaintProperty('bg', 'background-color', UNCLAIMED))
       })
       .catch((err) => console.error(err))
   }, [ready])
@@ -477,6 +480,10 @@ export default function MapView() {
         )
         // a basemap state steps aside whenever the primary source records it
         const here = peoples.filter((p) => entities[p.id] && !inSpans(entities[p.id].spans, mapYear))
+        // the peoples stay put over most state borders: only resend them when they change
+        const key = `${basemapYear} ${here.map((p) => p.id).join()}`
+        if (key === peoplesKey.current) return
+        peoplesKey.current = key
         ;(map.getSource('peoples') as GeoJSONSource).setData(
           collect(here.map((p) => shape({ id: p.id, k: entities[p.id].k, c: colour(p.id) }, p.geometry()))),
         )

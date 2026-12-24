@@ -46,7 +46,8 @@ export interface View {
 }
 export const FULL_VIEW: View = { from: 0, to: 1 }
 export const zoomOf = (v: View): number => 1 / (v.to - v.from)
-export const MAX_ZOOM = 80
+/** deep enough to tell neighbouring years apart, even on a phone */
+export const MAX_ZOOM = 240
 
 /** keep a view inside the axis and within the zoom limits, moving rather than shrinking it */
 export function clampView(from: number, to: number): View {

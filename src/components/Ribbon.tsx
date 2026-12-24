@@ -495,7 +495,7 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
   }, [vertical, length])
 
   const pointers = useRef(new Map<number, [number, number]>())
-  const drag = useRef<{ start: [number, number]; moved: boolean; pinched: boolean } | null>(null)
+  const drag = useRef<{ start: [number, number]; year: number; marker: Marker | null; moved: boolean; pinched: boolean } | null>(null)
   if (!scene || !axis || !overviewScene || !timeline)
     return <div className="ribbon-wrap" ref={wrapRef} />
 
@@ -537,14 +537,20 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
           const p = localPoint(e)
           pointers.current.set(e.pointerId, p)
           if (pointers.current.size > 1) {
-            if (drag.current) drag.current.pinched = true
+            if (drag.current && !drag.current.pinched) {
+              drag.current.pinched = true
+              // the first finger of a pinch was not a scrub
+              if (!drag.current.moved) useStore.getState().setYear(drag.current.year)
+            }
             return
           }
-          drag.current = { start: p, moved: false, pinched: false }
-          scrubbing.current = true
+          // looked up now: once captured, later events all target the svg itself
+          const marker = markerAt(e)
           const s = useStore.getState()
+          drag.current = { start: p, year: s.year, marker, moved: false, pinched: false }
+          scrubbing.current = true
           s.setPlaying(false)
-          if (!markerAt(e)) s.setYear(yearAt(p))
+          if (!marker) s.setYear(yearAt(p))
         }}
         onPointerMove={(e) => {
           const p = localPoint(e)
@@ -577,13 +583,14 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
           scrubbing.current = false
           if (!was || was.moved || was.pinched) return
           const s = useStore.getState()
-          const marker = markerAt(e)
+          const { marker } = was
           if (marker) {
             // touch devices never hover: surface the note briefly on tap
             if (window.matchMedia('(hover: none)').matches) {
               s.setHoveredEvents(marker.events.map((ev) => ({ ...ev, w: undefined })))
               window.setTimeout(() => useStore.getState().setHoveredEvents([]), 3000)
             }
+            else s.setHoveredEvents([])
             if (marker.events.length > 1) {
               const years = marker.events.map((ev) => ev.y)
               s.setView(viewOfYears(axis, Math.min(...years), Math.max(...years)))
