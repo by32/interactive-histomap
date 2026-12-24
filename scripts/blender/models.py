@@ -10,8 +10,9 @@ surface (common/dress.py):
   persian  - soft felt tiara, dyed sleeved tunic and trousers, a bowed wicker spara
              carried from knee to chest,
              short spear with a counterweight, bow case (host, Medes)
-  immortal - long robe with bordered hem and cuffs, fillet, spear with a golden
-             pomegranate butt, quiver and bow case (Herodotus 7.41, 7.61, 7.83)
+  immortal - long robe with bordered hem and cuffs and a fillet, after the archers
+             of Susa; spear with a silver pomegranate butt, as nine in ten of them
+             carried (Herodotus 7.41); quiver and bow case
 
 Dress follows the period rather than a uniform: undyed linen and madder, aged
 bronze, dyed Persian wool. A formation shows in one muted accent (the shield's
@@ -25,6 +26,11 @@ trousers, whose colour soldier.ts varies from man to man) and `weight` (how far 
 follows its limb), and each object the joints the rig pivots on (`rig`: hip
 and shoulder (y, z), weapon hand (x, y, z), metres in the page's frame before
 FIGURE_SIZE). Feet stand on the ground and +z (three.js) is the front.
+
+Figures are built with the spear side at +x, which is a man's left when +y is
+up and +z ahead; `Figure.to_object` mirrors them, so in the finished models
+the spear is in the right hand (-x) and the shield on the left arm. Every
+label stays with its limb: gait +1 is the leg on the spear side.
 
   python scripts/blender/run.py models [--out public/thermopylae/models/soldiers.glb] [--preview file.png]
 """
@@ -51,6 +57,7 @@ SPARTAN_CREST = 0x5E231C
 IRON = 0x6F706A
 WOOD = 0x6A4F33
 GOLD = 0xA88A45
+SILVER = 0x9A978E
 WICKER = 0x6B5836
 RAWHIDE = 0x3F2E20
 HAIR = 0x221A15
@@ -67,10 +74,12 @@ BUDGET = {"LOD0": 2400, "LOD1": 500}
 # decimation spares a small part down to this many triangles, so a sleeve,
 # greave or shoulder guard never collapses away in the far model
 KEEP = 16
+# how far a leg swings under a long robe, against a free one
+ROBED = 0.62
 
 
 def P(x, y, z):
-    """three.js-local (x right, y up, z front) -> Blender (x, -z, y)"""
+    """three.js-local (x to the spear side, y up, z front) -> Blender (x, -z, y)"""
     return Vector((x, -z, y))
 
 
@@ -79,6 +88,12 @@ def muted(color):
     c = srgb(color)
     grey = np.full(3, c @ np.array([0.2126, 0.7152, 0.0722]))
     return (grey + (c - grey) * 0.72) * 0.72
+
+
+def worn(color, depth):
+    """A linear colour as old paint or washed cloth shows it: half its strength, and `depth` as bright"""
+    grey = np.full(3, color @ np.array([0.2126, 0.7152, 0.0722]))
+    return (grey + (color - grey) * 0.55) * depth
 
 
 class Figure:
@@ -136,6 +151,8 @@ class Figure:
             # folds, armpits and the space under the helmet darken, as in the renders
             ao = occlusion(verts, tris, vertex_normals(verts, tris))
             col = col * (0.45 + 0.55 * ao)[:, None]
+        # the spear belongs in the right hand: see the note at the top
+        verts, tris = verts * (-1.0, 1.0, 1.0), tris[:, ::-1]
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(verts.tolist(), [], tris.tolist())
         me.polygons.foreach_set("use_smooth", np.concatenate(smooth_flags))
@@ -276,7 +293,8 @@ def _shield_centre(b, forward):
 
 def _rig(b):
     hip, sh, grip = b.joints["hip"], b.shoulder, b.joints["grip"]
-    return {"hip": [float(hip[1]), float(hip[2])], "shoulder": [float(sh[1]), float(sh[2])], "hand": [float(v) for v in grip]}
+    # the hand as `Figure.to_object` leaves it, on the man's right
+    return {"hip": [float(hip[1]), float(hip[2])], "shoulder": [float(sh[1]), float(sh[2])], "hand": [-float(grip[0]), float(grip[1]), float(grip[2])]}
 
 
 def hoplite(b, group, detail):
@@ -305,8 +323,8 @@ def hoplite(b, group, detail):
     # pteruges: stiff strips of linen and leather hanging below the cuirass
     fig.add(b.skirt(0.99, 0.80, PTERUGES, pad=0.05, flare=0.035, rings=3 if detail else 2, segments=24 if detail else 10,
                     colour_at=lambda v: srgb(PTERUGES) * (1.25 if int((math.atan2(v[0], v[2]) + math.pi) / (2 * math.pi) * 24) % 2 else 0.85)))
-    fig.add(b.shell(trunk, 0.03, BRONZE, metal=0.72))
-    fig.add(b.shell(arms & (shoulders < 0.13), 0.036, BRONZE, metal=0.72))
+    # cuirass and shoulder guards in one piece, or the arm tears it at the seam
+    fig.add(b.shell(trunk | (arms & (shoulders < 0.13)), np.where(arms, 0.036, 0.03), BRONZE, metal=0.72))
     fig.add(b.shell(greave, 0.014, BRONZE, metal=0.7))
     fig.add(b.shell(legs & (y < 0.05), 0.006, LEATHER))
     # Corinthian helmet: the head's shell with a T-shaped face opening, its
@@ -322,7 +340,8 @@ def hoplite(b, group, detail):
     along = range(7) if detail else (0, 2, 4, 6)
     fig.add_bmesh(tube([(0, crest[i][1] + heights[i] * 0.55, crest[i][2]) for i in along],
                        [(heights[i] * 0.55, 0.018) for i in along], 8 if detail else 4), SPARTAN_CREST if spartan else HORSEHAIR)
-    # aspis: a convex bronze-faced dish with a rim and the formation's blazon
+    # aspis: a convex bronze-faced dish with a rim and the formation's blazon, its paint long in the sun
+    paint = worn(accent, 0.72)
     centre = _shield_centre(b, 0.11)
     dish = lathe([(0.0, 0.45), (0.05, 0.40), (0.085, 0.24), (0.095, 0.0)] if detail else [(0.0, 0.46), (0.07, 0.3), (0.095, 0.0)], 20 if detail else 8, cap_bottom=False)
     fig.add_bmesh(_face_forward(dish, centre), BRONZE_DARK, gait=-2, metal=0.3)
@@ -331,10 +350,10 @@ def hoplite(b, group, detail):
         ring = lathe([(0.012, 0.47), (0.012, 0.43)], 20, cap_bottom=False, cap_top=False)
         fig.add_bmesh(_face_forward(ring, centre), BRONZE, gait=-2, metal=0.85)
         blazon = lathe([(0.0, 0.22), (0.0, 0.0)], 16, cap_bottom=False, cap_top=False)
-        fig.add_bmesh(_face_forward(blazon, front), accent, gait=-2)
+        fig.add_bmesh(_face_forward(blazon, front), paint, gait=-2)
     else:
         blazon = lathe([(0.0, 0.24), (0.005, 0.0)], 8, cap_bottom=True, cap_top=False)
-        fig.add_bmesh(_face_forward(blazon, front), accent, gait=-2)
+        fig.add_bmesh(_face_forward(blazon, front), paint, gait=-2)
     _spear(fig, b, detail, 2.5, 0.95, 0.24, "spike")
     return fig
 
@@ -350,22 +369,26 @@ def persian(b, group, detail, immortal=False):
     sleeve = arms & ~hands
     hem = 0.12 if immortal else 0.5
 
-    covered = (trunk & (y < b.shoulder[1] + 0.03)) | (arms & ~hands) | (legs & (y > 0.09)) | (~arms & (y > hem + 0.02) & (y < 0.98)) | (head & ~face)
-    fig.add(b.skin(covered, SKIN_PERSIAN))
+    # under a robe the shins stay, for when a step shows them below the hem
+    covered = (trunk & (y < b.shoulder[1] + 0.03)) | (arms & ~hands) | (legs & (y > (0.4 if immortal else 0.09))) | (~arms & (y > (0.4 if immortal else hem + 0.02)) & (y < 0.98)) | (head & ~face)
+    skin = fig.add(b.skin(covered, SKIN_PERSIAN))
     if immortal:
-        # robe: bordered in the formation's colour at the cuffs and hem
+        skin.weight = np.where(np.abs(skin.gait) < 1.5, ROBED, 1.0) * skin.weight
+    if immortal:
+        # robe, in one piece so the arms do not tear it, and bordered in the
+        # formation's colour at the cuffs and hem: bands with edges, not a glow
+        border = worn(accent, 0.7)
         at_hands = np.minimum(np.linalg.norm(b.t - b.joints["grip"], axis=1), np.linalg.norm(b.t - b.joints["shield"], axis=1)) < 0.16
-        fig.add(b.shell(trunk, 0.024, tunic))
-        fig.add(b.shell(sleeve, 0.03, np.where(at_hands[:, None], accent, tunic)))
-        fig.add(b.skirt(0.99, hem, tunic, pad=0.035, flare=0.13, rings=8 if detail else 4, segments=22 if detail else 10,
-                        colour_at=lambda v: accent if v[1] < 0.24 else tunic))
+        fig.add(b.shell(trunk | sleeve, np.where(arms, 0.03, 0.024), tunic))
+        fig.add(b.shell(sleeve & at_hands, 0.036, border))
+        fig.add(b.skirt(0.99, hem, tunic, pad=0.035, flare=0.13, rings=8 if detail else 4, segments=22 if detail else 10, trim=(0.22, border)))
         fig.add(b.shell(head & ~face & ((y > 1.64) | (z < HEAD_Z)), 0.012, HAIR))
         fig.add(b.shell(head & (y > 1.655) & (y < 1.69), 0.02, GOLD, metal=0.7))
     else:
-        fig.add(b.shell(trunk, 0.022, tunic, metal=-1))
-        fig.add(b.shell(sleeve, 0.02, tunic, metal=-1))
-        fig.add(b.skirt(0.99, hem, tunic, pad=0.035, flare=0.07, rings=5 if detail else 3, segments=20 if detail else 10, metal=-1))
-        fig.add(b.shell(legs & (y > 0.06), 0.017, trousers, metal=-2))
+        fig.add(b.shell(trunk | sleeve, np.where(arms, 0.02, 0.022), tunic, metal=-1))  # in one piece, or the arms tear it
+        fig.add(b.skirt(0.99, hem, tunic, pad=0.04, flare=0.075, rings=5 if detail else 3, segments=20 if detail else 10, metal=-1, sway=0.74, grip=2.4))
+        # the legs end out of sight under the tunic: a thigh would come through it at the lunge
+        fig.add(b.shell(legs & (y > 0.06) & (y < hem + 0.17), 0.017, trousers, metal=-2))
         # a soft felt tiara in the formation's colour, with flaps over the chin and neck
         cap = head & ~face & ((y > 1.64) | (np.abs(x) > 0.055) | (z < HEAD_Z))
         peak = np.stack([np.zeros_like(y), np.maximum(y - 1.68, 0) * 1.2, -np.maximum(y - 1.68, 0) * 0.4], axis=1)
@@ -373,7 +396,8 @@ def persian(b, group, detail, immortal=False):
     if detail:
         fig.add(b.skirt(1.005, 0.965, LEATHER, pad=0.045, flare=0.0, rings=2, segments=20))  # belt
         fig.add(b.shell(head & (z > HEAD_Z) & (y > 1.47) & (y < 1.57) & (np.abs(x) < 0.075), 0.012, HAIR))  # beard
-    fig.add(b.shell(legs & (y < 0.08), 0.01, LEATHER))
+    # a man in a long robe takes shorter steps
+    fig.add(b.shell(legs & (y < 0.08), 0.01, LEATHER, weight=b.weight * (ROBED if immortal else 1.0)))
     if not immortal:
         # spara: a wicker shield bound in rawhide, bowed, its top arched; carried
         # on the forearm from the knee to the chest, never over the face
@@ -393,7 +417,7 @@ def persian(b, group, detail, immortal=False):
                 a = r * (cols + 1) + c
                 tris += [(a, a + 1, a + cols + 2), (a, a + cols + 2, a + cols + 1)]
         fig.add(Part(to_blender(np.array(verts)), tris, np.array(colours), gait=-2, smooth=bool(detail), decimate=False))
-    _spear(fig, b, detail, 2.0, 0.72, 0.19, "ball", GOLD if immortal else BRONZE)
+    _spear(fig, b, detail, 2.0, 0.72, 0.19, "ball", SILVER if immortal else BRONZE)
     # bow case on the left hip, quiver on the back
     fig.add_bmesh(rod((-0.2, 1.02, -0.06), (-0.27, 0.6, 0.02), 0.065, 0.045, 6 if detail else 4), LEATHER)
     fig.add_bmesh(rod((0.08, 1.45, -0.19), (0.14, 0.95, -0.18), 0.05, 0.045, 6 if detail else 4), srgb(LEATHER) * 1.3)

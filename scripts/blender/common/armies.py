@@ -16,7 +16,7 @@ from .materials import soldier_material
 
 FIGURE_SIZE = 1.6  # soldier.ts; the rig's pivots are in these scaled units
 # the primitive figures' joints (soldier.ts RIG), metres before FIGURE_SIZE
-PRIMITIVE_RIG = {"hip": (0.78, 0.0), "shoulder": (1.325, 0.0), "hand": (0.36, 1.1125, 0.075)}
+PRIMITIVE_RIG = {"hip": (0.78, 0.0), "shoulder": (1.325, 0.0), "hand": (-0.36, 1.1125, 0.075)}
 
 
 def tint(motion_x):
@@ -116,17 +116,19 @@ def pose(pos, gait, battle, motion, t, rig=None, weight=None):
     y[:, m], z[:, m] = _turn(y[:, m], z[:, m], shoulder[0], shoulder[1], shield * weight[m])
     knee = (hip[0] * 0.53, hip[1] + 0.02)
     for side in (-1.0, 1.0):
-        m = np.abs(gait - side) < 0.5
+        # cloth carries less than 1: it sways after the leg, and only the leg has a knee
+        m = (gait * side > 0) & (np.abs(gait) < 1.5)
+        follow = np.abs(gait[m])
         below = 1.0 - _smoothstep(knee[0] - 0.1, knee[0] + 0.1, rest[m])
         bend = np.maximum(0.0, np.cos(phase) * side) * walk + 0.1 * walk + 0.26 * fight
         bend = mix(bend, 1.1 * np.mod(h[0] * 3.0 + side * 0.3, 1.0), fall)
-        yy, zz = _turn(y[:, m], z[:, m], knee[0], knee[1], -bend * below)
+        yy, zz = _turn(y[:, m], z[:, m], knee[0], knee[1], -bend * below * _smoothstep(0.75, 1.0, follow) * weight[m])
         swing = np.sin(phase) * side * 0.42 * walk - side * 0.3 * fight - side * 0.07 * h[2] * (1.0 - walk)
         swing = mix(swing, side * (h[0] - 0.35) * 0.7 + 0.15, fall)
-        y[:, m], z[:, m] = _turn(yy, zz, hip[0], hip[1], swing * weight[m])
+        y[:, m], z[:, m] = _turn(yy, zz, hip[0], hip[1], swing * follow * weight[m])
     m = (gait == 0) & (rest < hip[0])
     hang = (hip[0] - rest[m]) / hip[0] * walk
-    z[:, m] = z[:, m] * (1.0 + 0.55 * np.abs(np.sin(phase)) * hang) + np.sin(phase) * 0.07 * hang * np.sign(x[:, m])
+    z[:, m] = z[:, m] * (1.0 + 0.55 * np.abs(np.sin(phase)) * hang) - np.sin(phase) * 0.07 * hang * np.sign(x[:, m])
 
     # leaning into the blow from the hips
     limb = np.abs(gait) > 1.5

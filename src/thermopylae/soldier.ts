@@ -14,7 +14,7 @@ export const FIGURE_SIZE = 1.6
 export const RIG = {
   rigHip: { value: new THREE.Vector2(0.78, 0).multiplyScalar(FIGURE_SIZE) },
   rigShoulder: { value: new THREE.Vector2(1.325, 0).multiplyScalar(FIGURE_SIZE) },
-  rigHand: { value: new THREE.Vector3(0.36, 1.1125, 0.075).multiplyScalar(FIGURE_SIZE) },
+  rigHand: { value: new THREE.Vector3(-0.36, 1.1125, 0.075).multiplyScalar(FIGURE_SIZE) },
 }
 /**
  * A formation's accent as the Blender models wear it (models.py `muted`): its
@@ -59,7 +59,11 @@ function part(g: THREE.BufferGeometry, colour: number, gait = 0, metal = 0) {
   return g.index ? g.toNonIndexed() : g
 }
 
-/** Metres before the atlas exaggeration. Local +z is the soldier's front. */
+/**
+ * Metres before the atlas exaggeration. Local +z is the soldier's front, so his
+ * right is -x. The parts are laid out with the spear at +x and mirrored at the
+ * end; every label stays with its limb (gait +1 is the leg on the spear side).
+ */
 export function soldierGeometry(group: GroupDef, detailed = false) {
   const pieces: THREE.BufferGeometry[] = []
   const greek = group.side === 'greek'
@@ -152,7 +156,16 @@ export function soldierGeometry(group: GroupDef, detailed = false) {
   }
   const merged = mergeGeometries(pieces, false)!
   for (const p of pieces) p.dispose()
-  merged.scale(FIGURE_SIZE, FIGURE_SIZE, FIGURE_SIZE)
+  merged.scale(-FIGURE_SIZE, FIGURE_SIZE, FIGURE_SIZE)
+  // mirrored, so every triangle is wound the other way about
+  for (const a of Object.values(merged.attributes) as THREE.BufferAttribute[]) {
+    const n = a.itemSize, v = a.array
+    for (let t = 0; t < v.length; t += n * 3) for (let k = 0; k < n; k++) {
+      const swap = v[t + n + k]
+      v[t + n + k] = v[t + 2 * n + k]
+      v[t + 2 * n + k] = swap
+    }
+  }
   return merged
 }
 
@@ -215,20 +228,21 @@ const RIG_GLSL = `
           float shield = fight * (.1 + .16 * h.z + .1 * jab) + sin(phase) * .06 * walk;
           about(p, n, rigShoulder, (mix(shield, h.w * .8, fall) + 1.7 * battle.z) * weight);
         } else if (gait != 0.0) {
-          float side = sign(gait);
+          // cloth carries less than 1: it sways after the leg, and only the leg has a knee
+          float side = sign(gait), follow = abs(gait);
           // the knee folds as the leg swings through, and gives a little in a fighting stance
           vec2 knee = vec2(rigHip.x * .53, rigHip.y + .02);
           float below = 1.0 - smoothstep(knee.x - .1, knee.x + .1, rest);
           float bend = max(0.0, cos(phase) * side) * 1.0 * walk + .1 * walk + .26 * fight;
           bend = mix(bend, 1.1 * fract(h.x * 3.0 + side * .3), fall);
-          about(p, n, knee, -bend * below);
+          about(p, n, knee, -bend * below * smoothstep(.75, 1.0, follow) * weight);
           float swing = sin(phase) * side * .42 * walk - side * .3 * fight - side * .07 * h.z * (1.0 - walk);
           swing = mix(swing, side * (h.x - .35) * .7 + .15, fall);
-          about(p, n, rigHip, swing * weight);
+          about(p, n, rigHip, swing * follow * weight);
         } else if (rest < rigHip.x) {
           // skirts and robes part and swing with the stride instead of gliding
           float hang = (rigHip.x - rest) / rigHip.x * walk;
-          p.z = p.z * (1.0 + .55 * abs(sin(phase)) * hang) + sin(phase) * .07 * hang * sign(p.x);
+          p.z = p.z * (1.0 + .55 * abs(sin(phase)) * hang) - sin(phase) * .07 * hang * sign(p.x);
         }
         // leaning into the blow from the hips, braced on the back foot
         float torso = gait == 0.0 || abs(gait) > 1.5 ? smoothstep(rigHip.x - .12, rigHip.x + .3, max(rest, abs(gait) > 1.5 ? 9.0 : 0.0)) : 0.0;
@@ -287,7 +301,7 @@ export const STRIDE = 2.4
 export function soldierDepthMaterial(time: {value:number}, stride: {value:number}) {
   const material=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})
   material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,RIG,{marchTime:time,strideClock:stride});shader.vertexShader=rigShader(shader.vertexShader,true)}
-  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v7'
+  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v8'
   return material
 }
 
@@ -309,6 +323,6 @@ export function soldierMaterial(time: { value: number }, stride: { value: number
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nfloat sum = gl_FragColor.r + gl_FragColor.g + gl_FragColor.b;\ngl_FragColor.rgb = sum >= 0.0 && sum < 1e3 ? clamp(gl_FragColor.rgb, 0.0, 2.0) : vec3(.12, .1, .08);')
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalHere;')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v12'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v13'
   return material
 }
