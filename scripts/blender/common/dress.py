@@ -8,7 +8,8 @@ the rig attributes of the skin beneath it (it swings with the arm or leg). A
 skirt is lofted from the body's cross-sections, so it hangs from the hips.
 
 Masks and heights are written in the three.js-local frame the page uses
-(x to the soldier's spear side, y up, z to the front), `Body.t`.
+(x to the soldier's spear side, y up, z to the front), `Body.t`. models.py
+mirrors the finished figure, which puts the spear in his right hand.
 """
 import math
 
@@ -164,7 +165,7 @@ class Body:
             color,
             self.gait[used] if gait is None else gait,
             metal,
-            self.weight[used] if weight is None else weight,
+            (self.weight if weight is None else np.broadcast_to(np.asarray(weight, dtype=np.float64), (len(self.co),)))[used],
         )
 
     def skin(self, covered, color):
@@ -183,14 +184,22 @@ class Body:
         lo, hi = t.min(axis=0), t.max(axis=0)
         return (lo + hi) / 2, (hi - lo) / 2
 
-    def skirt(self, top, hem, color, pad=0.03, flare=0.05, rings=7, segments=20, sway=0.65, colour_at=None, metal=0.0):
+    def skirt(self, top, hem, color, pad=0.03, flare=0.05, rings=7, segments=20, sway=0.65, grip=1.4, colour_at=None, metal=0.0, trim=None):
         """A skirt lofted from the body's sections, from `top` down to `hem`
         (three-local heights), `pad` clear of the body and flaring by `flare`
-        at the hem. Its lower sides follow the legs a little as they swing."""
+        at the hem. Its lower sides follow the legs a little as they swing, by
+        `sway` of a leg's own swing (under 0.75, where the knee takes hold), and
+        the more of its width the higher `grip`.
+        `trim` (height, colour) is a border from there down to the hem, with an
+        edge: its first ring is laid twice, once in each colour."""
         heights = np.linspace(top, hem, rings)
+        edge = rings
+        if trim:
+            heights = np.concatenate([np.linspace(top, trim[0], rings - 1), [trim[0], hem]])
+            edge, rings = rings - 1, rings + 1
         verts, gaits = [], []
         for i, y in enumerate(heights):
-            f = i / (rings - 1)
+            f = (top - y) / (top - hem)
             sec = self.section(y) or self.section(heights[max(0, i - 1)])
             (cx, _, cz), (rx, _, rz) = sec
             rx, rz = rx + pad + flare * f * f, rz + pad + flare * f * f
@@ -198,16 +207,20 @@ class Body:
                 a = 2 * math.pi * k / segments
                 x, z = cx + math.sin(a) * rx, cz + math.cos(a) * rz
                 verts.append((x, y, z))
-                side = np.clip(x / max(rx, 1e-3) * 1.4, -1, 1)
+                side = np.clip(x / max(rx, 1e-3) * grip, -1, 1)
                 gaits.append(side * sway * smooth(self.hip, self.hip - 0.25, y))
         tris = []
         for i in range(rings - 1):
+            if i + 1 == edge:
+                continue  # the two rings of the border's edge are one
             for k in range(segments):
                 j = (k + 1) % segments
                 a, b, c, d = i * segments + k, i * segments + j, (i + 1) * segments + j, (i + 1) * segments + k
                 tris += [(a, d, c), (a, c, b)]
         verts = np.array(verts)
         color = _colour(color) if colour_at is None else np.array([_colour(colour_at(v)) for v in verts])
+        if trim:
+            color = np.where((np.arange(len(verts)) >= edge * segments)[:, None], _colour(trim[1]), color)
         # lofted at the resolution asked for: decimating it would tear it open
         return Part(to_blender(verts), tris, color, np.array(gaits), metal, 1.0, decimate=False)
 

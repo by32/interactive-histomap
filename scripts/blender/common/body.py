@@ -11,7 +11,8 @@ keeps what the page's vertex-shader rig needs:
          blends as the leg swings), +-2 arms
   weight how much a vertex follows its limb's joint, 0..1 (a soft shoulder)
 
-Blender coordinates throughout: front is -Y, up is +Z, the spear side is +X.
+Blender coordinates throughout: front is -Y, up is +Z, the spear side is +X
+("R" below). That is a man's left; models.py mirrors the finished figure.
 """
 import hashlib
 import math

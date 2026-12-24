@@ -102,6 +102,38 @@ test('the models carry the joints the rig turns them about', async () => {
     expect(rig.shoulder[0]).toBeGreaterThan(1.3)
     expect(rig.shoulder[0]).toBeLessThan(1.5)
     expect(rig.hand[1]).toBeGreaterThan(rig.hip[0])
+    // +y is up and +z ahead, so a man's right hand is on -x
+    expect(rig.hand[0], 'the spear is in the right hand').toBeLessThan(-0.2)
+  }
+})
+
+test('every man carries his spear on the right and his shield on the left', async () => {
+  const meshes = await loadModels()
+  for (const [name, geo] of meshes) {
+    const p = geo.getAttribute('position'), gait = geo.getAttribute('_gait')
+    // where a limb is across his body, above a height: the arms cross his front lower down
+    const across = (joint: number, above = -1) => {
+      let sum = 0, n = 0
+      for (let i = 0; i < p.count; i++) if (gait.getX(i) === joint && p.getY(i) > above) { sum += p.getX(i); n++ }
+      return sum / n
+    }
+    expect(across(3), `${name} spear`).toBeLessThan(-0.2)
+    expect(across(2, 1.3), `${name} spear arm`).toBeLessThan(-0.1)
+    expect(across(-2, 1.3), `${name} shield arm`).toBeGreaterThan(0.1)
+  }
+})
+
+test('the arms are joined to the body: no gap opens at the shoulder as they swing', async () => {
+  const meshes = await loadModels()
+  for (const [name, geo] of meshes) {
+    const gait = geo.getAttribute('_gait'), index = geo.index!
+    const joined = { 2: 0, [-2]: 0 } as Record<number, number>
+    for (let t = 0; t < index.count; t += 3) {
+      const g = [0, 1, 2].map((k) => gait.getX(index.getX(t + k)))
+      for (const arm of [2, -2]) if (g.includes(arm) && g.some((v) => Math.abs(v) < 1.5)) joined[arm]++
+    }
+    // the garment runs from trunk to sleeve in one piece, all the way round
+    for (const arm of [2, -2]) expect(joined[arm], `${name} arm ${arm}`).toBeGreaterThan(name.endsWith('LOD0') ? 15 : 6)
   }
 })
 
