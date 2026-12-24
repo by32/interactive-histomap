@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { heightAt, clampToStrip, KOLONOS } from './terrain'
-import { PERSIAN_FILES } from './script'
+import { CAMERA_FOV, PERSIAN_FILES } from './script'
 import { FILM_CHAPTERS } from './film'
 import { smoothstep } from './timeline'
 
@@ -110,6 +110,13 @@ const VOLLEYS: readonly Volley[] = [
 ]
 /** seconds an arrow is in the air */
 const FLIGHT = 2.3
+const SHAFT = 0.021
+/** radians across one line of a 720-line picture */
+const LINE = (2 * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2))) / 720
+/** An arrow is a quarter of a pixel thick at the film's distances: it is drawn at least this many lines wide, flying and stuck. */
+const FLYING = 0.85, STUCK = 0.5
+/** and drawn out along its flight by the way it goes while a shutter is open (1/60 s) */
+const SMEAR = 1 / 60
 
 /** Arrows on ballistic arcs, standing in the ground where they land. */
 export class BattleEffects {
@@ -127,10 +134,10 @@ export class BattleEffects {
   constructor() {
     this.root.name='battle-effects'
     // a cane shaft with its head forward (+y) and flights behind
-    const shaft=new THREE.CylinderGeometry(.021,.021,1.5,4).toNonIndexed()
-    const head=new THREE.ConeGeometry(.05,.16,4).translate(0,.8,0).toNonIndexed()
-    const fletch=[0,1].map((k)=>new THREE.PlaneGeometry(.17,.3).translate(0,-.6,0).rotateY(k*Math.PI/2).toNonIndexed())
-    const parts:[THREE.BufferGeometry,number][]=[[shaft,0xc7b48c],[head,0x6d5a3c],[fletch[0],0xd8d0bd],[fletch[1],0xd8d0bd]]
+    const shaft=new THREE.CylinderGeometry(SHAFT,SHAFT,1.5,4).toNonIndexed()
+    const head=new THREE.ConeGeometry(.032,.16,4).translate(0,.8,0).toNonIndexed()
+    const fletch=[0,1].map((k)=>new THREE.PlaneGeometry(.075,.3).translate(0,-.6,0).rotateY(k*Math.PI/2).toNonIndexed())
+    const parts:[THREE.BufferGeometry,number][]=[[shaft,0x6e5638],[head,0x4a3c2a],[fletch[0],0xd8d0bd],[fletch[1],0xd8d0bd]]
     this.arrows=new THREE.InstancedMesh(paintParts(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide}),ARROWS)
     this.arrows.frustumCulled=false
     this.arrows.castShadow=true
@@ -139,7 +146,8 @@ export class BattleEffects {
     this.root.add(this.arrows)
   }
 
-  sample(time: number, active: boolean) {
+  /** `eye` is the camera's place, for how thick to draw them */
+  sample(time: number, active: boolean, eye?: THREE.Vector3) {
     const volley=active?VOLLEYS.find((v)=>time>=v.from&&time<v.until):undefined
     this.root.visible=Boolean(volley)
     this.arrows.count=0
@@ -155,6 +163,9 @@ export class BattleEffects {
       this.position.lerpVectors(from,to,v)
       this.position.y+=4*arc*v*(1-v)
       this.direction.set(to.x-from.x,to.y-from.y+4*arc*(1-2*v),to.z-from.z).normalize()
+      const speed=Math.hypot(to.x-from.x,to.y-from.y+4*arc*(1-2*v),to.z-from.z)/FLIGHT
+      const wide=eye?Math.min(6,Math.max(1,this.position.distanceTo(eye)*LINE*(u<1?FLYING:STUCK)/(2*SHAFT))):1
+      this.scale.set(wide,u<1?1+speed*SMEAR/1.5:1,wide)
       // stuck: the head buried, the shaft standing where it struck
       if(u>=1)this.position.addScaledVector(this.direction,-.42-.2*hash(i+61))
       this.rotation.setFromUnitVectors(this.up,this.direction)

@@ -531,13 +531,13 @@ function renderFilm(force = false) {
   if (!force && renderedFilmTime === film.time) return
   renderedFilmTime = film.time
   armies.sampleFilm(film.time)
-  battleEffects.sample(film.time,true)
   filmLight(film.time, lightNow)
   applyLight(lightNow)
   if (followCamera) {
     filmCamera.sample(film.time, camera.position, controls.target)
     controls.update()
   }
+  battleEffects.sample(film.time,true,camera.position)
   const chapterIndex = FILM_CHAPTERS.findLastIndex((chapter) => film.time >= chapter.time)
   const chapter = FILM_CHAPTERS[chapterIndex]
   if (filmChapter !== chapterIndex) {
@@ -766,7 +766,7 @@ function frame() {
     scenery.time = time
     scenery.update(camera.position, controls.target)
     // the volley in the air as the step opens comes down, and stays where it lands
-    if (!filmActive) battleEffects.sample((STAGES[current]?.moment ?? 0) + armies.sinceArrival, armies.settled && STAGES[current]?.moment !== undefined)
+    if (!filmActive) battleEffects.sample((STAGES[current]?.moment ?? 0) + armies.sinceArrival, armies.settled && STAGES[current]?.moment !== undefined, camera.position)
     effects.sample({
       time, film: filmActive, scene: `${current}${armies.settled}`, eye: camera.position, target: controls.target, fires: lightNow.fires,
     }, lightNow, 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight)
