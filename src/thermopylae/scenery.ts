@@ -47,12 +47,12 @@ function throwsShadow(p: THREE.Vector3) {
 
 /** Leaf cards cut from the atlas and lit through; solid parts (trunks) carry uv -1. */
 function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { value: THREE.Vector4 }; tint: readonly [number, number, number]; /** keeps thin blades from vanishing as they shrink */ hold?: number; /** lit as the ground it stands on is, not card by card */ upright?: boolean; /** how far summer has turned it to straw */ dry: number }) {
-  const material = new THREE.MeshStandardMaterial({ map: atlas, color: new THREE.Color(...options.tint), vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, alphaTest: 0.38, envMapIntensity: 0.6 })
+  const material = new THREE.MeshStandardMaterial({ map: atlas, color: new THREE.Color(...options.tint), vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, alphaTest: 0.38, envMapIntensity: options.upright ? 1 : 0.6 })
   material.alphaToCoverage = true
   const vertex = (source: string) => source
-    .replace('#include <common>', `#include <common>\nuniform float wind;\nvarying float vSolid; varying float vLeafTint;${options.fade ? '\nuniform vec4 fade;' : ''}`)
+    .replace('#include <common>', `#include <common>\nuniform float wind;\nvarying float vSolid; varying float vLeafTint; varying float vTall;${options.fade ? '\nuniform vec4 fade;' : ''}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vSolid = step(uv.x, -.5);
+      vSolid = step(uv.x, -.5); vTall = position.y;
       vec3 stand = instanceMatrix[3].xyz;
       vLeafTint = fract(sin(dot(stand.xz, vec2(12.9898, 78.233))) * 43758.5453);
       ${options.fade ? 'transformed *= 1.0 - smoothstep(fade.z * .72, fade.z, distance(stand.xz, fade.xy));' : ''}
@@ -64,7 +64,7 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
       if (options.fade) shader.uniforms.fade = options.fade
       shader.vertexShader = vertex(shader.vertexShader)
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vSolid; varying float vLeafTint;')
+        .replace('#include <common>', '#include <common>\nvarying float vSolid; varying float vLeafTint; varying float vTall;')
         // small leaves vanish in the mipmaps: hold their coverage as they shrink
         .replace('#include <map_fragment>', `
           vec4 leaf = texture2D(map, vMapUv);
@@ -73,15 +73,17 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
           leaf.a *= 1.0 + level * ${(options.hold ?? 0.28).toFixed(2)};
           float tone = dot(leaf.rgb, vec3(.25, .65, .1));
           leaf.rgb = ${options.upright
-    // summer grass is the colour of the ground it covers; the scan lends its light and dark
-    ? `mix(vec3(tone), vec3(1.0), .62) * vec3(${STRAW.map((v) => v.toFixed(3)).join(', ')})`
+    // summer straw: the scan lends its light and dark, and a tuft is darker at its foot
+    ? `mix(vec3(tone), vec3(1.0), .4) * mix(vec3(.8, .8, .7), vec3(2.1, 1.9, 1.45), smoothstep(0.0, .5, vTall)) * vec3(${STRAW.map((v) => v.toFixed(3)).join(', ')})`
     : `mix(leaf.rgb, tone * vec3(1.35, 1.05, .58), ${options.dry.toFixed(2)})`};
           diffuseColor *= mix(leaf, vec4(1.0), vSolid);`)
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vec3(.82 + .36 * vLeafTint, .88 + .2 * vLeafTint, .8 + .2 * vLeafTint);')
+        // blades a pixel can't hold thin out into the ground behind them, where a hard cut would fill the tuft in
+        .replace('#include <alphatest_fragment>', options.upright && m === material ? 'diffuseColor.a = smoothstep(.1, .75, diffuseColor.a);\nif (diffuseColor.a < .04) discard;' : '#include <alphatest_fragment>')
         // both faces of a leaf take the light the crown does, and some comes through
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nnormal = ${options.upright ? 'normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)' : 'normalize(vNormal)'};`)
     }
-    m.customProgramCacheKey = () => `leaf-v6-${options.sway}-${options.hold}-${Boolean(options.fade)}-${m.type}`
+    m.customProgramCacheKey = () => `leaf-v8-${options.sway}-${options.hold}-${Boolean(options.fade)}-${m.type}`
   }
   return { material, depth }
 }
@@ -117,8 +119,8 @@ export class Scenery {
     const crown = leafMaterial(atlas, { sway: 0.006, ...FOLIAGE.tree })
     const maquis = leafMaterial(atlas, { sway: 0.02, ...FOLIAGE.shrub })
     const blades = {
-      grass1: leafMaterial(atlas, { sway: 0.09, fade: this.fade, ...FOLIAGE.grass1, hold: 0.42, upright: true }),
-      grass2: leafMaterial(atlas, { sway: 0.08, fade: this.fade, ...FOLIAGE.grass2, hold: 0.25, upright: true }),
+      grass1: leafMaterial(atlas, { sway: 0.09, fade: this.fade, ...FOLIAGE.grass1, hold: 0.12, upright: true }),
+      grass2: leafMaterial(atlas, { sway: 0.08, fade: this.fade, ...FOLIAGE.grass2, hold: 0.08, upright: true }),
     }
     const stone = stoneMaterial(0xc2b8a2, 1.1)
     this.plant(trees(), models, crown, light ? 160 : 330, Infinity)
