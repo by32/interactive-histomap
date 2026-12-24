@@ -67,6 +67,10 @@ such as `thermopylae.html#s=10&film=164` open paused at that moment. Reduced-mot
 start with a stationary overview and free camera. The contemporary terrain remains
 available in the walkthrough and its previous setting is restored when leaving the film.
 
+A device that cannot keep up gives up sharpness first, then grass and fine ground detail, a
+step at a time (`pace.ts`); browsers without a graphics card start that way. Add `q=full` to
+the link's hash to hold the whole picture however slow it is.
+
 The film compresses historical time; troop routes and choreography are schematic, not
 exact reconstructions of individual movements. Each caption links to its passage in Herodotus;
 there is no recorded voice track. `film.ts` holds the authored tracks, `timeline.ts` the
@@ -101,7 +105,9 @@ the skin they cover, and ray-casts ambient occlusion into the vertex colours.
 `scripts/blender/models.py` dresses a hoplite, a Persian spearman and an Immortal for every
 formation at two levels of detail (at most 2,400 and 500 triangles). Dress is naturalistic and
 varies from man to man; a formation shows in one muted accent (the shield's blazon, the tiara,
-the robe's borders), which the legend uses as its key. The models carry the page's vertex rig
+the robe's borders), which the legend uses as its key. The Persian and Median levies wear
+tunics and trousers of many colours (Herodotus 7.61-62): the models mark dyed cloth with a
+negative `metal`, and the page and Blender pick each man's dye the same way. The models carry the page's vertex rig
 (`src/thermopylae/soldier.ts`): `gait` groups for legs, arms, shield, spear and sword, a
 `metal` and a `weight` value per vertex (soft shoulders and hips), and the body's joints, which
 replace the rig's pivots when the models load. The primitive figures remain as a fallback until

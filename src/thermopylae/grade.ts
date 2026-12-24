@@ -10,8 +10,7 @@ export const GRADE = {
   fragmentShader: `
     uniform sampler2D tDiffuse; varying vec2 vUv;
     void main() {
-      vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 c = clamp(texel.rgb, 0.0, 1.0);
+      vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);
       c = mix(c, c * c * (3.0 - 2.0 * c), .5);
       float l = dot(c, vec3(.2126, .7152, .0722));
       // the eye loses colour in the dark
@@ -19,6 +18,8 @@ export const GRADE = {
       c += mix(vec3(-.008, .0, .016), vec3(.006, .002, -.004), smoothstep(.15, .75, l));
       vec2 q = (vUv - .5) * vec2(1.05, 1.0);
       c *= 1.0 - .55 * dot(q, q) * smoothstep(.25, .75, length(q));
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), texel.a);
+      // The edges of leaves reach here partly see-through (alpha to coverage), and
+      // a browser would lay them over the page: every tuft had a bright outline.
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
 }
