@@ -27,8 +27,8 @@ const MAX_POOLS = 260
 /** the breeze off the gulf, m/s */
 const WIND = { x: 1.15, z: 0.55 }
 
-/** what a distant flame spans, metres for each metre away, and how far apart torches are carried */
-const TORCH_ARC = 0.0085, TORCH_GAP = 5
+/** what a distant flame spans, metres for each metre away, and how much road each needs to be seen apart from the next */
+const TORCH_ARC = 0.0085, TORCH_GAP = 2.2
 /** how many times a number halves evenly */
 const halvings = (k: number) => k ? 31 - Math.clz32(k & -k) : 8
 

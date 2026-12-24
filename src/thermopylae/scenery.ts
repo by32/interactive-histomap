@@ -98,6 +98,9 @@ export class Scenery {
     this.root.name = 'scenery'
   }
 
+  /** for a device that cannot keep up: no grass, and the simple models at half the distance */
+  frugal = false
+
   /** the wind's clock, seconds */
   set time(t: number) { WIND.value = t }
 
@@ -163,8 +166,8 @@ export class Scenery {
   update(camera: THREE.Vector3, target: THREE.Vector3) {
     for (const p of this.patches) {
       const d = Math.max(0, camera.distanceTo(p.centre) - p.mesh.boundingSphere!.radius)
-      p.mesh.visible = d < p.seenWithin
-      p.mesh.geometry = d < p.detailWithin ? p.near : p.far
+      p.mesh.visible = d < (this.frugal ? p.seenWithin / 2 : p.seenWithin)
+      p.mesh.geometry = d < p.detailWithin && !this.frugal ? p.near : p.far
     }
     if (!this.grass.length) return
     // the patch of ground in view: between the eye's foot and what it looks at, and nearer the eye
@@ -172,7 +175,7 @@ export class Scenery {
     const k = Math.min(1, 55 / Math.max(1, away))
     const x = camera.x + (target.x - camera.x) * k, z = camera.z + (target.z - camera.z) * k
     const above = camera.y - Math.max(0, heightAt(x, z))
-    const show = above < 130
+    const show = above < 130 && !this.frugal
     for (const g of this.grass) g.visible = show
     if (!show) return
     const radius = 104
