@@ -78,6 +78,8 @@ export const SEA_TIME = { value: 0 }
 /** heights over the sea, metres: how far up the sand is wet, from soaked to dry, and how high a wave runs, on the whole and either way */
 export const WET = [0.2, 0.46] as const
 export const RUN = [0.11, 0.075] as const
+/** the sea's colour where it thins to nothing (atmosphere.ts) */
+export const SHALLOWS = [0.25, 0.22, 0.15] as const
 /** The strip the sea wets. `gritty` is the scan's own light and dark there, which frays every edge. */
 const GLSL_SHORE = `
   float shoreWet = 0.0;
@@ -91,7 +93,8 @@ const GLSL_SHORE = `
     // wet sand is darker; the last of the wave lies on it as a film of water, with foam at its lip
     colour *= mix(1.0, .56, shoreWet);
     float under = 1.0 - smoothstep(run - foot, run + foot, tide);
-    colour = mix(colour, vec3(.20, .23, .17), under * .4);
+    // at the water's edge that film is the sea's own colour there, so neither shows where the other ends
+    colour = mix(colour, vec3(${SHALLOWS.join(', ')}), under * mix(.9, .3, smoothstep(0.0, run, tide)));
     float lip = under * smoothstep(run - .045 - foot, run - foot * .5, tide) * smoothstep(-.35, .25, gritty + .3 * wander);
     colour = mix(colour, vec3(.78, .80, .76), lip * .7 * min(1.0, .06 / foot));
   }
@@ -118,6 +121,22 @@ const GLSL_COMMON = `
     return textureGrad(map, p / size, dx / size, dy / size).rg * 2.0 - 1.0;
   }
   float courseShift(float y) { return ${f(GROUND_LAYERS.cliff)} * fract(sin(floor(y / ${f(GROUND_LAYERS.cliff)}) * 12.9898) * 43758.5453); }
+  // Along a course the scan would still repeat like wallpaper: here and there it is laid mirrored, and a little wider
+  void cliffFace(vec2 p, vec2 dx, vec2 dy, float weight, inout vec3 colour, out vec2 bump) {
+    float course = floor(p.y / ${f(GROUND_LAYERS.cliff)});
+    float patched = smoothstep(-.35, .35, sin(p.x * .071 + course * 2.4) + sin(p.x * .0297 + course * 1.1));
+    if (frugal > .5) patched = step(.5, patched);
+    bump = vec2(0.0);
+    if (patched < .99) {
+      colour += tileColour(cliffMap, p, dx, dy, ${f(GROUND_LAYERS.cliff)}, .35) * weight * (1.0 - patched);
+      bump += tileBump(cliffBump, p, dx, dy, ${f(GROUND_LAYERS.cliff)}) * (1.0 - patched);
+    }
+    if (patched > .01) {
+      const vec2 turn = vec2(-.79, 1.0);
+      colour += tileColour(cliffMap, p * turn + vec2(11.0, 13.0), dx * turn, dy * turn, ${f(GROUND_LAYERS.cliff)}, .35) * weight * patched;
+      bump += tileBump(cliffBump, p * turn + vec2(11.0, 13.0), dx * turn, dy * turn, ${f(GROUND_LAYERS.cliff)}) * vec2(-1.0, 1.0) * patched;
+    }
+  }
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 ${GLSL_SHORE}`
 const GLSL_COLOUR = `
@@ -156,13 +175,11 @@ const GLSL_COLOUR = `
       Q.xz += courseShift(Q.y);
       vec3 dQx = vec3(dPx.x, dPx.y + .035 * dPx.x, dPx.z), dQy = vec3(dPy.x, dPy.y + .035 * dPy.x, dPy.z);
       if (w.x > .02) {
-        rock += tileColour(cliffMap, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)}, .35) * w.x;
-        vec2 b = tileBump(cliffBump, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)});
+        vec2 b; cliffFace(Q.zy, dQx.zy, dQy.zy, w.x, rock, b);
         rockN += vec3(0.0, b.y, b.x) * 1.5 * w.x;
       }
       if (w.y > .02) {
-        rock += tileColour(cliffMap, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)}, .35) * w.y;
-        vec2 b = tileBump(cliffBump, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)});
+        vec2 b; cliffFace(Q.xy, dQx.xy, dQy.xy, w.y, rock, b);
         rockN += vec3(b.x, b.y, 0.0) * 1.5 * w.y;
       }
     }
@@ -205,7 +222,7 @@ export function groundMaterial() {
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vGround);\n#include <opaque_fragment>')
     inMountainShade(shader, 'vGround')
   }
-  material.customProgramCacheKey = () => 'scanned-ground-v8'
+  material.customProgramCacheKey = () => 'scanned-ground-v9'
   return material
 }
 

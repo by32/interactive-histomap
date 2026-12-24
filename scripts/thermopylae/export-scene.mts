@@ -35,7 +35,7 @@ import { FilmCamera } from '../../src/thermopylae/film-camera.ts'
 import { BattleEffects } from '../../src/thermopylae/battle.ts'
 import { Air, puffSheet, PUFF_SHEET, PUFF_STRIDE, FLAME_STRIDE } from '../../src/thermopylae/effects.ts'
 import { cloudMap, CLOUD_SIZE, CLOUD_DRIFT } from '../../src/thermopylae/clouds.ts'
-import { GROUND_LAYERS, TILE_FADE, STEEP, WET, RUN } from '../../src/thermopylae/ground.ts'
+import { GROUND_LAYERS, TILE_FADE, STEEP, WET, RUN, SHALLOWS } from '../../src/thermopylae/ground.ts'
 import { FOLIAGE, STRAW } from '../../src/thermopylae/scenery.ts'
 import { waveTile, WAVE_TILE } from '../../src/thermopylae/atmosphere.ts'
 import { FILM_DURATION, interval, smoothstep } from '../../src/thermopylae/timeline.ts'
@@ -378,7 +378,7 @@ scene.skirt = skirt()
 // the scans' scale and the maps the page draws itself, so Blender draws the same
 const sheet = puffSheet(), clouds = cloudMap()
 scene.look = {
-  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP, wet: WET, run: RUN,
+  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP, wet: WET, run: RUN, shallows: SHALLOWS,
   puffs: { size: PUFF_SHEET, data: write('puffs.f32', Float32Array.from(sheet, (v) => v / 255)) },
   foliage: FOLIAGE, straw: STRAW,
   waves: { size: WAVE_TILE, data: write('waves.f32', Float32Array.from(waveTile(), (v) => v / 255)) },

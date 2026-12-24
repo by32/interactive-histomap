@@ -103,7 +103,9 @@ def _shore(g, look, P, gritty, far):
 
     def over(colour):
         colour = colour * g.mix(1.0, 0.56, damp)
-        return g.mix(g.mix(colour, (0.20, 0.23, 0.17), under * 0.4), (0.78, 0.80, 0.76), lip)
+        # at the water's edge that film is the sea's own colour there, so neither shows where the other ends
+        film = under * g.mix(0.9, 0.3, g.step(0.0, run, tide))
+        return g.mix(g.mix(colour, tuple(look["shallows"]), film), (0.78, 0.80, 0.76), lip)
 
     return over, damp
 
@@ -147,8 +149,17 @@ def ground_material(look):
     course = g.math("FLOOR", qy * (1 / size["cliff"]))
     along = g.math("FRACT", g.math("SINE", course * 12.9898) * 43758.5453) * size["cliff"]
     qx, qz = P.x + along, P.z + along
-    rock = close * flat + colour("cliff", qz, qy, size["cliff"], 0.35) * wx + colour("cliff", qx, qy, size["cliff"], 0.35) * wz
-    bx, bz = bump("cliff", qz, qy, size["cliff"]), bump("cliff", qx, qy, size["cliff"])
+
+    # along a course the scan would still repeat like wallpaper: here and there it is laid mirrored, and a little wider
+    def face(u):
+        patched = g.step(-0.35, 0.35, g.math("SINE", u * 0.071 + course * 2.4) + g.math("SINE", u * 0.0297 + course * 1.1))
+        mu, mv = u * -0.79 + 11.0, qy + 13.0
+        turned = bump("cliff", mu, mv, size["cliff"])
+        return (g.mix(colour("cliff", u, qy, size["cliff"], 0.35), colour("cliff", mu, mv, size["cliff"], 0.35), patched),
+                g.mix(bump("cliff", u, qy, size["cliff"]), g.vec(turned.x * -1.0, turned.y, turned.z), patched))
+
+    (east, bx), (north, bz) = face(qz), face(qx)
+    rock = close * flat + east * wx + north * wz
     rock_n = g.vec(cb.x, 0.0, cb.y) * (flat * 0.8) + g.vec(0.0, bx.y, bx.x) * (wx * 1.5) + g.vec(bz.x, bz.y, 0.0) * (wz * 1.5)
 
     r = g.step(0.25, 0.75, rock_w + (g.lum(rock) - g.lum(soft)) * 0.22)
@@ -323,7 +334,7 @@ def water_material(data):
     shallow = g.math("EXPONENT", g.math("MAXIMUM", offshore, 0.0) * (-1 / 24)) * 0.85
     # the last of it is a skin over wet sand, so the edge is nowhere to be seen
     skin = g.math("EXPONENT", away * (-1 / 2.2))
-    colour = g.mix(g.mix(g.mix(deep, (0.24, 0.36, 0.27), shallow), (0.25, 0.22, 0.15), skin * 0.9), (0.80, 0.82, 0.78), foam)
+    colour = g.mix(g.mix(g.mix(deep, (0.24, 0.36, 0.27), shallow), tuple(data["look"]["shallows"]), skin * 0.9), (0.80, 0.82, 0.78), foam)
     g.feed(bsdf.inputs["Base Color"], colour)
     # the waves that were stilled above roughen the sheen instead
     g.feed(bsdf.inputs["Roughness"], g.mix(0.09, 0.3, g.step(60.0, 1800.0, far)) + foam * 0.5)

@@ -134,7 +134,7 @@ export class Air {
       const fade = Math.min(1, u * 7) * Math.pow(1 - u, 1.4)
       // the mountain path is leaf mould and rock: little rises from it
       const dry = this.a.y > 60 ? 0.3 : 1
-      this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.1 + size * 0.15 + 0.35 * u, z, size, 0.27 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
+      this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.1 + size * 0.15 + 0.35 * u, z, size, 0.17 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
     }
 
     /* steam off the hot springs */
