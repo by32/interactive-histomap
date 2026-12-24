@@ -24,11 +24,17 @@ export class FilmCamera {
       const z = stripZ(-60,.5)
       target.set(-60,heightAt(-60,z)+3,z)
       position.set(-680+eased*320,430-eased*235,z-850+eased*430)
-    } else if (shot.id === 'medes' || shot.id === 'immortals' || shot.id === 'day-two') {
-      const x = shot.id === 'immortals' ? -122+Math.sin(u*Math.PI)*12 : -124
+    } else if (shot.id === 'medes' || shot.id === 'immortals') {
+      // low off the water's edge, along the line where the two fronts meet
+      const x = shot.id === 'immortals' ? -120+Math.sin(u*Math.PI)*12 : -124
       const z = stripZ(x,.5)
-      target.set(x,heightAt(x,z)+2.2,z)
-      position.set(x-24+eased*42,target.y+16+eased*9,z-42-eased*12)
+      target.set(x,heightAt(x,z)+2.4,z)
+      position.set(x-22+eased*38,target.y+7.5+eased*6,z-30-eased*10)
+    } else if (shot.id === 'day-two') {
+      // over the shoulders of the Greek line as the Medes come on again
+      const x = -128, z = stripZ(x,.5)
+      target.set(x,heightAt(x,z)+2.2,z+2)
+      position.set(x+33-eased*7,target.y+8.5+eased*3,z-15-eased*13)
     } else if (chapter >= 4 && chapter <= 6) {
       const mountainShot = chapter - 4
       // Follow a real part of the column rather than an empty point on the map.
@@ -58,20 +64,20 @@ export class FilmCamera {
       const close=shot.id==='leonidas'
       const z=stripZ(x,close?.40:.55)
       target.set(x,heightAt(x,z)+2,z)
-      position.set(x-26+eased*38,target.y+(close?12:23)+eased*8,z-(close?30:64))
+      position.set(x-24+eased*34,target.y+(close?7.5:14)+eased*5,z-(close?27:46))
     } else if (shot.id === 'kolonos') {
       const x=325+eased*25,z=-125
       target.set(x,heightAt(x,z)+2,z)
-      position.set(x-78+eased*30,target.y+48+eased*40,z-140-eased*35)
+      position.set(x-78+eased*30,target.y+30+eased*28,z-118-eased*35)
     } else if (shot.id === 'missiles') {
       target.set(350,heightAt(350,-125)+2,-125)
-      position.set(350-55+eased*105,target.y+34+eased*40,-220-eased*50)
+      position.set(350-55+eased*105,target.y+20+eased*26,-205-eased*50)
     } else {
       target.set(350,heightAt(350,-125)+2,-125)
       position.set(430+eased*700,target.y+75+eased*690,-340-eased*1150)
     }
     const horizontal=Math.hypot(target.x-position.x,target.z-position.z)
-    position.y=Math.max(position.y,heightAt(position.x,position.z)+8,target.y+horizontal*.04)
+    position.y=Math.max(position.y,heightAt(position.x,position.z)+5.5,target.y+horizontal*.04)
     for(let i=1;i<64;i++) {
       const f=i/64
       const x=THREE.MathUtils.lerp(position.x,target.x,f), z=THREE.MathUtils.lerp(position.z,target.z,f)

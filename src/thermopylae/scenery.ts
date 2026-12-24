@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { heightAt } from './terrain'
+import { LIGHTS } from './scene'
 import { trees, shrubs, stones, grassAround, GRASS_TILE, type Scatter } from './scatter'
 import { stoneMaterial } from './ground'
 
@@ -17,9 +18,28 @@ interface Patch {
 }
 
 const WIND = { value: 0 }
+/** dry grass, linear */
+const STRAW = [0.21, 0.178, 0.083] as const
+
+/**
+ * Whether a plant's shadow lies on the ground beside it. The mountain itself
+ * casts none, so off a ledge or a steep slope a bush's shadow would land by
+ * itself on the plain far below.
+ */
+function throwsShadow(p: THREE.Vector3) {
+  const { sunDir } = LIGHTS.day
+  for (const d of [4, 12, 30]) {
+    if (p.y - heightAt(p.x - sunDir.x * d, p.z - sunDir.z * d) > sunDir.y * d * 0.55 + 0.6) return false
+  }
+  // from high on the mountain the light may only come out into the open much further down
+  if (p.y > 15) for (let d = 45; d < 420; d *= 1.3) {
+    if (p.y - heightAt(p.x - sunDir.x * d, p.z - sunDir.z * d) > sunDir.y * d * 0.9 - 6) return false
+  }
+  return true
+}
 
 /** Leaf cards cut from the atlas and lit through; solid parts (trunks) carry uv -1. */
-function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { value: THREE.Vector4 }; tint: THREE.ColorRepresentation }) {
+function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { value: THREE.Vector4 }; tint: THREE.Color; /** keeps thin blades from vanishing as they shrink */ hold?: number; /** lit as the ground it stands on is, not card by card */ upright?: boolean; /** how far summer has turned it to straw */ dry: number }) {
   const material = new THREE.MeshStandardMaterial({ map: atlas, color: options.tint, vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, alphaTest: 0.38, envMapIntensity: 0.6 })
   material.alphaToCoverage = true
   const vertex = (source: string) => source
@@ -43,13 +63,18 @@ function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { va
           vec4 leaf = texture2D(map, vMapUv);
           vec2 texel = vMapUv * vec2(textureSize(map, 0));
           float level = max(0.0, .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
-          leaf.a *= 1.0 + level * .28;
+          leaf.a *= 1.0 + level * ${(options.hold ?? 0.28).toFixed(2)};
+          float tone = dot(leaf.rgb, vec3(.25, .65, .1));
+          leaf.rgb = ${options.upright
+    // summer grass is the colour of the ground it covers; the scan lends its light and dark
+    ? `mix(vec3(tone), vec3(1.0), .62) * vec3(${STRAW.map((v) => v.toFixed(3)).join(', ')})`
+    : `mix(leaf.rgb, tone * vec3(1.35, 1.05, .58), ${options.dry.toFixed(2)})`};
           diffuseColor *= mix(leaf, vec4(1.0), vSolid);`)
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vec3(.82 + .36 * vLeafTint, .88 + .2 * vLeafTint, .8 + .2 * vLeafTint);')
         // both faces of a leaf take the light the crown does, and some comes through
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\nnormal = ${options.upright ? 'normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)' : 'normalize(vNormal)'};`)
     }
-    m.customProgramCacheKey = () => `leaf-v1-${options.sway}-${Boolean(options.fade)}-${m.type}`
+    m.customProgramCacheKey = () => `leaf-v6-${options.sway}-${options.hold}-${Boolean(options.fade)}-${m.type}`
   }
   return { material, depth }
 }
@@ -79,15 +104,18 @@ export class Scenery {
     atlas.anisotropy = 4
     const models = new Map<string, THREE.BufferGeometry>()
     gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) models.set(o.name, (o as THREE.Mesh).geometry) })
-    const crown = leafMaterial(atlas, { sway: 0.006, tint: 0xa9ab8a })
-    const maquis = leafMaterial(atlas, { sway: 0.02, tint: 0x9a9c80 })
-    const blades = leafMaterial(atlas, { sway: 0.09, fade: this.fade, tint: 0xe2cf9c })
-    const stone = stoneMaterial(0xaba693, 1.1)
+    const crown = leafMaterial(atlas, { sway: 0.006, tint: new THREE.Color(1.5, 1.5, 1.45), dry: 0.05 })
+    const maquis = leafMaterial(atlas, { sway: 0.02, tint: new THREE.Color(0.98, 1.02, 0.98), dry: 0.12 })
+    const blades = {
+      grass1: leafMaterial(atlas, { sway: 0.09, fade: this.fade, tint: new THREE.Color(1, 1, 1), dry: 1, hold: 0.42, upright: true }),
+      grass2: leafMaterial(atlas, { sway: 0.08, fade: this.fade, tint: new THREE.Color(0.86, 0.9, 0.85), dry: 1, hold: 0.25, upright: true }),
+    }
+    const stone = stoneMaterial(0xc2b8a2, 1.1)
     this.plant(trees(), models, crown, light ? 160 : 330, Infinity)
     this.plant(shrubs(), models, maquis, light ? 90 : 190, light ? 900 : 1900)
     this.plant(stones(), models, { material: stone }, light ? 70 : 150, light ? 500 : 1100)
-    if (!light) for (const kind of ['grass1', 'grass2']) {
-      const mesh = new THREE.InstancedMesh(models.get(`${kind}_LOD0`)!, blades.material, 16000)
+    if (!light) for (const kind of ['grass1', 'grass2'] as const) {
+      const mesh = new THREE.InstancedMesh(models.get(`${kind}_LOD0`)!, blades[kind].material, 16000)
       mesh.count = 0
       mesh.frustumCulled = false
       mesh.receiveShadow = true
@@ -102,16 +130,19 @@ export class Scenery {
       const near = models.get(`${kind}_LOD0`), far = models.get(`${kind}_LOD1`)
       if (!near || !far) throw new Error(`the scenery has no ${kind}`)
       const cells = new Map<string, number[]>()
+      const p = new THREE.Vector3()
       for (let i = 0; i < matrices.length; i += 16) {
-        const key = `${Math.floor(matrices[i + 12] / PATCH)},${Math.floor(matrices[i + 14] / PATCH)}`
+        p.set(matrices[i + 12], matrices[i + 13], matrices[i + 14])
+        const key = `${Math.floor(p.x / PATCH)},${Math.floor(p.z / PATCH)}${throwsShadow(p) ? ',shadow' : ''}`
         const list = cells.get(key) ?? []
         list.push(i)
         cells.set(key, list)
       }
-      for (const list of cells.values()) {
+      for (const [key, list] of cells) {
         const mesh = new THREE.InstancedMesh(far, look.material, list.length)
         list.forEach((i, j) => mesh.instanceMatrix.array.set(matrices.subarray(i, i + 16), j * 16))
-        mesh.castShadow = mesh.receiveShadow = true
+        mesh.receiveShadow = true
+        mesh.castShadow = key.endsWith('shadow')
         if (look.depth) mesh.customDepthMaterial = look.depth
         mesh.computeBoundingSphere()
         mesh.name = kind

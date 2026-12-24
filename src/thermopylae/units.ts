@@ -1,11 +1,16 @@
 import * as THREE from 'three'
 import { soldierGeometry, soldierMaterial, soldierDepthMaterial, FIGURE_SIZE, STRIDE } from './soldier'
-import { battlePose } from './battle'
-import { softenPoints } from './atmosphere'
-import { heightAt, stripZ, clampToStrip, shoreline, ANOPAEA_XZ } from './terrain'
+import { battlePose, standsAt, hash } from './battle'
+import { heightAt, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, ANOPAEA_XZ } from './terrain'
 import { GROUPS, type GroupDef, type Placement } from './script'
 import { interval } from './timeline'
 import type { UnitKeyframe } from './film'
+
+/** the ground's upward direction at a point */
+function groundUp(x: number, z: number, out: THREE.Vector3) {
+  const e = 1.2
+  return out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize()
+}
 
 /* ---------- deterministic randomness ---------- */
 const mulberry = (seed: number) => () => {
@@ -57,12 +62,12 @@ interface Layout {
 
 const tmpV = new THREE.Vector3()
 const tmpD = new THREE.Vector3()
+const tmpPose = new THREE.Vector4()
 
 function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
   const n = group.count
   const data = new Float32Array(n * 4)
   const rnd = mulberry(seed)
-  const jitter = () => (rnd() - 0.5) * 0.9
   // strip placements resolve their centre from the strip fraction and keep every figure on the flat
   const spot = p.kind !== 'hidden' && p.kind !== 'column' && p.kind !== 'coastal-column' ? p : null
   const onStrip = spot !== null && spot.f !== undefined
@@ -80,28 +85,33 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
       return { data, visible: false }
     case 'block': {
       const s = p.spacing ?? 2.5
+      const deep = p.depth ?? s
+      // drilled men, not a grid: each a little off his file and rank, closer order kept closer
+      const jitter = (gap: number) => (rnd() - 0.5) * Math.min(1.35, (gap - 0.9) * 0.95)
       const rows = Math.ceil(n / p.cols)
       const sinH = Math.sin(p.heading)
       const cosH = Math.cos(p.heading)
       // a block facing along the pass follows its bends, as a column follows a road
       const along = onStrip && Math.abs(cosH) < 1e-6
+      const aside = along ? cz - stripZ(p.x, 0.5) : 0
       for (let i = 0; i < n; i++) {
         const row = Math.floor(i / p.cols)
         const col = i % p.cols
         // local: lateral (x) across the front, depth (z) behind the front rank
-        const lx = (col - (p.cols - 1) / 2) * s + jitter()
-        const lz = -(row - (rows - 1) / 2) * s + jitter()
+        const lx = (col - (p.cols - 1) / 2) * s + jitter(s)
+        const lz = -(row - (rows - 1) / 2) * deep + jitter(deep)
         let x = p.x + lx * cosH + lz * sinH
         let z = cz - lx * sinH + lz * cosH
         let turn = 0
         if (along) {
-          x = p.x + lz * sinH
+          // two lines that meet bend together, so the front is never ruled
+          x = p.x + lz * sinH + 5 * (fbm((aside - lx * sinH) * 0.09 + 7.7, 1.3, 2) - 0.5)
           const f = spot!.f!
           const dz = (stripZ(x + 1, f) - stripZ(x - 1, f)) / 2
           turn = -Math.atan(dz)  // the whole block turns with the pass, whichever way the men face
           z = stripZ(x, f) - lx * sinH / Math.cos(turn)
         }
-        set(i, x, z, (p.face ?? p.heading) + turn + (rnd() - 0.5) * 0.15)
+        set(i, x, z, (p.face ?? p.heading) + turn + (rnd() - 0.5) * 0.34)
       }
       return { data, visible: true, onStrip }
     }
@@ -128,15 +138,17 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
       const room = spacing()
       for (let i = 0; i < n; i++) {
         let x = p.x, z = cz
-        for (let k = 0; k < 40; k++) {
+        for (let k = 0; k < 160; k++) {
           const a = (p.startAngle ?? 0) + rnd() * ((p.endAngle ?? Math.PI * 2) - (p.startAngle ?? 0))
           const r = p.rMin + Math.sqrt(rnd()) * (p.rMax - p.rMin)
           x = p.x + Math.cos(a) * r
-          z = Math.max(shoreline(x) + 4, cz + Math.sin(a) * r)
+          z = cz + Math.sin(a) * r
+          // on the flat: no one stands in the water or halfway up the cliff
+          if (z < shoreline(x) + 4 || z > cliffFoot(x) + 6 || slopeAt(x, z, 4) > 0.55) continue
           if (room.free(x, z)) break
         }
         room.add(x, z)
-        set(i, x, z, Math.atan2(p.x - x, cz - z) + (p.facing === 'out' ? Math.PI : 0))
+        set(i, x, z, Math.atan2(p.x - x, cz - z) + (p.facing === 'out' ? Math.PI : 0) + (rnd() - 0.5) * 0.6)
       }
       return { data, visible: true, onStrip }
     }
@@ -189,8 +201,10 @@ function spacing(min = 0.9) {
 function coastalAt(p: Extract<Placement, { kind: 'coastal-column' }>, i: number, count: number, out: THREE.Vector3, dir: THREE.Vector3) {
   const row = Math.floor(i / p.abreast)
   const rows = Math.ceil(count / p.abreast)
-  const x = p.head + (p.tail - p.head) * row / Math.max(1, rows - 1)
-  const lane = (i % p.abreast) - (p.abreast - 1) / 2
+  const gap = (p.tail - p.head) / Math.max(1, rows - 1)
+  const x = p.head + gap * (row + (hash(i + 503) - 0.5) * Math.min(0.65, Math.max(0, 1 - 0.66 / Math.abs(gap))))
+  // men on the road keep their place in the crowd, not ruled files
+  const lane = (i % p.abreast) - (p.abreast - 1) / 2 + (hash(i + 401) - 0.5) * 0.6
   const z = clampToStrip(x, stripZ(x, p.f) + lane * 2.4)
   out.set(x, heightAt(x, z), z)
   dir.set(2, 0, stripZ(x + 1, p.f) - stripZ(x - 1, p.f)).normalize()
@@ -241,6 +255,33 @@ export const formationHash = (units: Record<string, Placement>) =>
   GROUPS.reduce((h, def, g) => layoutHash(g, units[def.id] ?? { kind: 'hidden' }, h), 0x811c9dc5)
 
 /* ---------- the armies ---------- */
+/** A disc under each man, sharing his pose so it follows him down when he falls. */
+function groundShade(motion: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, battle: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const g = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2)
+  g.setAttribute('motion', motion)
+  g.setAttribute('battle', battle)
+  return g
+}
+/** The sky's light a body keeps off the ground right beneath it: what sets a figure down on the earth. */
+function contactShade() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    vertexShader: `
+      attribute vec3 motion; attribute vec4 battle; varying float vR; varying float vFade;
+      void main() {
+        vR = length(position.xz);
+        // the way he falls, as the rig has it (soldier.ts)
+        float way = (fract(motion.x * .3819660 + .25) - .5) * 5.4;
+        vec2 d = vec2(sin(way), cos(way));
+        vec2 q = position.xz * mix(.82, .95, battle.y);
+        q += d * dot(q, d) * battle.y * 1.0 + d * battle.y * .35;
+        vec4 at = modelViewMatrix * instanceMatrix * vec4(q.x, .06, q.y, 1.0);
+        vFade = 1.0 - smoothstep(250.0, 700.0, -at.z);
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: `varying float vR; varying float vFade; void main() { float a = clamp(1.0 - vR, 0.0, 1.0); /* a far disc's edge strays past its range, and alpha is not clamped for us */ gl_FragColor = vec4(.035, .03, .02, a * a * (3.0 - 2.0 * a) * .62 * vFade); }`,
+  })
+}
 const TRANSITION_S = 3.0
 /** radians of stride a second in the walkthrough, where men march on the spot's clock */
 const WALK_CADENCE = 6.2
@@ -258,6 +299,8 @@ const ground = (p: Placement | undefined) => JSON.stringify(p ? { ...p, face: un
 interface Army {
   def: GroupDef
   mesh: THREE.InstancedMesh
+  /** the soft dark where each man meets the ground */
+  shade: THREE.InstancedMesh
   from: Layout
   to: Layout
   seed: number
@@ -269,9 +312,11 @@ interface Army {
 
 export class Armies {
   readonly root = new THREE.Group()
-  /** torches carried by the Immortals: a line of lights on the mountain at night */
-  readonly torches: THREE.Points
-  private torchMat: THREE.PointsMaterial
+  private shades = new THREE.Group()
+  /** x, y, z of the flame each Immortal's torch would carry; y −5000 for those without */
+  readonly torches: Float32Array
+  /** how brightly the torches light the men who carry them, 0 to 1 */
+  readonly torchLight = { value: 0 }
   private armies: Army[] = []
   private progress = 1
   private stageTime = 0
@@ -289,27 +334,16 @@ export class Armies {
    * sets each man's phase from the ground he covers instead) */
   readonly strideClock = { value: 0 }
   private hold: number | null = null
+  private moment: number | null = null
 
   constructor() {
-    this.material = soldierMaterial(this.marchTime, this.strideClock)
+    this.material = soldierMaterial(this.marchTime, this.strideClock, this.torchLight)
     const depthMaterial = soldierDepthMaterial(this.marchTime, this.strideClock)
     const immortals = GROUPS.find((g) => g.id === 'immortals')!
-    const tg = new THREE.BufferGeometry()
-    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(immortals.count * 3), 3))
-    this.torchMat = new THREE.PointsMaterial({
-      color: 0xffb060,
-      // a flame and its halo, about a metre and a half across
-      size: 3.2,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    })
-    softenPoints(this.torchMat, false)
-    this.torches = new THREE.Points(tg, this.torchMat)
-    this.torches.frustumCulled = false
-    this.torches.visible = false
-    this.root.add(this.torches)
+    this.shades.name = 'contact-shade'
+    this.root.add(this.shades)
+    const shadeMaterial = contactShade()
+    this.torches = new Float32Array(immortals.count * 3).fill(-5000)
     GROUPS.forEach((def, gi) => {
       const geom = soldierGeometry(def)
       const motion = new Float32Array(def.count * 3)
@@ -336,7 +370,13 @@ export class Armies {
       mesh.castShadow = mesh.receiveShadow = true
       mesh.customDepthMaterial = depthMaterial
       this.root.add(detail)
-      this.armies.push({ def, mesh, from: hidden, to: hidden, seed, k: 1, detail, matrices: new Float32Array(def.count * 16) })
+      const matrices = new Float32Array(def.count * 16)
+      const shade = new THREE.InstancedMesh(groundShade(geom.getAttribute('motion'), geom.getAttribute('battle')), shadeMaterial, def.count)
+      shade.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16)
+      shade.boundingSphere = mesh.boundingSphere
+      shade.renderOrder = 3
+      this.shades.add(shade)
+      this.armies.push({ def, mesh, shade, from: hidden, to: hidden, seed, k: 1, detail, matrices })
       this.root.add(mesh)
     })
     this.apply()
@@ -361,12 +401,20 @@ export class Armies {
       const near = models.get(`${a.def.id}_LOD0`)
       if (!far || !near) continue
       a.mesh.geometry = adopt(far, a.mesh.geometry)
+      // disposing the old figure let go of the buffers its shade was bound to
+      const shade = a.shade.geometry.clone()
+      shade.setAttribute('motion', a.mesh.geometry.getAttribute('motion'))
+      shade.setAttribute('battle', a.mesh.geometry.getAttribute('battle'))
+      a.shade.geometry.dispose()
+      a.shade.geometry = shade
       a.detail.geometry = adopt(near, a.detail.geometry)
     }
   }
 
-  setStage(units: Record<string, Placement>, snap = false) {
+  /** `moment` is the film time whose fighting and fallen the step shows */
+  setStage(units: Record<string, Placement>, snap = false, moment: number | null = null) {
     this.filmProgress = null
+    this.moment = moment
     for (const a of this.armies) {
       // start from where the figures currently stand
       a.from = this.snapshot(a)
@@ -447,14 +495,13 @@ export class Armies {
     return { data, visible: a.to.visible || (a.from.visible && k < 1) }
   }
 
-  get settled(): boolean {
-    return this.progress >= 1
+  /** seconds since the walkthrough's step began, stopped while a still holds it */
+  get sinceArrival(): number {
+    return this.stageTime
   }
 
-  /** 0 = torches out, 1 = full glow */
-  setTorchGlow(v: number) {
-    this.torchMat.opacity = v
-    this.torches.visible = v > 0.01
+  get settled(): boolean {
+    return this.progress >= 1
   }
 
   /** Stop the clock of marching columns and walking at `seconds` after the step
@@ -512,15 +559,76 @@ export class Armies {
     }
   }
 
+  /** Where man i stands `k` of the way from one arrangement to the next; returns the way he faces. */
+  private place(from: Layout, to: Layout, k: number, i: number, pos: THREE.Vector3): number {
+    const o = i * 4
+    // hidden layouts sit far away: don't drag figures across the map when appearing
+    const a = from.visible ? from.data : to.data, b = to.visible ? to.data : a
+    pos.set(a[o] + (b[o] - a[o]) * k, a[o + 1] + (b[o + 1] - a[o + 1]) * k, a[o + 2] + (b[o + 2] - a[o + 2]) * k)
+    const turn = b[o + 3] - a[o + 3]
+    const heading = a[o + 3] + Math.atan2(Math.sin(turn), Math.cos(turn)) * k
+    if (this.filmProgress === null) return heading
+    if (from.t && to.t) {
+      // Interpolate distance along the trail, never a chord through the mountain.
+      pathAt(from.t[i] + (to.t[i] - from.t[i]) * k, pos, tmpD)
+      // the same file-to-file sway placeColumn gives, fixed per man
+      const lane = (i % (to.abreast ?? 3)) - ((to.abreast ?? 3) - 1) / 2 + ((i * 0.618034) % 1 - 0.5) * 0.35
+      pos.x -= tmpD.z * lane * 1.6
+      pos.z += tmpD.x * lane * 1.6
+      pos.y = heightAt(pos.x, pos.z)
+      return Math.atan2(tmpD.x, tmpD.z)
+    }
+    if (from.coastal && to.coastal) {
+      const { head, tail } = from.coastal
+      coastalAt({ ...to.coastal, head: head + (to.coastal.head - head) * k, tail: tail + (to.coastal.tail - tail) * k }, i, from.data.length / 4, pos, tmpD)
+      return Math.atan2(tmpD.x, tmpD.z)
+    }
+    if (from !== to) {
+      if (from.onStrip && to.onStrip) pos.z = clampToStrip(pos.x, pos.z)
+      pos.y = heightAt(pos.x, pos.z)
+    }
+    return heading
+  }
+
+  /** where man i of army `ai` stands at another moment of the film */
+  private placeAt(ai: number, i: number, time: number, pos: THREE.Vector3): number {
+    const { index, progress } = interval(this.filmKeys, time)
+    return this.place(this.filmLayouts[ai][index], this.filmLayouts[ai][index + 1], this.filmEasing[ai][index](progress), i, pos)
+  }
+
+  /**
+   * How man i of a group was at a moment of the film, wherever playback is:
+   * his place, his pace in m/s and how hard he fights. What he stirs up behind
+   * him (effects.ts) is found from this. In the walkthrough, how he is now.
+   */
+  figureAt(ai: number, i: number, time: number, out: THREE.Vector3): { pace: number; fight: number; visible: boolean } {
+    const a = this.armies[ai]
+    if (this.filmProgress === null) {
+      const o = i * 16
+      out.set(a.matrices[o + 12], a.matrices[o + 13], a.matrices[o + 14])
+      const battle = a.mesh.geometry.getAttribute('battle')
+      return { pace: a.to.march ? 1.2 : 0, fight: battle.getX(i), visible: a.mesh.count > 0 && Math.hypot(a.matrices[o], a.matrices[o + 1], a.matrices[o + 2]) > 0.5 }
+    }
+    const { from, to, index } = interval(this.filmKeys, time)
+    const visible = this.filmLayouts[ai][index].visible && this.filmLayouts[ai][index + 1].visible
+    if (!visible) return { pace: 0, fight: 0, visible }
+    this.placeAt(ai, i, standsAt(time, a.def.id, i), out)
+    battlePose(time, a.def.id, i, out.x, tmpPose)
+    const span = to.time - from.time
+    return { pace: span > 0.01 ? this.filmStep[ai][index][i] / span : 0, fight: tmpPose.x, visible }
+  }
+
   private apply() {
     const staged = ease(this.progress)
+    const now = this.marchTime.value
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const pos = new THREE.Vector3()
     const scl = new THREE.Vector3()
     const up = new THREE.Vector3(0, 1, 0)
     const pose = new THREE.Vector4()
-    const lo = new THREE.Vector3(), hi = new THREE.Vector3()
+    const lo = new THREE.Vector3(), hi = new THREE.Vector3(), normal = new THREE.Vector3()
+    const lie = new THREE.Quaternion(), slope = new THREE.Quaternion()
     for (const [ai, a] of this.armies.entries()) {
       const { from, to, mesh } = a
       const k = this.filmProgress === null ? staged : a.k
@@ -530,82 +638,51 @@ export class Armies {
       const fromS = from.visible ? 1 : 0
       const toS = to.visible ? 1 : 0
       const s = fromS + (toS - fromS) * k
-      const coastal = from.coastal && to.coastal ? {
-        ...to.coastal,
-        head: from.coastal.head + (to.coastal.head - from.coastal.head) * k,
-        tail: from.coastal.tail + (to.coastal.tail - from.coastal.tail) * k,
-      } : null
       if (s <= 0.001 && !to.visible) {
-        mesh.count = 0
+        mesh.count = a.shade.count = 0
         mesh.instanceMatrix.array.fill(0)
         a.matrices.fill(0)
         battle.array.fill(0)
         for(let i=0;i<n;i++)motion.setY(i,0)
         battle.needsUpdate = motion.needsUpdate = true
-        if(a.def.id==='immortals') {
-          const torches=this.torches.geometry.getAttribute('position') as THREE.BufferAttribute
-          for(let i=0;i<n;i++)torches.setXYZ(i,0,-5000,0)
-          torches.needsUpdate=true
-        }
+        if (a.def.id === 'immortals') this.torches.fill(-5000)
         mesh.instanceMatrix.needsUpdate = true
         continue
       }
-      mesh.count = n
+      mesh.count = a.shade.count = n
       lo.set(Infinity, Infinity, Infinity); hi.set(-Infinity, -Infinity, -Infinity)
       for (let i = 0; i < n; i++) {
-        const o = i * 4
-        // hidden layouts sit far away: don't drag figures across the map when appearing
-        const fx = from.visible ? from.data[o] : to.data[o]
-        const fy = from.visible ? from.data[o + 1] : to.data[o + 1]
-        const fz = from.visible ? from.data[o + 2] : to.data[o + 2]
-        const fh = from.visible ? from.data[o + 3] : to.data[o + 3]
-        const tx = to.visible ? to.data[o] : fx
-        const ty = to.visible ? to.data[o + 1] : fy
-        const tz = to.visible ? to.data[o + 2] : fz
-        const th = to.visible ? to.data[o + 3] : fh
-        pos.set(fx + (tx - fx) * k, fy + (ty - fy) * k, fz + (tz - fz) * k)
-        let heading = fh + Math.atan2(Math.sin(th - fh), Math.cos(th - fh)) * k
-        if (this.filmProgress !== null) {
-          if (from.t && to.t) {
-            // Interpolate distance along the trail, never a chord through the mountain.
-            pathAt(from.t[i] + (to.t[i] - from.t[i]) * k, pos, tmpD)
-            // the same file-to-file sway placeColumn gives, fixed per man
-            const lane = (i % (to.abreast ?? 3)) - ((to.abreast ?? 3) - 1) / 2 + ((i * 0.618034) % 1 - 0.5) * 0.35
-            pos.x -= tmpD.z * lane * 1.6
-            pos.z += tmpD.x * lane * 1.6
-            pos.y = heightAt(pos.x, pos.z)
-            heading = Math.atan2(tmpD.x, tmpD.z)
-          } else if (coastal) {
-            coastalAt(coastal, i, n, pos, tmpD)
-            heading = Math.atan2(tmpD.x, tmpD.z)
-          } else if (from !== to) {
-            if (from.onStrip && to.onStrip) pos.z = clampToStrip(pos.x, pos.z)
-            pos.y = heightAt(pos.x, pos.z)
-          }
-        }
-        if(this.filmProgress!==null)battlePose(this.marchTime.value,a.def.id,i,pos.x,pose)
-        else pose.set(0,0,0,0)
+        // the fallen stay where they fell, whatever their formation does next
+        const stood = this.filmProgress === null ? now : standsAt(now, a.def.id, i)
+        const heading = stood === now ? this.place(from, to, k, i, pos) : this.placeAt(ai, i, stood, pos)
+        if (this.filmProgress !== null) battlePose(now, a.def.id, i, pos.x, pose)
+        else if (this.moment !== null) battlePose(this.moment, a.def.id, i, pos.x, pose).multiplyScalar(k)
+        else pose.set(0, 0, 0, 0)
         battle.setXYZW(i,pose.x,pose.y,pose.z,pose.w)
-        const moving = this.filmProgress !== null ? Math.hypot(tx-fx,tz-fz)>.1 : (k < 1 || Boolean(to.march))
+        const o = i * 4
+        const moving = this.filmProgress !== null ? Math.hypot(to.data[o]-from.data[o],to.data[o+2]-from.data[o+2])>.1 : (k < 1 || Boolean(to.march))
         motion.setY(i, moving && from.visible && to.visible ? (1-pose.y)*(1-pose.z)*(1-pose.x*.8) : 0)
         // the film: his legs keep pace with the ground he covers, so his feet never skate
         motion.setZ(i, this.filmProgress === null ? 0
           : (this.filmWalked[ai][this.filmIndex][i] + k * this.filmStep[ai][this.filmIndex][i]) * Math.PI * 2 / STRIDE)
         // shortest-way heading interpolation
         q.setFromAxisAngle(up, heading)
+        // a man on the ground lies along its slope
+        if (pose.y > 0) q.premultiply(lie.identity().slerp(slope.setFromUnitVectors(up, groundUp(pos.x, pos.z, normal)), pose.y))
         scl.setScalar(s)
         m.compose(pos, q, scl)
         mesh.setMatrixAt(i, m)
         lo.min(pos); hi.max(pos)
         if (a.def.id === 'immortals') {
-          const t = this.torches.geometry.attributes.position as THREE.BufferAttribute
-          // every third figure carries a torch, held at shoulder height
-          if (i % 3 === 0 && s > 0.5) t.setXYZ(i, pos.x, pos.y + 3.2, pos.z)
-          else t.setXYZ(i, 0, -5000, 0)
-          t.needsUpdate = true
+          // every third man carries a torch, held out beside his head
+          const lit = i % 3 === 0 && s > 0.5
+          this.torches[i * 3] = pos.x + 0.62 * Math.cos(heading) + 0.35 * Math.sin(heading)
+          this.torches[i * 3 + 1] = lit ? pos.y + 3.25 : -5000
+          this.torches[i * 3 + 2] = pos.z - 0.62 * Math.sin(heading) + 0.35 * Math.cos(heading)
         }
       }
       a.matrices.set(mesh.instanceMatrix.array)
+      a.shade.instanceMatrix.needsUpdate = true
       // around every figure, with room for his height, spear and stride
       mesh.boundingSphere!.center.addVectors(lo, hi).multiplyScalar(.5)
       mesh.boundingSphere!.radius = lo.distanceTo(hi) / 2 + 6 * FIGURE_SIZE

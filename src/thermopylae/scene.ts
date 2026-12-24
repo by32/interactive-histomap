@@ -19,20 +19,21 @@ import type { Lighting } from './script'
 import { FILM_CHAPTERS, LIGHT_KEYS } from './film'
 import { interval, smoothstep, FILM_DURATION } from './timeline'
 import { groundMaterial, coverAt } from './ground'
+import { cloudTexture } from './clouds'
 
 /* ---------- terrain ---------- */
 const C = {
   seabed: new THREE.Color(0x7d8f74),
   seabedDeep: new THREE.Color(0x3d5a5c),
   // late summer: shingle and pale dust, straw-dry grass, grey-green maquis, weathered limestone
-  sand: new THREE.Color(0xb9a883),
-  earth: new THREE.Color(0xa38d69),
-  grass: new THREE.Color(0x7d7b4b),
-  dry: new THREE.Color(0xa3945f),
-  scrub: new THREE.Color(0x555c3a),
-  rock: new THREE.Color(0x9c9789),
-  rockPale: new THREE.Color(0xbdb6a4),
-  rockDark: new THREE.Color(0x7b7264),
+  sand: new THREE.Color(0xa69879),
+  earth: new THREE.Color(0x8f7a5a),
+  grass: new THREE.Color(0x777350),
+  dry: new THREE.Color(0xa1946f),
+  scrub: new THREE.Color(0x646648),
+  rock: new THREE.Color(0xa49e90),
+  rockPale: new THREE.Color(0xc4bdac),
+  rockDark: new THREE.Color(0x938a7b),
 }
 
 const FIELD_COLORS = [0x8fa257, 0xa9a862, 0x7d9346, 0xb5a56a, 0x9aa86b, 0x86995a].map((c) => new THREE.Color(c))
@@ -115,6 +116,9 @@ export function buildTerrain(modern = false): THREE.Mesh {
         // the wooded mountain darkens with maquis and leaf litter between its trees
         col.lerp(C.scrub, smooth(12, 90, y) * smooth(0.36, 0.62, n) * 0.8)
         tmp.copy(C.sand).lerp(C.earth, smooth(1.2, 3.2, y))
+        // stony grey where the soil is thin, darker where it is trodden damp
+        const soil = fbm(x * 0.045 + 71, z * 0.045 + 13, 3)
+        tmp.lerp(C.rockDark, smooth(0.5, 0.68, soil) * 0.55).lerp(C.scrub, smooth(0.46, 0.3, soil) * 0.4)
         col.lerp(tmp, cover.dirt)
         tmp.copy(C.rock).lerp(C.rockPale, smooth(0.35, 0.7, n)).lerp(C.rockDark, smooth(0.55, 0.8, broad) * 0.7)
         col.lerp(tmp, cover.rock)
@@ -122,7 +126,7 @@ export function buildTerrain(modern = false): THREE.Mesh {
         covers[(p / 3) * 2] = cover.rock
         covers[(p / 3) * 2 + 1] = cover.dirt
       }
-      const grain = 0.9 + 0.2 * fbm(x * 0.035, z * 0.035, 2)
+      const grain = 0.8 + 0.4 * fbm(x * 0.035, z * 0.035, 3)
       colors[p] = col.r * grain
       colors[p + 1] = col.g * grain
       colors[p + 2] = col.b * grain
@@ -258,58 +262,58 @@ export function buildModernFeatures(): THREE.Group {
   return g
 }
 
-/* ---------- sea ---------- */
-export function buildSea(): THREE.Mesh {
-  const geom = new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2)
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x2c6a8a,
-    roughness: 0.55,
-    metalness: 0.05,
-    transparent: true,
-    opacity: 0.86,
-  })
-  const mesh = new THREE.Mesh(geom, mat)
-  mesh.position.y = 0
-  mesh.name = 'sea'
-  return mesh
+/* ---------- sky ---------- */
+export interface SkyUniforms {
+  top: { value: THREE.Color }
+  bottom: { value: THREE.Color }
+  fog: { value: THREE.Color }
+  sun: { value: THREE.Vector3 }
+  glow: { value: number }
+  /** the light on the clouds */
+  lit: { value: THREE.Color }
+  drift: { value: number }
 }
 
-/* ---------- sky ---------- */
-export function buildSky(): {
-  mesh: THREE.Mesh
-  uniforms: { top: { value: THREE.Color }; bottom: { value: THREE.Color }; fog: { value: THREE.Color }; sun: { value: THREE.Vector3 }; glow: { value: number } }
-} {
-  const uniforms = {
-    top: { value: new THREE.Color(0x4a7fc4) },
-    bottom: { value: new THREE.Color(0xcfe0f0) },
-    fog: { value: new THREE.Color(0xcdd9e4) },
-    sun: { value: new THREE.Vector3(.5,.3,.2).normalize() },
+export function buildSky(): { mesh: THREE.Mesh; uniforms: SkyUniforms } {
+  const uniforms: SkyUniforms = {
+    top: { value: LIGHTS.day.skyTop.clone() },
+    bottom: { value: LIGHTS.day.skyBottom.clone() },
+    fog: { value: LIGHTS.day.fog.clone() },
+    sun: { value: LIGHTS.day.sunDir.clone() },
     glow: { value: 1 },
+    lit: { value: new THREE.Color(1, 1, 1) },
+    drift: { value: 0 },
   }
   const mat = new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: { ...uniforms, clouds: { value: cloudTexture() } },
     side: THREE.BackSide,
     depthWrite: false,
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform vec3 fog; uniform vec3 sun; uniform float glow; varying vec3 vW;
+    fragmentShader: `uniform vec3 top, bottom, fog, sun, lit; uniform float glow, drift; uniform sampler2D clouds; varying vec3 vW;
       void main(){
-        float h = normalize(vW).y;
-        float t = pow(max(h + 0.05, 0.0), 0.55);
-        vec3 c = mix(bottom, top, clamp(t, 0.0, 1.0));
-        // dissolve into the fog at the horizon so sea and sky meet without a seam
-        c = mix(fog, c, smoothstep(0.0, 0.14, h));
         vec3 ray = normalize(vW);
-        float lightDot = max(0.0,dot(ray,sun));
-        c += vec3(1.0,.62,.28)*pow(lightDot,18.0)*.22*glow;
-        c += vec3(1.0,.88,.63)*smoothstep(.9994,.9998,lightDot)*1.8*glow;
-        float cloud = sin(ray.x*21.0+sin(ray.z*17.0))*sin(ray.z*29.0+ray.x*12.0);
-        c = mix(c, bottom*.9, smoothstep(.35,.82,cloud)*smoothstep(.04,.21,h)*(1.0-smoothstep(.3,.7,h))*.16);
+        float h = ray.y;
+        float t = pow(max(h + 0.03, 0.0), 0.5);
+        vec3 c = mix(bottom, top, clamp(t * 1.12, 0.0, 1.0));
+        float toSun = max(0.0, dot(ray, sun));
+        c += lit * (pow(toSun, 7.0) * .10 + pow(toSun, 90.0) * .35) * glow;
+        // the bearing wraps round: take the gradients from either side of the seam
+        float bearing = atan(ray.z, ray.x) / 6.2831853 + drift;
+        vec2 at = vec2(bearing, clamp(h, .004, .996));
+        vec2 dx = dFdx(at), dy = dFdy(at); dx.x -= floor(dx.x + .5); dy.x -= floor(dy.x + .5);
+        vec4 cloud = textureGrad(clouds, at, dx, dy);
+        vec3 sunny = lit * (.62 + .5 * pow(toSun, 3.0)) + bottom * .28;
+        vec3 shaded = lit * .22 + mix(bottom, top, .35) * .5;
+        c = mix(c, mix(sunny, shaded, cloud.g * .85), cloud.r * smoothstep(.015, .13, h) * .92);
+        c += lit * smoothstep(.99945, .9998, toSun) * 2.2 * glow * (1.0 - cloud.r);
+        // dissolve into the haze at the horizon so sea and sky meet without a seam
+        c = mix(fog, c, smoothstep(0.0, 0.11, h));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(26000, 24, 12), mat)
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(26000, 48, 24), mat)
   mesh.name = 'sky'
   return { mesh, uniforms }
 }
@@ -361,6 +365,8 @@ export function buildPath(): THREE.Mesh {
 export const PATH_LIFT = 0.15
 
 /* ---------- the hot springs ---------- */
+/** x, z and radius of each pool, metres */
+export const SPRINGS: readonly [number, number, number][] = [[-215, -215, 9], [-195, -205, 6], [-232, -222, 5]]
 /** Shallow mineral pools draped over the hollow by the middle gate: men who
  * stand in them wade, and a pool never floats over the ground or cuts
  * through legs. Drawn after the ground, never hiding what stands in it. */
@@ -377,11 +383,7 @@ export function buildSprings(): THREE.Group {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   })
-  for (const [x, z, r] of [
-    [-215, -215, 9],
-    [-195, -205, 6],
-    [-232, -222, 5],
-  ]) {
+  for (const [x, z, r] of SPRINGS) {
     const geom = new THREE.RingGeometry(0, r, 24, 6).rotateX(-Math.PI / 2)
     const p = geom.getAttribute('position') as THREE.BufferAttribute
     for (let i = 0; i < p.count; i++) p.setY(i, heightAt(x + p.getX(i), z + p.getZ(i)) + 0.03)
@@ -441,12 +443,12 @@ const preset = (
 
 // the sun sits to the south (+z); dawn in the east (+x), dusk in the west (−x)
 export const LIGHTS: Record<Lighting, LightPreset> = {
-  day: preset([.55,.62,.3], 0xffe2ba, 3.1, 0x9ab7bb, 0x595941, 1.05, 0x396b7f, 0xd8d9c1, 0xaabbb6, 550, 8200, 0),
+  day: preset([.55,.62,.3], 0xffeedb, 3.9, 0xb6c6da, 0x756a55, .8, 0x2c62a6, 0xbcd3e6, 0xb4c6d4, 500, 11500, 0),
   // a low sun carries the dawn: the sky's fill stays dimmer and greyer than day's
-  dawn: preset([0.9, 0.2, 0.3], 0xffb173, 1.9, 0xb89e8c, 0x3d3830, 0.5, 0x3a5c93, 0xffbd8c, 0xc9a58a, 1500, 9000, 0.35),
-  dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.6, 0xe9a888, 0x36302a, 0.75, 0x2f3a68, 0xff9f6a, 0xd99a7c, 1400, 9000, 0.6),
+  dawn: preset([0.9, 0.2, 0.3], 0xffb173, 2.3, 0xa9a0ab, 0x3d3830, 0.62, 0x33538c, 0xf3b591, 0xc6a596, 900, 9500, 0.3),
+  dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.9, 0xc9a0a4, 0x36302a, 0.8, 0x2b3869, 0xf69d72, 0xcf9a86, 900, 9500, 0.6),
   // moonlight: some two stops under the day, cool, the pass lit by torches
-  night: preset([-.3,.7,.5], 0x8fa9cf, .72, 0x4a5f7e, 0x151a22, .42, 0x071321, 0x263a50, 0x1d2b39, 180, 6200, 1),
+  night: preset([-.3,.7,.5], 0x9ab4dc, .95, 0x55709a, 0x171c26, .55, 0x070f1f, 0x1e2b40, 0x182331, 250, 7000, 1),
 }
 
 const midShot = clonePresetLazy()

@@ -31,6 +31,9 @@ import { terrainFingerprint, stageFingerprint, filmFingerprint } from '../../src
 import { UNIT_KEYS, LIGHT_KEYS, FILM_CHAPTERS } from '../../src/thermopylae/film.ts'
 import { FilmCamera } from '../../src/thermopylae/film-camera.ts'
 import { BattleEffects } from '../../src/thermopylae/battle.ts'
+import { Air, puffSheet, PUFF_SHEET, PUFF_STRIDE, FLAME_STRIDE } from '../../src/thermopylae/effects.ts'
+import { cloudMap, CLOUD_SIZE, CLOUD_DRIFT } from '../../src/thermopylae/clouds.ts'
+import { GROUND_LAYERS, TILE_FADE, STEEP } from '../../src/thermopylae/ground.ts'
 import { FILM_DURATION, interval, smoothstep } from '../../src/thermopylae/timeline.ts'
 
 const args = process.argv.slice(2)
@@ -128,13 +131,14 @@ const scattered = (s: Scatter, tag: string) =>
   Object.entries(s).map(([model, mat]) => ({ model, count: mat.length / 16, mat: write(`${tag}-${model}.mat.f32`, mat) }))
 
 /* ---------- armies ---------- */
-/** per figure: x, y, z, heading, scale, battle.xyzw, motion.xy and the stride
- * phase (the page's per-figure phase plus its stride clock; 12 floats), GROUPS order */
-const ARMY_STRIDE = 12
+/** per figure: x, y, z, heading, scale, battle.xyzw, motion.xy, the stride phase
+ * (the page's per-figure phase plus its stride clock) and the x and z of his
+ * upward direction (0, 0 upright; the fallen lie along the slope), GROUPS order */
+const ARMY_STRIDE = 14
 const TOTAL_FIGURES = GROUPS.reduce((a, g) => a + g.count, 0)
 function armyState(armies: Armies, out: Float32Array, offset = 0) {
   let o = offset
-  const e = new THREE.Matrix4()
+  const e = new THREE.Matrix4(), upright = new THREE.Quaternion(), up = new THREE.Vector3(), front = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0)
   for (const def of GROUPS) {
     const mesh = armies.root.getObjectByName(def.id) as THREE.InstancedMesh
     const battle = mesh.geometry.getAttribute('battle')
@@ -146,7 +150,10 @@ function armyState(armies: Armies, out: Float32Array, offset = 0) {
         out[o] = m[12]
         out[o + 1] = m[13]
         out[o + 2] = m[14]
-        out[o + 3] = Math.atan2(m[8], m[10])
+        // the matrix turns him by his heading, then leans him onto the slope
+        up.setFromMatrixColumn(e, 1).normalize()
+        front.setFromMatrixColumn(e, 2).applyQuaternion(upright.setFromUnitVectors(up, Y))
+        out[o + 3] = Math.atan2(front.x, front.z)
         out[o + 4] = Math.hypot(m[0], m[1], m[2])
         out[o + 5] = battle.getX(i)
         out[o + 6] = battle.getY(i)
@@ -155,17 +162,39 @@ function armyState(armies: Armies, out: Float32Array, offset = 0) {
         out[o + 9] = motion.getX(i)
         out[o + 10] = motion.getY(i)
         out[o + 11] = motion.getZ(i) + armies.strideClock.value
+        out[o + 12] = Math.abs(up.x) + Math.abs(up.z) > 1e-6 ? up.x : 0
+        out[o + 13] = Math.abs(up.x) + Math.abs(up.z) > 1e-6 ? up.z : 0
       } else out.fill(0, o, o + ARMY_STRIDE)
       o += ARMY_STRIDE
     }
   }
   return o
 }
-function torchState(armies: Armies) {
-  const p = armies.torches.geometry.getAttribute('position')
-  const pts: number[] = []
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > -1000) pts.push(p.getX(i), p.getY(i), p.getZ(i))
-  return new Float32Array(pts)
+
+/* ---------- what hangs in the air, arrows and flames, for one moment ---------- */
+interface AirState { puffs: Float32Array; flames: Float32Array; arrows: Float32Array }
+function airState(air: Air, effects: BattleEffects): AirState {
+  return {
+    puffs: air.puffs.slice(0, air.puffCount * PUFF_STRIDE),
+    flames: air.flames.slice(0, air.flameCount * FLAME_STRIDE),
+    arrows: (effects.arrows.instanceMatrix.array as Float32Array).slice(0, effects.arrows.count * 16),
+  }
+}
+/** frames of varying length laid end to end, with where each begins */
+class Reel {
+  private parts: Float32Array[] = []
+  private starts = [0]
+  private stride: number
+  constructor(stride: number) { this.stride = stride }
+  add(part: Float32Array) {
+    this.parts.push(part)
+    this.starts.push(this.starts[this.starts.length - 1] + part.length / this.stride)
+  }
+  write(name: string) {
+    const all = new Float32Array(this.starts[this.starts.length - 1] * this.stride)
+    this.parts.forEach((p, i) => all.set(p, this.starts[i] * this.stride))
+    return { data: write(`${name}.f32`, all), offsets: write(`${name}.off.u32`, Uint32Array.from(this.starts)), stride: this.stride }
+  }
 }
 
 /* ---------- lighting as plain numbers ---------- */
@@ -281,6 +310,19 @@ function skirt() {
 }
 scene.skirt = skirt()
 
+// the scans' scale and the maps the page draws itself, so Blender draws the same
+const sheet = puffSheet(), clouds = cloudMap()
+scene.look = {
+  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP,
+  puffs: { size: PUFF_SHEET, data: write('puffs.f32', Float32Array.from(sheet, (v) => v / 255)) },
+  clouds: { width: CLOUD_SIZE[0], height: CLOUD_SIZE[1], drift: CLOUD_DRIFT, data: write('clouds.f32', Float32Array.from(clouds, (v) => v / 255)) },
+}
+const effects = new BattleEffects()
+{
+  const g = effects.arrows.geometry
+  scene.arrow = { pos: write('arrow.pos.f32', Float32Array.from(g.attributes.position.array)), col: write('arrow.col.f32', Float32Array.from(g.attributes.color.array)) }
+}
+
 const camps = buildCamps()
 scene.scenery = {
   scatter: [...scattered(trees(), 'trees'), ...scattered(shrubs(), 'shrubs'), ...scattered(stones(), 'stones')],
@@ -295,9 +337,23 @@ scene.scenery = {
 
 // stills: each stage's settled army, as the page shows it STILL_T seconds after arriving
 const armies = new Armies()
+const air = new Air(armies, camps.fires)
+const eye = new THREE.Vector3(), target3 = new THREE.Vector3()
+/** tufts of grass near enough to a lens to show, and no further */
+const GRASS_REACH = 95
+const tufts = (points: [number, number][], tag: string) => scattered(grassAlong(points, GRASS_REACH), tag)
+/** the ground in view: the foot of the eye, and the way to what it looks at */
+const inView = (e: THREE.Vector3, to: THREE.Vector3): [number, number][] => {
+  const k = Math.min(1, 55 / Math.max(1, Math.hypot(to.x - e.x, to.z - e.z)))
+  return e.y - Math.max(0, heightAt(e.x, e.z)) > 130 ? [] : [[e.x + (to.x - e.x) * k, e.z + (to.z - e.z) * k]]
+}
 scene.stages = STAGES.map((stage, i) => {
-  armies.setStage(stage.units, true)
+  armies.setStage(stage.units, true, stage.moment ?? null)
   armies.update(STILL_T)
+  eye.fromArray(resolve(stage.camera.pos)); target3.fromArray(resolve(stage.camera.target))
+  effects.sample((stage.moment ?? 0) + STILL_T, stage.moment !== undefined)
+  air.sample({ time: STILL_T, film: false, scene: stage.id, eye, target: target3, fires: LIGHTS[stage.light].fires })
+  const { puffs, flames, arrows } = airState(air, effects)
   const state = new Float32Array(TOTAL_FIGURES * ARMY_STRIDE)
   armyState(armies, state)
   const id = `${String(i + 1).padStart(2, '0')}-${stage.id}`
@@ -313,7 +369,10 @@ scene.stages = STAGES.map((stage, i) => {
     camera: { pos, target },
     marchTime: STILL_T,
     armies: write(`stage-${id}.army.f32`, state),
-    torches: write(`stage-${id}.torch.f32`, torchState(armies)),
+    puffs: write(`stage-${id}.puff.f32`, puffs),
+    flames: write(`stage-${id}.flame.f32`, flames),
+    arrows: write(`stage-${id}.arrow.f32`, arrows),
+    grass: tufts(inView(eye, target3), `stage-${id}-grass`),
     probes: probes(pos, target, 2560 / 1080),
   }
 })
@@ -334,55 +393,55 @@ if (range) {
   const last = Math.min(frames - 1, b)
   const count = last - first + 1
   armies.prepareFilm(UNIT_KEYS)
-  const effects = new BattleEffects()
   const cam = new FilmCamera()
-  const eye = new THREE.Vector3()
-  const target = new THREE.Vector3()
   const lightNow = clonePreset(LIGHTS.day)
   const army = new Float32Array(count * TOTAL_FIGURES * ARMY_STRIDE)
   const cams = new Float32Array(count * 6)
-  const arrows = new Float32Array(count * 180 * 16)
-  const arrowCounts = new Uint32Array(count)
+  const reels = { puffs: new Reel(PUFF_STRIDE), flames: new Reel(FLAME_STRIDE), arrows: new Reel(16) }
   const perFrame: unknown[] = []
-  const torchFrames: number[] = []
-  const torchOffsets = new Uint32Array(count + 1)
+  // the grass of each chapter the range touches: the same tufts whichever shard renders it
+  const grass = FILM_CHAPTERS.flatMap((c, i) => {
+    const end = FILM_CHAPTERS[i + 1]?.time ?? FILM_DURATION
+    if (end * FPS <= first || c.time * FPS > last) return []
+    const points: [number, number][] = []
+    for (let t = c.time; t < end; t += 0.5) {
+      cam.sample(t, eye, target3)
+      points.push(...inView(eye, target3))
+    }
+    return [{ first: Math.round(c.time * FPS), last: Math.round(end * FPS) - 1, scatter: tufts(points, `film-grass-${c.id}`) }]
+  })
   for (let f = first; f <= last; f++) {
     const k = f - first
     const t = f / FPS
     armies.sampleFilm(t)
     effects.sample(t, true)
-    cam.sample(t, eye, target)
-    cams.set([...eye.toArray(), ...target.toArray()], k * 6)
+    cam.sample(t, eye, target3)
+    cams.set([...eye.toArray(), ...target3.toArray()], k * 6)
     armyState(armies, army, k * TOTAL_FIGURES * ARMY_STRIDE)
-    arrowCounts[k] = effects.arrows.count
-    arrows.set(effects.arrows.instanceMatrix.array.slice(0, effects.arrows.count * 16), k * 180 * 16)
     const light = interval(LIGHT_KEYS, t)
     filmLight(t, lightNow)
-    const glow = lightNow.fires * (0.94 + 0.06 * Math.sin(t * 11))
-    const torches = torchState(armies)
-    torchOffsets[k] = torchFrames.length / 3
-    for (const v of torches) torchFrames.push(v)
+    air.sample({ time: t, film: true, scene: '', eye, target: target3, fires: lightNow.fires })
+    const state = airState(air, effects)
+    reels.puffs.add(state.puffs); reels.flames.add(state.flames); reels.arrows.add(state.arrows)
     perFrame.push({
       frame: f,
       time: +t.toFixed(4),
       light: lightJson(lightNow),
-      torchGlow: +glow.toFixed(4),
       from: light.from.light,
       to: light.to.light,
       blend: +smoothstep(light.progress).toFixed(5),
     })
   }
-  torchOffsets[count] = torchFrames.length / 3
   const tag = `film-${first}-${last}`
   scene.filmRange = {
     first,
     last,
     camera: write(`${tag}.cam.f32`, cams),
     armies: write(`${tag}.army.f32`, army),
-    arrows: write(`${tag}.arrow.f32`, arrows),
-    arrowCounts: write(`${tag}.arrowcount.u32`, arrowCounts),
-    torches: write(`${tag}.torch.f32`, new Float32Array(torchFrames)),
-    torchOffsets: write(`${tag}.torchoff.u32`, torchOffsets),
+    puffs: reels.puffs.write(`${tag}.puff`),
+    flames: reels.flames.write(`${tag}.flame`),
+    arrows: reels.arrows.write(`${tag}.arrow`),
+    grass,
     frames: perFrame,
   }
 }

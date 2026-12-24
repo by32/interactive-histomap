@@ -4,7 +4,11 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { flowingWater, nightSky, focusLight } from './atmosphere'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { flowingWater, nightSky, focusLight, naturalHaze } from './atmosphere'
+import { CLOUD_DRIFT } from './clouds'
+import { Effects } from './effects'
+import { GRADE } from './grade'
 import { loadGround } from './ground'
 import { Scenery } from './scenery'
 import { buildCamps, buildWall } from './props'
@@ -40,14 +44,16 @@ import {
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!
 
 /* ---------- renderer & scene ---------- */
+naturalHaze()
 const canvas = $<HTMLCanvasElement>('#scene')
 let gpu: THREE.WebGLRenderer | null = null
 try { gpu = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) } catch { /* The relief atlas keeps the story usable on devices without WebGL. */ }
 const renderer = gpu ?? new AtlasRenderer(canvas)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 760 ? 1.35 : 1.75))
 renderer.outputColorSpace = THREE.SRGBColorSpace
-renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.08
+// the film's own response (Blender's AgX), so the page and the render agree
+renderer.toneMapping = THREE.AgXToneMapping
+renderer.toneMappingExposure = 1.3
 
 const scene = new THREE.Scene()
 scene.fog = new THREE.Fog(0xcdd9e4, 1800, 10500)
@@ -64,6 +70,7 @@ if (gpu) {
   composer.addPass(new RenderPass(scene,camera))
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(1,1),.19,.5,1.05))
   composer.addPass(new OutputPass())
+  composer.addPass(new ShaderPass(GRADE))
 }
 setupEvidence()
 
@@ -84,7 +91,8 @@ const hemi = new THREE.HemisphereLight(0xbcd6ee, 0x6b6046, 0.75)
 const ambient = new THREE.AmbientLight(0xffffff, 0.3)
 const WHITE = new THREE.Color(0xffffff)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048,2048)
+const smallScreen = Math.max(screen.width, screen.height) * devicePixelRatio < 1600
+sun.shadow.mapSize.setScalar(smallScreen || !gpu || gpu.capabilities.maxTextureSize < 8192 ? 2048 : 4096)
 sun.shadow.radius = 2
 scene.add(sun, sun.target, fill, hemi, ambient)
 
@@ -109,7 +117,7 @@ let modernFeatures: THREE.Group | null = null
 let modern = false
 /** the ground under the current topography */
 let groundAt: (x: number, z: number) => number = heightAt
-const water = flowingWater()
+const water = flowingWater(sky.uniforms)
 const stars = nightSky()
 scene.add(water.mesh, stars.mesh)
 const camps = buildCamps()
@@ -120,8 +128,7 @@ scene.add(scenery.root)
 document.body.dataset.scenery = 'loading'
 if (gpu) {
   const base = `${import.meta.env.BASE_URL}thermopylae/scenery/`
-  const small = Math.max(screen.width, screen.height) * devicePixelRatio < 1600
-  Promise.all([loadGround(base, Math.min(8, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, small)])
+  Promise.all([loadGround(base, Math.min(8, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, smallScreen)])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -154,6 +161,8 @@ loadSoldierModels(`${import.meta.env.BASE_URL}thermopylae/models/soldiers.glb`)
   .finally(() => { armies.root.visible = true })
 const battleEffects = new BattleEffects()
 scene.add(battleEffects.root)
+const effects = new Effects(armies, camps.fires)
+scene.add(effects.root)
 const film = new FilmClock()
 let filmActive = false
 let followCamera = true
@@ -189,11 +198,12 @@ function applyLight(p: LightPreset) {
   sky.uniforms.fog.value.copy(p.fog)
   sky.uniforms.sun.value.copy(p.sunDir)
   sky.uniforms.glow.value = 1 - p.fires * .94
+  sky.uniforms.lit.value.copy(p.sunColor).multiplyScalar(.3 * p.sunIntensity)
   const fog = scene.fog as THREE.Fog
   fog.color.copy(p.fog)
   fog.near = p.fogNear
   fog.far = p.fogFar
-  armies.setTorchGlow(p.fires)
+  armies.torchLight.value = p.fires
 }
 
 /* ---------- camera tour ---------- */
@@ -317,7 +327,7 @@ function go(i: number, fly = true) {
   Array.from(dotsEl.children).forEach((d, k) => d.classList.toggle('on', k === idx))
   prevBtn.disabled = idx === 0
   nextBtn.disabled = idx === STAGES.length - 1
-  armies.setStage(stage.units)
+  armies.setStage(stage.units, false, stage.moment ?? null)
   arriveStill(stage)
   lightFrom = clonePreset(lightNow)
   lightTo = LIGHTS[stage.light]
@@ -351,7 +361,7 @@ $('#refly').addEventListener('click', () => {
   } else {
     flyTo(STAGES[current])
     // the columns may have marched on: re-form the step so the still lines up again
-    armies.setStage(STAGES[current].units)
+    armies.setStage(STAGES[current].units, false, STAGES[current].moment ?? null)
     arriveStill(STAGES[current])
   }
 })
@@ -523,8 +533,6 @@ function renderFilm(force = false) {
   battleEffects.sample(film.time,true)
   filmLight(film.time, lightNow)
   applyLight(lightNow)
-  // A tiny deterministic flicker freezes and rewinds along with the torches.
-  armies.setTorchGlow(lightNow.fires * (0.94 + 0.06 * Math.sin(film.time * 11)))
   if (followCamera) {
     filmCamera.sample(film.time, camera.position, controls.target)
     controls.update()
@@ -612,7 +620,7 @@ function exitFilm() {
   history.replaceState(null, '', `#${params.toString()}`)
   current = -1
   go(stage, !reducedMotion.matches)
-  armies.setStage(STAGES[stage].units, true)
+  armies.setStage(STAGES[stage].units, true, STAGES[stage].moment ?? null)
   setModern(previousTopography)
   $('#watch-film').focus({ preventScroll: true })
 }
@@ -678,6 +686,7 @@ function frame() {
   if (!reducedMotion.matches) environmentTime += dt
   const time = filmActive ? film.time : environmentTime
   water.time.value = time
+  sky.uniforms.drift.value = time * CLOUD_DRIFT
 
   if (camK < 1) {
     camK = Math.min(1, camK + dt / CAM_S)
@@ -730,6 +739,11 @@ function frame() {
     armies.updateDetail(camera.position)
     scenery.time = time
     scenery.update(camera.position, controls.target)
+    // the volley in the air as the step opens comes down, and stays where it lands
+    if (!filmActive) battleEffects.sample((STAGES[current]?.moment ?? 0) + armies.sinceArrival, armies.settled && STAGES[current]?.moment !== undefined)
+    effects.sample({
+      time, film: filmActive, scene: `${current}${armies.settled}`, eye: camera.position, target: controls.target, fires: lightNow.fires,
+    }, lightNow, 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight)
     focusLight(sun, controls.target, camera.position, lightNow)
     // High above the pass, a near plane of 2 m leaves the depth buffer too coarse
     // to tell the sea from the beach: the waterline crept up and down the sand.

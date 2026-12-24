@@ -121,7 +121,8 @@ def pose(pos, gait, battle, motion, t, rig=None, weight=None):
     along = x * dx + z * dz
     over = along * (c - 1.0) + y * s - fall * 1.1
     y = y * c - along * s + fall * 0.3 - np.sin(fall * 3.14159) * 0.3 * _smoothstep(0.0, 1.0, rest)
-    return np.stack([x + dx * over, y, z + dz * over], axis=2)
+    tall = 0.95 + 0.1 * np.mod(h[0] * 7.0 + h[1] * 3.0, 1.0)  # no two men the same height
+    return np.stack([x + dx * over, y, z + dz * over], axis=2) * tall[:, :, None]
 
 
 class Model:

@@ -64,17 +64,24 @@ export async function loadGround(base: string, anisotropy: number) {
   })))
 }
 
+/** a tile starts to fade at this many of its own widths from the eye, and is gone at the second */
+export const TILE_FADE = [22, 80] as const
+/** how upright the ground's normal is where the bedded cliff begins, and where it has taken over */
+export const STEEP = [0.71, 0.55] as const
 const f = (n: number) => n.toFixed(4)
+const GLSL_BEDS = (p: string) => `(.035 * ${p}.x + 2.6 * sin(${p}.x * .037 + ${p}.z * .021) + 1.2 * sin(${p}.x * .113 - ${p}.z * .087))`
 const GLSL_COMMON = `
   varying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;
   uniform sampler2D cliffMap, cliffBump, rockMap, rockBump, grassMap, grassBump, dirtMap, dirtBump;
-  vec3 groundOffset;
+  vec3 groundOffset; float groundFar;
   // Tiles are picked apart by blending two sizes of the same scan, the larger turned on its side.
+  // Each size fades to plain colour once it is too far off to show anything but its repeats.
+  float seen(float size) { return 1.0 - smoothstep(size * ${f(TILE_FADE[0])}, size * ${f(TILE_FADE[1])}, groundFar); }
   vec3 tileColour(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size, float broad) {
     vec3 near = textureGrad(map, p / size, dx / size, dy / size).rgb * 2.0;
     float s = size * 6.7;
     vec3 far = textureGrad(map, p.yx / s + .37, dx.yx / s, dy.yx / s).rgb * 2.0;
-    return near * mix(vec3(1.0), far, broad);
+    return mix(vec3(1.0), near, seen(size)) * mix(vec3(1.0), far, broad * seen(s));
   }
   vec2 tileBump(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size) {
     return textureGrad(map, p / size, dx / size, dy / size).rg * 2.0 - 1.0;
@@ -84,6 +91,7 @@ const GLSL_COMMON = `
 const GLSL_COLOUR = `
   {
     vec3 P = vGround, N = normalize(vGroundNormal);
+    groundFar = distance(cameraPosition, P);
     vec3 dPx = dFdx(P), dPy = dFdy(P);
     float rockW = vCover.x, dirtW = vCover.y;
     vec3 soft = vec3(1.0), rock = vec3(1.0);
@@ -98,21 +106,26 @@ const GLSL_COLOUR = `
       softN = vec3(b.x, 0.0, b.y) * .9;
     }
     if (rockW > .015) {
-      vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z;
-      vec3 close = tileColour(rockMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)}, .5);
-      vec2 cb = tileBump(rockBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)});
-      rock = close * w.y; rockN = vec3(cb.x, 0.0, cb.y) * .8 * w.y;
-      // the beds dip gently east, as the crags in the terrain do
-      vec3 Q = vec3(P.x, P.y + .035 * P.x, P.z), dQx = vec3(dPx.x, dPx.y + .035 * dPx.x, dPx.z), dQy = vec3(dPy.x, dPy.y + .035 * dPy.x, dPy.z);
+      // the bedded face where it is steep; on the slopes above, broken rock seen from overhead
+      float steep = smoothstep(${f(STEEP[0])}, ${f(STEEP[1])}, N.y);
+      vec2 w = pow(abs(N.xz) + 1e-4, vec2(4.0)); w /= w.x + w.y; w *= steep;
+      if (steep < .98) {
+        vec3 close = tileColour(rockMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)}, .5);
+        vec2 cb = tileBump(rockBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)});
+        rock = close * (1.0 - steep); rockN = vec3(cb.x, 0.0, cb.y) * .8 * (1.0 - steep);
+      } else rock = vec3(0.0);
+      // the beds dip gently east, as the crags in the terrain do, and buckle on the way
+      vec3 Q = vec3(P.x, P.y + ${GLSL_BEDS('P')}, P.z);
+      vec3 dQx = vec3(dPx.x, dPx.y + .035 * dPx.x, dPx.z), dQy = vec3(dPy.x, dPy.y + .035 * dPy.x, dPy.z);
       if (w.x > .02) {
         rock += tileColour(cliffMap, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)}, .35) * w.x;
         vec2 b = tileBump(cliffBump, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)});
         rockN += vec3(0.0, b.y, b.x) * 1.5 * w.x;
       }
-      if (w.z > .02) {
-        rock += tileColour(cliffMap, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)}, .35) * w.z;
+      if (w.y > .02) {
+        rock += tileColour(cliffMap, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)}, .35) * w.y;
         vec2 b = tileBump(cliffBump, Q.xy, dQx.xy, dQy.xy, ${f(GROUND_LAYERS.cliff)});
-        rockN += vec3(b.x, b.y, 0.0) * 1.5 * w.z;
+        rockN += vec3(b.x, b.y, 0.0) * 1.5 * w.y;
       }
     }
     float r = smoothstep(.25, .75, rockW + (lum(rock) - lum(soft)) * .22);
@@ -121,21 +134,33 @@ const GLSL_COLOUR = `
   }
 `
 
+/** metres along the light within which something may shade the ground */
+export const SHADOW_REACH = 22
+/** the same, as a share of the shadow camera's depth: set with the light (atmosphere.ts) */
+export const shadowReach = { value: 1 }
+
 /** Scanned rock, earth and dry grass over the terrain's own broad colours. */
 export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, { shadowReach })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 cover;\nvarying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal); vCover = cover;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_COMMON}`)
+      .replace('#include <common>', `#include <common>\nuniform float shadowReach;\n${GLSL_COMMON}`)
+      // The mountain casts no shadow, so nothing stops a column on the ridge from
+      // striping the hill across the valley: only what stands close by shades the ground.
+      .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );', `
+        #if defined( SHADOWMAP_TYPE_PCF )
+          if (frustumTest && shadow < 1.0) shadow = max(shadow, 1.0 - texture(shadowMap, vec3(shadowCoord.xy, shadowCoord.z - shadowReach)));
+        #endif
+        return mix( 1.0, shadow, shadowIntensity );`))
       .replace('#include <color_fragment>', `#include <color_fragment>\n${GLSL_COLOUR}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(normalize(vGroundNormal) + groundOffset), 0.0)).xyz);`)
   }
-  material.customProgramCacheKey = () => 'scanned-ground-v1'
+  material.customProgramCacheKey = () => 'scanned-ground-v3'
   return material
 }
 
@@ -153,7 +178,7 @@ export function stoneMaterial(color: number, size = 1.6) {
         #ifdef USE_INSTANCING
           stoneAt = instanceMatrix * stoneAt;
           vStoneNormal = mat3(instanceMatrix) * objectNormal;
-          vShade = .78 + .4 * fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+          vShade = .8 + .4 * fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
         #endif
         vStone = (modelMatrix * stoneAt).xyz;`)
     shader.fragmentShader = shader.fragmentShader

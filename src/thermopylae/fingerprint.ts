@@ -55,6 +55,7 @@ export function stageFingerprint(stage: Stage): string {
     JSON.stringify({
       camera: stage.camera,
       units: stage.units,
+      moment: stage.moment,
       formations: formationHash(stage.units),
       fov: CAMERA_FOV,
       still: STILL_SECONDS,
