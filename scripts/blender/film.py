@@ -9,6 +9,9 @@ resumes where it left off.
   npm run export:scene -- --film 0-107
   python scripts/blender/run.py film --start 0 --end 107 [--width 1280 --height 720]
       [--samples 20] [--out .cache/thermopylae/film/frames] [--device CPU|OPTIX|CUDA|HIP|METAL]
+
+A height other than 720 must be given to both commands: the export thins the
+far torches by how many rows of pixels the film has.
 """
 import os
 import time
@@ -45,6 +48,10 @@ def main(argv):
     fr = data.get("filmRange")
     if not fr or fr["first"] > first or fr["last"] < last:
         raise SystemExit(f"export frames {first}-{last} first: npm run export:scene -- --film {first}-{last}")
+    # an export from before the height was written down is for 720
+    rows = fr.get("height", 720)
+    if rows != height:
+        raise SystemExit(f"frames exported for a height of {rows}, not {height}: npm run export:scene -- --film {first}-{last} --height {height}")
     todo = [f for f in range(first, last + 1) if not os.path.exists(os.path.join(out, f"{f:05d}.png"))]
     if not todo:
         print("  all frames already rendered")

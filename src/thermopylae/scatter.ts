@@ -155,7 +155,8 @@ export function* plantStones(): Generator<void, Scatter> {
   const rnd = mulberry(115)
   const out = new Placer()
   const drop = (x: number, z: number, size: number) => {
-    const y = drawnHeight(x, z)
+    // on a slope it sits deeper, or its lower side stands clear of the ground
+    const y = drawnHeight(x, z) - size * 0.45 * Math.min(1, slopeAt(x, z, 3))
     out.put(`rock${1 + Math.floor(rnd() * ROCKS)}`, x, y - size * (0.1 + rnd() * 0.12), z, rnd() * Math.PI * 2,
       size, size * (0.75 + rnd() * 0.5), size * (0.75 + rnd() * 0.5), rnd() * 0.35, rnd() * Math.PI * 2)
   }

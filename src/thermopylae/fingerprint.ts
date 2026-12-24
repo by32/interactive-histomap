@@ -43,13 +43,17 @@ export function terrainFingerprint(modern = false): string {
   return (h >>> 0).toString(16).padStart(8, '0')
 }
 
-/** Raise this by one after changing how things look (models, materials, light, effects): the stills must then be rendered again. */
+/**
+ * Raise this by one after changing how things look (models, materials, light,
+ * effects), on the page or only in scripts/blender: nothing else here notices.
+ * The stills and the film must then both be rendered again.
+ */
 const LOOK = 2
 
 /**
  * What a step's rendered still depends on for lining up with the live view:
  * its camera, formations, the terrain, the field of view, the moment the still
- * is taken and the look. A still is shown only while this matches.
+ * is taken, the dyes and the look. A still is shown only while this matches.
  */
 const stageFingerprints = new WeakMap<Stage, string>()
 export function stageFingerprint(stage: Stage): string {
@@ -75,10 +79,10 @@ export function stageFingerprint(stage: Stage): string {
 
 /**
  * What the rendered film depends on: its keys, where every formation in them
- * stands, the camera's path and the terrain. The page offers a rendered film
- * only while this matches, so a changed battle never plays an old render.
- * (A change to how the film moves between its keys alone does not show here:
- * re-render after one.)
+ * stands, the camera's path and field of view, the terrain, the dyes and the look. The page
+ * offers a rendered film only while this matches, so a changed battle, or one
+ * that now looks different, never plays an old render. (A change to how the
+ * film moves between its keys alone does not show here: re-render after one.)
  */
 export function filmFingerprint(): string {
   const formations: number[] = []
@@ -99,7 +103,10 @@ export function filmFingerprint(): string {
     chapters: FILM_CHAPTERS.map((c) => [c.id, c.time]),
     formations,
     camera: path,
+    fov: CAMERA_FOV,
     groups: GROUPS.map((g) => [g.id, g.count]),
     terrain: terrainFingerprint(false),
+    dyes: [DYES, OWN_DYE],
+    look: LOOK,
   }))
 }

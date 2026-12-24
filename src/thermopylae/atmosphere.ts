@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { SHADOW_REACH, shadowReach } from './ground'
+import { SEA_TIME, SHADOW_REACH, shadowReach } from './ground'
+import { inMountainShade } from './mountain-shade'
 import { shoreline, modernShore, EXTENT } from './terrain'
 import type { LightPreset } from './scene'
 
@@ -57,7 +58,7 @@ function chop(): THREE.DataTexture {
 interface Reflected { top: { value: THREE.Color }; bottom: { value: THREE.Color }; fog: { value: THREE.Color } }
 
 export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x2c62a6) }, bottom: { value: new THREE.Color(0xbcd3e6) }, fog: { value: new THREE.Color(0xb4c6d4) } }) {
-  const time = { value: 0 }
+  const time = SEA_TIME
   const modern = { value: 0 }
   // Store both coastlines in one linearly filtered, 16-bit-per-coast texture.
   // Foam belongs to the water shader: no almost-coplanar transparent overlay.
@@ -116,7 +117,9 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       float footprint = max(.5, fwidth(offshore));
       vec2 ragged = texture2D(waves, vWater.xz / 46.0 + waterTime * vec2(.004, .002)).rg - .5;
       vec2 lace = texture2D(waves, vWater.xz / 9.0 - waterTime * vec2(.011, .006)).rg - .5;
-      float o = offshore + ragged.x * 9.0;
+      // the terrain meets the water a little way out from the line the coast is mapped by
+      float away = max(0.0, offshore - 1.5);
+      float o = offshore + ragged.x * 4.5;
       // the wash runs up the shingle and back, and low breakers roll in behind it
       float wash = 2.6 + 1.5 * sin(waterTime * .62 + ragged.y * 9.0);
       float width = 1.5 + footprint;
@@ -125,11 +128,18 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       float crest = smoothstep(.72, 1.0, sin(roll)) * smoothstep(3.0, 7.0, o) * (1.0 - smoothstep(14.0, 27.0, o));
       waterFoam += crest * smoothstep(-.06, .16, lace.x + ragged.y * .5) * .75 * (1.0 - smoothstep(1.0, 7.0, footprint));
       waterFoam += smoothstep(.02, .2, lace.y + lace.x * .4) * .3 * (1.0 - smoothstep(4.0, 15.0, o)) * (1.0 - smoothstep(.8, 4.0, footprint));
-      waterFoam = clamp(waterFoam, 0.0, 1.0) * inMap;
+      // foam is lace, not paint: near by it is full of holes
+      vec2 holes = texture2D(waves, vWater.zx / 3.7 + waterTime * vec2(.017, -.012)).rg - .5;
+      waterFoam *= mix(.3 + .95 * smoothstep(-.1, .16, holes.x + lace.y * .6), 1.0, smoothstep(.15, 1.2, fwidth(vWater.x) + fwidth(vWater.z)));
+      // and none of it is cut off where the water ends: the sand carries the last of the wave from there
+      waterFoam = clamp(waterFoam, 0.0, 1.0) * inMap * smoothstep(0.0, 3.0, away);
       // sand shows through the shallows; the gulf darkens as the bottom drops away
       float shallow = exp(-max(0.0, offshore) / 24.0) * inMap;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.010, .052, .092), smoothstep(40.0, 420.0, offshore));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .36, .27), shallow * .85);
+      // the last of it is a skin over wet sand, so the edge is nowhere to be seen
+      float skin = exp(-away / 2.2) * inMap;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.25, .22, .15), skin * .9);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .82, .78), waterFoam);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -142,7 +152,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
         vec3 n = normalize(mix(waterNormal, vec3(0.0, 1.0, 0.0), far * .7));
         float edge = .02 + .98 * pow(1.0 - max(0.0, dot(-look, n)), 5.0);
         // rough water never turns quite edge-on
-        edge = min(edge, mix(.75, .5, far)) * (1.0 - waterFoam);
+        edge = min(edge, mix(.75, .5, far)) * (1.0 - waterFoam) * (1.0 - .6 * skin);
         vec3 up = reflect(look, n);
         vec3 sky = mix(mix(skyFog, skyBottom, smoothstep(0.0, .1, up.y)), skyTop, clamp(pow(max(up.y, 0.0), .5) * 1.12, 0.0, 1.0));
         // the sun on the waves rolls off softly: cut flat, its sparkle ran together into white blots
@@ -150,8 +160,15 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
         outgoingLight = lit * (1.0 - edge) + sky * edge;
       }
       #include <opaque_fragment>`)
+    inMountainShade(shader, 'vWater')
+    // the lamp that fills the cliffs' shade stands for the whole sky, and leaves no glint of its own
+    shader.fragmentShader = shader.fragmentShader.replace(/(NUM_DIR_LIGHTS; i \+\+ \)[\s\S]*?)(RE_Direct\([^;]*;)/, `$1{
+        vec3 glint = reflectedLight.directSpecular;
+        $2
+        if (UNROLLED_LOOP_INDEX > 0) reflectedLight.directSpecular = glint;
+      }`)
   }
-  material.customProgramCacheKey = () => 'water-reflecting-sky-v12'
+  material.customProgramCacheKey = () => 'water-reflecting-sky-v13'
   // Tiled, not two vast triangles: depth interpolated across a triangle 60 km
   // wide is too coarse near the camera, and the sea flashed over the beach and
   // the men standing on it for a frame at a time.

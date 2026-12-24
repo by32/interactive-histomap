@@ -6,11 +6,13 @@ import { FilmCamera } from '../src/thermopylae/film-camera'
 import { Armies, anopaea, pathAt } from '../src/thermopylae/units'
 import { shrubs, trees, type Scatter } from '../src/thermopylae/scatter'
 import { heightAt, drawnHeight, cliffFoot, shoreline } from '../src/thermopylae/terrain'
-import { BattleEffects, battlePose } from '../src/thermopylae/battle'
+import { ARROWS, BattleEffects, battlePose } from '../src/thermopylae/battle'
+import { arrowTime } from '../src/thermopylae/arrow-time'
+import { filmFingerprint } from '../src/thermopylae/fingerprint'
 import { STAGES } from '../src/thermopylae/script'
 import { buildPath, buildSprings, buildTerrain, clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
 import { focusLight, flowingWater } from '../src/thermopylae/atmosphere'
-import { STRIDE } from '../src/thermopylae/soldier'
+import { DYES, STRIDE } from '../src/thermopylae/soldier'
 
 test('camera focal points and sightlines remain above the terrain between shots', () => {
   const path = new FilmCamera()
@@ -123,6 +125,24 @@ test('nothing grows in the way of the column on the mountain', () => {
   expect(near(shrubs(), 2.5)).toBe(0)
 })
 
+/** How far a mesh draped on the ground lies over it, least and most, between its points: at the middle of each triangle and of each side. */
+function hang(mesh: THREE.Mesh) {
+  const p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index!
+  const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], at = new THREE.Vector3()
+  let least = Infinity, most = -Infinity
+  mesh.updateWorldMatrix(true, false)
+  for (let t = 0; t < index.count; t += 3) {
+    corners.forEach((c, k) => c.fromBufferAttribute(p, index.getX(t + k)).applyMatrix4(mesh.matrixWorld))
+    const [a, b, c] = corners
+    for (const [i, j, k] of [[1 / 3, 1 / 3, 1 / 3], [.5, .5, 0], [0, .5, .5], [.5, 0, .5]]) {
+      at.set(0, 0, 0).addScaledVector(a, i).addScaledVector(b, j).addScaledVector(c, k)
+      const over = at.y - drawnHeight(at.x, at.z)
+      least = Math.min(least, over); most = Math.max(most, over)
+    }
+  }
+  return { least, most }
+}
+
 test('the hot springs lie on the ground: no pool floats over it or cuts through legs', () => {
   const springs = buildSprings()
   const v = new THREE.Vector3()
@@ -133,6 +153,9 @@ test('the hot springs lie on the ground: no pool floats over it or cuts through 
       v.fromBufferAttribute(p, i).applyMatrix4(pool.matrixWorld)
       expect(Math.abs(v.y - drawnHeight(v.x, v.z)), `pool vertex ${i}`).toBeLessThan(.05)
     }
+    const { least, most } = hang(pool)
+    expect(least).toBeGreaterThan(-.05)
+    expect(most).toBeLessThan(.15)
     expect((pool.material as THREE.Material).depthWrite).toBe(false)
   }
 })
@@ -155,6 +178,9 @@ test('the Anopaea track lies on the ground the column walks, never across the ho
   let worst = 0
   for (let i = 0; i < p.count; i++) worst = Math.max(worst, Math.abs(p.getY(i) - drawnHeight(p.getX(i), p.getZ(i))))
   expect(worst).toBeLessThan(.3)
+  const { least, most } = hang(path)
+  expect(least).toBeGreaterThan(-.1)
+  expect(most).toBeLessThan(.5)
   expect((path.material as THREE.Material).depthWrite).toBe(false)
 })
 
@@ -308,6 +334,29 @@ test('missile volleys are deterministic, limited to documented scenes and cleare
   expect(effects.arrows.count).toBe(0)
   effects.sample(168,false)
   expect(effects.root.visible).toBe(false)
+})
+
+test('a step shows only the arrows of its own fight, and they stay where they fell', () => {
+  const effects=new BattleEffects()
+  const shown=(id:string,since:number)=>{
+    effects.sample(arrowTime(STAGES.find(s=>s.id===id)!.moment!,since),true)
+    return effects.arrows.count
+  }
+  // long after the viewer came, whatever the film goes on to
+  for(const since of [0,4,30,60,140,600]) {
+    for(const id of ['day1-medes','day1-immortals','day2'])expect(shown(id,since),`${id} after ${since} s`).toBe(0)
+    if(since>=30)for(const id of ['last-stand','aftermath'])expect(shown(id,since),`${id} after ${since} s`).toBe(ARROWS)
+  }
+  // the volley in the air as the last stand opens runs on until it has come down
+  expect(arrowTime(166,3)).toBe(169)
+  expect(shown('last-stand',0)).toBeLessThan(shown('last-stand',3))
+})
+
+test('a rendered film goes stale when the men are dressed in other colours', () => {
+  const now=filmFingerprint(), first=DYES[0]
+  DYES[0]=first^1
+  try { expect(filmFingerprint()).not.toBe(now) } finally { DYES[0]=first }
+  expect(filmFingerprint()).toBe(now)
 })
 
 test('final-stand defenders face outward and both encircling armies remain on land', () => {

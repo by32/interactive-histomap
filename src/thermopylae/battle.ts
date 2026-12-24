@@ -115,8 +115,8 @@ const SHAFT = 0.021
 const LINE = (2 * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2))) / 720
 /** An arrow is a quarter of a pixel thick at the film's distances: it is drawn at least this many lines wide, flying and stuck. */
 const FLYING = 0.85, STUCK = 0.5
-/** and drawn out along its flight by the way it goes while a shutter is open (1/60 s) */
-const SMEAR = 1 / 60
+/** An arrow is this long, metres: as long to these men as theirs were to them. In flight it is drawn a little longer, for the way it goes while a shutter is open. */
+const LENGTH = 1.2, SMEAR = 1.2
 
 /** Arrows on ballistic arcs, standing in the ground where they land. */
 export class BattleEffects {
@@ -134,9 +134,9 @@ export class BattleEffects {
   constructor() {
     this.root.name='battle-effects'
     // a cane shaft with its head forward (+y) and flights behind
-    const shaft=new THREE.CylinderGeometry(SHAFT,SHAFT,1.5,4).toNonIndexed()
-    const head=new THREE.ConeGeometry(.032,.16,4).translate(0,.8,0).toNonIndexed()
-    const fletch=[0,1].map((k)=>new THREE.PlaneGeometry(.075,.3).translate(0,-.6,0).rotateY(k*Math.PI/2).toNonIndexed())
+    const shaft=new THREE.CylinderGeometry(SHAFT,SHAFT,LENGTH,4).toNonIndexed()
+    const head=new THREE.ConeGeometry(.032,.16,4).translate(0,LENGTH/2+.05,0).toNonIndexed()
+    const fletch=[0,1].map((k)=>new THREE.PlaneGeometry(.075,.3).translate(0,.15-LENGTH/2,0).rotateY(k*Math.PI/2).toNonIndexed())
     const parts:[THREE.BufferGeometry,number][]=[[shaft,0x6e5638],[head,0x4a3c2a],[fletch[0],0xd8d0bd],[fletch[1],0xd8d0bd]]
     this.arrows=new THREE.InstancedMesh(paintParts(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide}),ARROWS)
     this.arrows.frustumCulled=false
@@ -163,11 +163,10 @@ export class BattleEffects {
       this.position.lerpVectors(from,to,v)
       this.position.y+=4*arc*v*(1-v)
       this.direction.set(to.x-from.x,to.y-from.y+4*arc*(1-2*v),to.z-from.z).normalize()
-      const speed=Math.hypot(to.x-from.x,to.y-from.y+4*arc*(1-2*v),to.z-from.z)/FLIGHT
       const wide=eye?Math.min(6,Math.max(1,this.position.distanceTo(eye)*LINE*(u<1?FLYING:STUCK)/(2*SHAFT))):1
-      this.scale.set(wide,u<1?1+speed*SMEAR/1.5:1,wide)
+      this.scale.set(wide,u<1?SMEAR:1,wide)
       // stuck: the head buried, the shaft standing where it struck
-      if(u>=1)this.position.addScaledVector(this.direction,-.42-.2*hash(i+61))
+      if(u>=1)this.position.addScaledVector(this.direction,-.3-.16*hash(i+61))
       this.rotation.setFromUnitVectors(this.up,this.direction)
       this.matrix.compose(this.position,this.rotation,this.scale)
       this.arrows.setMatrixAt(this.arrows.count++,this.matrix)

@@ -15,6 +15,7 @@ import { Pace } from './pace'
 import { Scenery } from './scenery'
 import { buildCamps, buildWall } from './props'
 import { BattleEffects } from './battle'
+import { arrowTime } from './arrow-time'
 import { AtlasRenderer } from './atlas-renderer'
 import { setupEvidence } from './evidence'
 import './style.css'
@@ -23,6 +24,7 @@ import { GROUPS, STAGES, LABELS, FIGURE_SCALE, CAMERA_FOV, STILL_SECONDS, type S
 import { loadSoldierModels } from './models'
 import { accentColour, useRig } from './soldier'
 import { applyBakedTerrain } from './baked'
+import { castMountainShade } from './mountain-shade'
 import { Cinematic } from './cinematic'
 import { setupRenderedFilm } from './rendered-film'
 import { Armies } from './units'
@@ -188,16 +190,21 @@ const LIGHT_S = 2.4
 function applyLight(p: LightPreset) {
   sun.position.copy(p.sunDir).multiplyScalar(5000)
   stars.material.opacity = p.fires * .8
-  // the sky's reflected light scales with the sun: a day sky must not light the night
-  scene.environmentIntensity = .45 * Math.min(1, p.sunIntensity / 3.1)
+  const night = THREE.MathUtils.smoothstep(p.fires, .5, 1)
+  // the sky's reflected light scales with the sun: it is a day sky, and must not light the night
+  scene.environmentIntensity = .4 * Math.min(1, p.sunIntensity / 3.1) * (1 - .75 * night)
   sun.color.copy(p.sunColor)
   sun.intensity = p.sunIntensity
-  fill.intensity = 0.22 * p.sunIntensity
+  // What fills the shade is measured against the film, where the sky alone does it: any more and
+  // shadows wash out. Under the moon there is less still, and torches are what lights the night.
+  const dark = 1 - .5 * night
+  fill.intensity = 0.09 * p.sunIntensity * dark
   hemi.color.copy(p.hemiSky)
   hemi.groundColor.copy(p.hemiGround)
-  hemi.intensity = p.hemiIntensity
+  hemi.intensity = .7 * p.hemiIntensity * dark
   ambient.color.copy(p.hemiSky).lerp(WHITE, .5)
-  ambient.intensity = 0.12 * p.sunIntensity
+  ambient.intensity = 0.05 * p.sunIntensity * dark
+  castMountainShade(p.sunDir, lightK >= 1)
   sky.uniforms.top.value.copy(p.skyTop)
   sky.uniforms.bottom.value.copy(p.skyBottom)
   sky.uniforms.fog.value.copy(p.fog)
@@ -789,9 +796,8 @@ function frame() {
     armies.updateDetail(camera.position)
     scenery.time = time
     scenery.update(camera.position, controls.target)
-    // the volley in the air as the step opens comes down, and stays where it lands
     const moment = STAGES[current]?.moment
-    if (!filmActive) battleEffects.sample(Math.min((moment ?? 0) + armies.sinceArrival, FILM_DURATION), moment !== undefined, camera.position)
+    if (!filmActive) battleEffects.sample(arrowTime(moment ?? 0, armies.sinceArrival), moment !== undefined, camera.position)
     effects.sample({
       time, film: filmActive, scene: `${current}${armies.settled}`, eye: camera.position, target: controls.target, fires: lightNow.fires,
       pixel: 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight,

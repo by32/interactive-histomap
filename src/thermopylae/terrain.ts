@@ -214,7 +214,7 @@ export const GRID = { nx: 760, nz: 460 } as const
 /** Rows are spent unevenly: from the first of these shares to the second they
  * cover the coastal strip, where the gates are a few metres wide, and the rest
  * are left for the gulf and the mountain. */
-const STRIP_ROWS = { from: 0.3, to: 0.7, z0: -700, z1: 80 }
+export const STRIP_ROWS = { from: 0.3, to: 0.7, z0: -700, z1: 80 }
 /** z of the mesh's row `iz` */
 export function gridRow(iz: number, extent = EXTENT): number {
   const u = iz / GRID.nz, { from, to, z0, z1 } = STRIP_ROWS
@@ -224,6 +224,16 @@ export function gridRow(iz: number, extent = EXTENT): number {
 }
 const MAPPED = { ...EXTENT }
 let corners: Float32Array | null = null
+/** The ground at a corner of the terrain mesh, worked out once */
+export function cornerHeight(ix: number, iz: number): number {
+  const { nx, nz } = GRID
+  corners ??= new Float32Array((nx + 1) * (nz + 1)).fill(NaN)
+  const k = iz * (nx + 1) + ix
+  if (corners[k] !== corners[k]) corners[k] = heightAt(MAPPED.xMin + (ix / nx) * (MAPPED.xMax - MAPPED.xMin), gridRow(iz, MAPPED))
+  return corners[k]
+}
+/** whether EXTENT is the mapped ground, and not the country round about that the exporter widens it to */
+export const onTheMap = () => EXTENT.xMin === MAPPED.xMin && EXTENT.xMax === MAPPED.xMax && EXTENT.zMin === MAPPED.zMin && EXTENT.zMax === MAPPED.zMax
 /**
  * The ground under a point as the mesh draws it: flat triangles between corners
  * 9 m apart and more. On the mountain's creases they stand up to 2 m off
@@ -232,25 +242,19 @@ let corners: Float32Array | null = null
 export function drawnHeight(x: number, z: number): number {
   const { nx, nz } = GRID, { from, to, z0, z1 } = STRIP_ROWS
   if (x < MAPPED.xMin || x > MAPPED.xMax || z < MAPPED.zMin || z > MAPPED.zMax) return heightAt(x, z)
-  corners ??= new Float32Array((nx + 1) * (nz + 1)).fill(NaN)
-  const at = (ix: number, iz: number) => {
-    const k = iz * (nx + 1) + ix
-    if (corners![k] !== corners![k]) corners![k] = heightAt(MAPPED.xMin + (ix / nx) * (MAPPED.xMax - MAPPED.xMin), gridRow(iz, MAPPED))
-    return corners![k]
-  }
   const gx = ((x - MAPPED.xMin) / (MAPPED.xMax - MAPPED.xMin)) * nx
   const gz = nz * (z < z0 ? ((z - MAPPED.zMin) / (z0 - MAPPED.zMin)) * from
     : z < z1 ? from + ((z - z0) / (z1 - z0)) * (to - from)
       : to + ((z - z1) / (MAPPED.zMax - z1)) * (1 - to))
   const ix = Math.min(nx - 1, Math.floor(gx)), iz = Math.min(nz - 1, Math.floor(gz))
   const u = gx - ix, v = gz - iz
-  const b = at(ix + 1, iz), c = at(ix, iz + 1)
+  const b = cornerHeight(ix + 1, iz), c = cornerHeight(ix, iz + 1)
   // each cell is two triangles, parted from its east corner to its south one
   if (u + v <= 1) {
-    const a = at(ix, iz)
+    const a = cornerHeight(ix, iz)
     return a + u * (b - a) + v * (c - a)
   }
-  const d = at(ix + 1, iz + 1)
+  const d = cornerHeight(ix + 1, iz + 1)
   return d + (1 - u) * (c - d) + (1 - v) * (b - d)
 }
 

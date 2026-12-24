@@ -9,6 +9,7 @@ import numpy as np
 from .nodes import Wire, material
 
 SCANS = "public/thermopylae/scenery"
+CLOCK = "SeaClock"
 
 
 def scan(name, colour=True, size=None):
@@ -84,6 +85,29 @@ def _tiles(g, look, far):
     return colour, bump
 
 
+def _shore(g, look, P, gritty, far):
+    """ground.ts' shore(): what it does to the ground's colour, and how wet the ground is"""
+    clock = g.node("ShaderNodeValue")
+    clock.name = CLOCK
+    t = Wire(g, clock.outputs[0])
+    (soaked, dry), (mean, swing) = look["wet"], look["run"]
+    wander = g.math("SINE", P.x * 0.11 + g.math("SINE", P.x * 0.043) * 2.1)
+    tide = P.y - wander * 0.035 - gritty * 0.05
+    run = g.math("SINE", t * 0.62 + P.x * 0.06 + wander * 1.7) * swing + mean
+    # what a pixel spans of the beach's height, as fwidth finds it on the page
+    foot = g.math("MAXIMUM", far * 0.0002, 0.012)
+    damp = 1.0 - g.step(soaked, dry, tide)
+    under = 1.0 - g.step(run - foot, run + foot, tide)
+    lip = under * g.step(run - foot - 0.045, run - foot * 0.5, tide) * g.step(-0.35, 0.25, gritty + wander * 0.3)
+    lip = lip * g.math("MINIMUM", g.math("DIVIDE", 0.06, foot), 1.0) * 0.7
+
+    def over(colour):
+        colour = colour * g.mix(1.0, 0.56, damp)
+        return g.mix(g.mix(colour, (0.20, 0.23, 0.17), under * 0.4), (0.78, 0.80, 0.76), lip)
+
+    return over, damp
+
+
 def ground_material(look):
     """ground.ts' groundMaterial: scanned rock, earth and dry grass over the terrain's own colours."""
     mat, g, bsdf, new = material("Ground")
@@ -128,6 +152,7 @@ def ground_material(look):
     rock_n = g.vec(cb.x, 0.0, cb.y) * (flat * 0.8) + g.vec(0.0, bx.y, bx.x) * (wx * 1.5) + g.vec(bz.x, bz.y, 0.0) * (wz * 1.5)
 
     r = g.step(0.25, 0.75, rock_w + (g.lum(rock) - g.lum(soft)) * 0.22)
+    shore, damp = _shore(g, look, P, g.lum(soft) - 1.0, far)
 
     # Cycles skips whichever side of a mix counts for nothing: bare earth never
     # looks up the rock, and light on its second bounce sees only the plain colour
@@ -141,6 +166,12 @@ def ground_material(look):
     path = g.node("ShaderNodeLightPath")
     seen = Wire(g, path.outputs["Is Camera Ray"])
     full = either(g.math("GREATER_THAN", rock_w, 0.03), matt(own * soft, soft_n), matt(own * g.mix(soft, rock, r), g.mix(soft_n, rock_n, r)))
+    # the strip the sea wets, darker and with a sheen
+    sheen = g.node("ShaderNodeBsdfAnisotropic")
+    g.feed(sheen.inputs["Color"], (1.0, 1.0, 1.0))
+    sheen.inputs["Roughness"].default_value = 0.42
+    wet = either(damp * 0.035, matt(shore(own * soft), soft_n), sheen)
+    full = either(g.math("LESS_THAN", P.y, 0.8), full, wet)
     nt.links.new(either(seen, matt(own), full).outputs[0], nt.nodes["Material Output"].inputs["Surface"])
     return mat
 
@@ -155,8 +186,10 @@ def stone_material(name, tint, size):
     ax, ay, az = (g.math("POWER", g.math("ABSOLUTE", c), 4.0) for c in (N.x, N.y, N.z))
     total = ax + ay + az
     rock = scan("rock", size=256)
+    # wet to the height the waves reach
+    damp = g.mix(0.58, 1.0, g.step(0.25, 0.5, P.y))
     c = g.image(rock, g.vec(p.z, p.y))[0] * (ax / total) + g.image(rock, g.vec(p.x, p.z))[0] * (ay / total) + g.image(rock, g.vec(p.x, p.y))[0] * (az / total)
-    g.feed(bsdf.inputs["Base Color"], g.attribute("Col") * c * tuple(2.0 * t for t in tint))
+    g.feed(bsdf.inputs["Base Color"], g.attribute("Col") * c * tuple(2.0 * t for t in tint) * damp)
     bsdf.inputs["Roughness"].default_value = 0.95
     bsdf.inputs["Specular IOR Level"].default_value = 0.2
     return mat
@@ -180,9 +213,12 @@ def leaf_material(kind, look):
         leaf = g.mix(g.vec(tone, tone, tone), (1.0, 1.0, 1.0), 0.4) * g.mix((0.8, 0.8, 0.7), (2.1, 1.9, 1.45), height) * tuple(look["straw"])
         # light that has been through a blade or two comes out yellower than the page's straw, so the blade starts paler
         grey = g.lum(leaf)
-        leaf = g.mix(leaf, g.vec(grey, grey, grey), 0.22)
+        leaf = g.mix(leaf, g.vec(grey, grey, grey), 0.3)
     else:
         leaf = g.mix(leaf, g.vec(tone * 1.35, tone * 1.05, tone * 0.58), look["foliage"][kind]["dry"])
+        # and a crown lit through its own leaves greener than the page's
+        grey = g.lum(leaf)
+        leaf = g.mix(leaf, g.vec(grey, grey, grey), 0.36) * 1.15
     # a card takes the light on whichever side it falls; upright blades catch less of it than the ground they cover
     colour = g.attribute("Col") * g.mix(leaf, (1.0, 1.0, 1.0), solid) * (1.3 if kind.startswith("grass") else 1.0)
     nt = mat.node_tree
@@ -212,13 +248,10 @@ def painted_material(name, roughness=0.95, opacity=1.0, metallic=0.0, fades=Fals
     return mat
 
 
-CLOCK = "SeaClock"
-
-
 def set_clock(seconds):
-    """Runs the sea's waves and surf to this moment"""
-    node = bpy.data.materials["Water"].node_tree.nodes[CLOCK]
-    node.outputs[0].default_value = seconds
+    """Runs the sea's waves, and the last of them up the sand, to this moment"""
+    for name in ("Water", "Ground"):
+        bpy.data.materials[name].node_tree.nodes[CLOCK].outputs[0].default_value = seconds
 
 
 def water_material(data):
@@ -270,7 +303,8 @@ def water_material(data):
     ragged = g.image(tile, g.vec(P.x * (1 / 46) + t * 0.004, P.z * (1 / 46) + t * 0.002))[0]
     lace = g.image(tile, g.vec(P.x * (1 / 9) - t * 0.011, P.z * (1 / 9) - t * 0.006))[0]
     rx, ry, lx, ly = ragged.x - 0.5, ragged.y - 0.5, lace.x - 0.5, lace.y - 0.5
-    o = offshore + rx * 9.0
+    away = g.math("MAXIMUM", offshore - 1.5, 0.0)
+    o = offshore + rx * 4.5
     wash = g.math("SINE", t * 0.62 + ry * 9.0) * 1.5 + 2.6
     width = foot + 1.5
     foam = (1.0 - g.step(0.4, width, g.math("ABSOLUTE", o - wash))) * g.math("DIVIDE", 1.125, width)
@@ -278,13 +312,21 @@ def water_material(data):
     crest = g.step(0.72, 1.0, g.math("SINE", roll)) * g.step(3.0, 7.0, o) * (1.0 - g.step(14.0, 27.0, o))
     foam = foam + crest * g.step(-0.06, 0.16, lx + ry * 0.5) * 0.75 * (1.0 - g.step(1.0, 7.0, foot))
     foam = foam + g.step(0.02, 0.2, ly + lx * 0.4) * 0.3 * (1.0 - g.step(4.0, 15.0, o)) * (1.0 - g.step(0.8, 4.0, foot))
-    foam = g.math("MINIMUM", foam, 1.0)
+    # foam is lace, not paint: near by it is full of holes
+    holes = g.image(tile, g.vec(P.z * (1 / 3.7) + t * 0.017, P.x * (1 / 3.7) - t * 0.012))[0].x - 0.5
+    lacy = g.step(-0.1, 0.16, holes + ly * 0.6) * 0.95 + 0.3
+    foam = g.math("MINIMUM", foam * g.mix(lacy, 1.0, g.step(0.15, 1.2, far * 0.003)), 1.0)
+    # and none of it is cut off where the water ends: the sand carries the last of the wave from there
+    foam = foam * g.step(0.0, 3.0, away)
 
     deep = g.mix((0.0060, 0.0612, 0.0802), (0.010, 0.052, 0.092), g.step(40.0, 420.0, offshore))
     shallow = g.math("EXPONENT", g.math("MAXIMUM", offshore, 0.0) * (-1 / 24)) * 0.85
-    colour = g.mix(g.mix(deep, (0.24, 0.36, 0.27), shallow), (0.80, 0.82, 0.78), foam)
+    # the last of it is a skin over wet sand, so the edge is nowhere to be seen
+    skin = g.math("EXPONENT", away * (-1 / 2.2))
+    colour = g.mix(g.mix(g.mix(deep, (0.24, 0.36, 0.27), shallow), (0.25, 0.22, 0.15), skin * 0.9), (0.80, 0.82, 0.78), foam)
     g.feed(bsdf.inputs["Base Color"], colour)
     # the waves that were stilled above roughen the sheen instead
     g.feed(bsdf.inputs["Roughness"], g.mix(0.09, 0.3, g.step(60.0, 1800.0, far)) + foam * 0.5)
     bsdf.inputs["IOR"].default_value = 1.333
+    g.feed(bsdf.inputs["Specular IOR Level"], g.mix(0.5, 0.2, skin))
     return mat

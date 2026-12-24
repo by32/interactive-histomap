@@ -17,6 +17,8 @@ import { paintFirelight } from './firelight'
  * scrubbing restores it exactly and Blender is handed the very same puffs.
  */
 export const DUST = 0, SMOKE = 1, STEAM = 2
+/** a puff of dust is this wide and this tall for its size (finish.py uses the same) */
+export const DUST_SHAPE = [1.15, 0.62] as const
 /** x, y, z, size (m), opacity, turn, kind, seed */
 export const PUFF_STRIDE = 8
 /** x, y, z, height (m), the fire's own number in 0..1 */
@@ -132,7 +134,7 @@ export class Air {
       const fade = Math.min(1, u * 7) * Math.pow(1 - u, 1.4)
       // the mountain path is leaf mould and rock: little rises from it
       const dry = this.a.y > 60 ? 0.3 : 1
-      this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.25 + size * 0.24 + 0.5 * u, z, size, 0.42 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
+      this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.1 + size * 0.15 + 0.35 * u, z, size, 0.27 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
     }
 
     /* steam off the hot springs */
@@ -264,6 +266,8 @@ export class Effects {
         void main() {
           float c = cos(look.y), s = sin(look.y);
           vec2 q = mat2(c, s, -s, c) * position.xy;
+          // dust lies wider than it is tall: it hides a man's feet, not the man
+          if (look.z < .5) q *= vec2(${DUST_SHAPE.join(', ')});
           vec4 mvPosition = viewMatrix * vec4(place.xyz, 1.0);
           // toward the eye by its own radius, so a puff wraps round what stands in it instead of being cut by it
           mvPosition.xyz += normalize(-mvPosition.xyz) * place.w * .35;

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { GROUPS } from '../src/thermopylae/script'
+import type { RigJoints } from '../src/thermopylae/soldier'
 import { Armies } from '../src/thermopylae/units'
 import { UNIT_KEYS } from '../src/thermopylae/film'
 
@@ -26,7 +27,7 @@ async function loadModels() {
 test('every formation has a near and far model with the rig attributes', async () => {
   const meshes = await loadModels()
   for (const g of GROUPS) {
-    for (const [lod, budget] of [['LOD0', 2400], ['LOD1', 500]] as const) {
+    for (const [lod, budget] of [['LOD0', 2500], ['LOD1', 540]] as const) {
       const geo = meshes.get(`${g.id}_${lod}`)
       expect(geo, `${g.id}_${lod}`).toBeTruthy()
       for (const name of ['position', 'normal', 'color', '_gait', '_metal', '_weight'])
@@ -42,8 +43,12 @@ test('every formation has a near and far model with the rig attributes', async (
       expect(Math.min(...weight)).toBeGreaterThanOrEqual(0)
       expect(Math.max(...weight)).toBeLessThanOrEqual(1)
       const gait = new Set(Array.from(geo!.getAttribute('_gait').array as Float32Array))
-      // legs and arms on both sides, plus the spear, are rigged
-      for (const joint of [-2, -1, 1, 2, 3]) expect(gait.has(joint), `${g.id}_${lod} gait ${joint}`).toBe(true)
+      // legs and arms on both sides, plus the spear and any shield, are rigged. A leg under a
+      // robe carries less than the .85 from which the rig bends a knee, or it comes out through the cloth
+      const robed = g.id === 'immortals', leg = robed ? Math.fround(.84) : 1
+      for (const joint of [-2, -leg, leg, 2, 3]) expect(gait.has(joint), `${g.id}_${lod} gait ${joint}`).toBe(true)
+      expect(gait.has(1), `${g.id}_${lod} bends his knees`).toBe(!robed)
+      expect(gait.has(-3), `${g.id}_${lod} shield`).toBe(!robed)
     }
   }
 })
@@ -92,10 +97,11 @@ test('near and far models look alike, so figures do not change as the camera pas
 test('the models carry the joints the rig turns them about', async () => {
   const { rigs } = await loadModels()
   expect(rigs.length).toBe(GROUPS.length * 2)
-  for (const rig of rigs as { hip: number[]; shoulder: number[]; hand: number[] }[]) {
+  for (const rig of rigs as RigJoints[]) {
     expect(rig.hip).toHaveLength(2)
     expect(rig.shoulder).toHaveLength(2)
     expect(rig.hand).toHaveLength(3)
+    expect(rig.shield).toHaveLength(3)
     // a man's proportions: hips a little above half his height, shoulders near 0.8
     expect(rig.hip[0]).toBeGreaterThan(0.8)
     expect(rig.hip[0]).toBeLessThan(1.0)
@@ -104,6 +110,8 @@ test('the models carry the joints the rig turns them about', async () => {
     expect(rig.hand[1]).toBeGreaterThan(rig.hip[0])
     // +y is up and +z ahead, so a man's right hand is on -x
     expect(rig.hand[0], 'the spear is in the right hand').toBeLessThan(-0.2)
+    expect(rig.shield[0], 'the shield hand is to the left of it').toBeGreaterThan(rig.hand[0] + 0.1)
+    expect(rig.shield[1]).toBeGreaterThan(rig.hip[0])
   }
 })
 
@@ -120,6 +128,7 @@ test('every man carries his spear on the right and his shield on the left', asyn
     expect(across(3), `${name} spear`).toBeLessThan(-0.2)
     expect(across(2, 1.3), `${name} spear arm`).toBeLessThan(-0.1)
     expect(across(-2, 1.3), `${name} shield arm`).toBeGreaterThan(0.1)
+    if (!name.startsWith('immortals')) expect(across(-3), `${name} shield`).toBeGreaterThan(0.1)
   }
 })
 

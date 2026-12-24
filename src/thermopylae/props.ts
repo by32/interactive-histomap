@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { heightAt, shoreline, cliffFoot } from './terrain'
 import { mulberry, camps } from './scatter'
 import { stoneMaterial } from './ground'
+import { shaded } from './mountain-shade'
 
 /** A box whose corners have been knocked about, flat-shaded: one undressed stone. */
 function stone(rnd: () => number, w: number, h: number, d: number, knock: number) {
@@ -164,7 +165,7 @@ export interface Camp {
 export function buildCamps(): Camp {
   const { tents: matrices, fires } = camps()
   const count = matrices.length / 16
-  const cloth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide })
+  const cloth = shaded(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }))
   const tents = new THREE.InstancedMesh(tentGeometry(), cloth, count)
   tents.instanceMatrix.array.set(matrices)
   tents.instanceColor = new THREE.InstancedBufferAttribute(tentTints(count), 3)

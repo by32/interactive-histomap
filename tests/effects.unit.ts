@@ -5,9 +5,10 @@ import { Armies } from '../src/thermopylae/units'
 import { UNIT_KEYS } from '../src/thermopylae/film'
 import { FilmCamera } from '../src/thermopylae/film-camera'
 import { clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
-import { STAGES } from '../src/thermopylae/script'
+import { GROUPS, STAGES } from '../src/thermopylae/script'
 import { battlePose } from '../src/thermopylae/battle'
 import { FIRELIGHT, paintFirelight } from '../src/thermopylae/firelight'
+import { drawnHeight, shoreline } from '../src/thermopylae/terrain'
 import { camps, grassAlong, grassOf, grassTiles, GRASS_TILE } from '../src/thermopylae/scatter'
 
 const PIXEL = 0.00118
@@ -57,7 +58,15 @@ test('far torches thin out into a string of lights, unevenly spaced', () => {
     air.sample({ time: 78, film: true, scene: '', eye: target.clone().setY(target.y + away), target, fires: 1, pixel: PIXEL })
     return Array.from({ length: air.flameCount }, (_, i) => air.flames[i * FLAME_STRIDE + 3]).filter((h) => h < 0.7).length
   }
-  const near = lit(60), far = lit(700), farthest = lit(2500)
+  const near = lit(60), far = lit(700)
+  // the ranks whose torch still burns at that distance: a torch in every second one, however many lack theirs, leaves only even gaps
+  const rankAt = new Map(Array.from({ length: armies.torches.length / 3 }, (_, i) => [`${armies.torches[i * 3]},${armies.torches[i * 3 + 2]}`, Math.floor(i / 3)]))
+  const ranks = Array.from({ length: air.flameCount }, (_, i) => air.flames.subarray(i * FLAME_STRIDE, (i + 1) * FLAME_STRIDE))
+    .filter((f) => f[3] > 0.05 && f[3] < 0.7).map((f) => rankAt.get(`${f[0]},${f[2]}`)!).sort((a, b) => a - b)
+  const gaps = ranks.slice(1).map((r, i) => r - ranks[i])
+  expect(gaps.filter((g) => g % 2 === 1).length).toBeGreaterThan(40)
+  expect(gaps.filter((g) => g % 2 === 0).length).toBeGreaterThan(40)
+  const farthest = lit(2500)
   expect(near).toBeGreaterThan(100)
   expect(far).toBeLessThan(near * 0.8)
   expect(farthest).toBeLessThan(far)
@@ -107,6 +116,135 @@ test('men ease from the stance of one step into the next, never at a stroke', ()
   ;(armies.root.getObjectByName('spartans') as THREE.InstancedMesh).getMatrixAt(7, x)
   battlePose(stand.moment!, 'spartans', 7, x.elements[12], want)
   want.toArray().forEach((v, k) => expect(settled[28 + k]).toBeCloseTo(v, 5))
+})
+
+/** The numbers every man is drawn by in one frame, by group. */
+const drawn = (armies: Armies) => Object.fromEntries(GROUPS.map((g) => {
+  const mesh = armies.root.getObjectByName(g.id) as THREE.InstancedMesh
+  const numbers = (name: string) => Float32Array.from(mesh.geometry.getAttribute(name).array)
+  return [g.id, { count: mesh.count, matrix: Float32Array.from(mesh.instanceMatrix.array), motion: numbers('motion'), stance: numbers('battle'), clock: armies.strideClock.value }]
+}))
+type Frame = ReturnType<typeof drawn>
+type Drawn = Frame[string]
+const column = (a: Drawn, i: number, k: number, out: THREE.Vector3) => out.fromArray(a.matrix, i * 16 + k * 4)
+const u = new THREE.Vector3(), v = new THREE.Vector3()
+const size = (a: Drawn, i: number) => (a.count ? column(a, i, 2, u).length() : 0)
+const walk = (a: Drawn, i: number) => a.motion[i * 3 + 1]
+/** how far forward his leg swings, -1 to 1 */
+const leg = (a: Drawn, i: number) => walk(a, i) * Math.sin(a.clock + a.motion[i * 3] + a.motion[i * 3 + 2])
+const moved = (a: Drawn, b: Drawn, i: number) => column(a, i, 3, u).distanceTo(column(b, i, 3, v))
+const turned = (a: Drawn, b: Drawn, i: number) => column(a, i, 2, u).angleTo(column(b, i, 2, v))
+const shifted = (a: Drawn, b: Drawn, i: number) => {
+  let most = 0
+  for (let k = i * 4; k < i * 4 + 4; k++) most = Math.max(most, Math.abs(a.stance[k] - b.stance[k]))
+  return most
+}
+
+/** The most that `change` finds in anyone drawn in both frames. */
+function most(now: Frame, before: Frame, change: (a: Drawn, b: Drawn, i: number) => number) {
+  let worst = 0
+  for (const [id, a] of Object.entries(now)) for (let i = 0; i < a.motion.length / 3; i++)
+    if (size(a, i) > 0.05 && size(before[id], i) > 0.05) worst = Math.max(worst, change(a, before[id], i))
+  return worst
+}
+/** Plays steps of the walkthrough at 60 frames a second, the first already settled, showing `look` each frame and the one before it. */
+function play(steps: [id: string, seconds: number][], look: (now: Frame, before: Frame, step: string, frame: number) => void) {
+  const armies = new Armies()
+  let before: Frame = {}
+  steps.forEach(([id, seconds], k) => {
+    const stage = STAGES.find((s) => s.id === id)!
+    armies.setStage(stage.units, k === 0, stage.moment ?? null)
+    if (k === 0) { armies.update(seconds); before = drawn(armies); return }
+    for (let f = 1; f <= Math.round(seconds * 60); f++) {
+      armies.update(1 / 60)
+      const now = drawn(armies)
+      look(now, before, id, f)
+      before = now
+    }
+  })
+  return before
+}
+
+for (const [from, to, fighters] of [
+  ['wall', 'day1-medes', ['spartans', 'medes']], ['day1-medes', 'day1-immortals', ['spartans', 'immortals']],
+  ['day1-immortals', 'day2', ['thespians', 'medes']],
+] as [string, string, string[]][]) test(`men ease into the fight on the way from ${from} to ${to}`, () => {
+  let worst = 0
+  const settled = play([[from, 4], [to, 3.1]], (now, before) => { worst = Math.max(worst, most(now, before, shifted)) })
+  expect(worst).toBeLessThan(0.05)
+  // and each ends in the stance of the place he has come to, as the step's still has him
+  const moment = STAGES.find((s) => s.id === to)!.moment!, want = new THREE.Vector4()
+  for (const id of fighters) {
+    const { matrix, stance } = settled[id]
+    let fighting = 0, off = 0
+    for (let i = 0; i < stance.length / 4; i++) {
+      battlePose(moment, id, i, matrix[i * 16 + 12], want).toArray().forEach((v, k) => { off = Math.max(off, Math.abs(v - stance[i * 4 + k])) })
+      if (stance[i * 4] > 0.9) fighting++
+    }
+    expect(off, id).toBeLessThan(1e-5)
+    expect(fighting, id).toBeGreaterThan(10)
+  }
+})
+
+for (const steps of [
+  [['dismissal', 4], ['last-stand', 1.5], ['dismissal', 1]],
+  [['aftermath', 4], ['last-stand', 1.5], ['dismissal', 1]],
+  [['aftermath', 4], ['last-stand', 0.3], ['dismissal', 1.8]],
+] as [string, number][][]) test(`a step cut short throws no one about: ${steps.map(([id, s]) => `${id} ${s} s`).join(', ')}`, () => {
+  play(steps, (now, before, step, frame) => {
+    const at = `${step}, frame ${frame}`
+    // armies cross a kilometre in the three seconds, so 50 m a frame at most; as they set off, hardly any
+    expect(most(now, before, moved), at).toBeLessThan(frame === 1 ? 0.5 : 60)
+    if (frame === 1) expect(most(now, before, turned), at).toBeLessThan(0.05)
+    // and one half come or gone goes on from the size it had
+    for (const id of Object.keys(now)) expect(Math.abs(size(now[id], 0) - size(before[id], 0)), `${id}: ${at}`).toBeLessThan(0.05)
+  })
+})
+
+test('only men who change places walk, and their legs stop as they started: over a few steps', () => {
+  const walking = (a: Drawn) => a.motion.reduce((m, v, k) => (k % 3 === 1 ? Math.max(m, v) : m), 0)
+  // the same formations seen from elsewhere: no one stirs
+  play([['trachis', 4], ['wall', 1]], (now) => { for (const [id, a] of Object.entries(now)) expect(walking(a), id).toBe(0) })
+  let strode = 0
+  const smooth = (now: Frame, before: Frame, step: string, frame: number) => {
+    const at = `${step}, frame ${frame}`
+    expect(most(now, before, (a, b, i) => Math.abs(walk(a, i) - walk(b, i))), at).toBeLessThan(0.08)
+    expect(most(now, before, (a, b, i) => Math.abs(leg(a, i) - leg(b, i))), at).toBeLessThan(0.25)
+    if (step !== 'day1-medes') return
+    strode = Math.max(strode, walk(now.medes, 1900))
+    expect(walking(now.phocians), `the Phocians at their post: ${at}`).toBe(0)
+  }
+  const arrived = play([['wall', 4], ['day1-medes', 3.1]], smooth)
+  expect(strode).toBeGreaterThan(0.9)
+  for (const [id, a] of Object.entries(arrived)) expect(walking(a), id).toBe(0)
+  // from a marching column, and out of a step cut short
+  play([['anopaea', 7.3], ['day2', 1.3], ['day1-immortals', 1]], smooth)
+})
+
+for (const [from, to] of [['wall', 'day1-medes'], ['day1-immortals', 'day2'], ['dawn', 'dismissal'], ['dismissal', 'last-stand'], ['last-stand', 'aftermath']])
+  test(`armies keep to the land on the way from ${from} to ${to}`, () => {
+    play([[from, 4], [to, 3.1]], (now, _, step, frame) => {
+      if (frame % 6) return
+      let wading = 0, buried = 0
+      for (const a of Object.values(now)) for (let i = 0; i < a.motion.length / 3; i++) {
+        if (size(a, i) < 0.05) continue
+        const { x, y, z } = column(a, i, 3, u)
+        if (z < shoreline(x) - 2) wading++
+        if (y < drawnHeight(x, z) - 0.3) buried++
+      }
+      expect({ wading, buried }, `${step}, frame ${frame}`).toEqual({ wading: 0, buried: 0 })
+    })
+  })
+
+test('a marching column walks on, as its still has it', () => {
+  const armies = new Armies(), column = STAGES.find((s) => s.id === 'anopaea')!
+  armies.setStage(STAGES[0].units, true)
+  armies.setStage(column.units, false)
+  const motion = (armies.root.getObjectByName('immortals') as THREE.InstancedMesh).geometry.getAttribute('motion')
+  for (let f = 0; f < 240; f++) {
+    armies.update(1 / 60)
+    for (let i = 0; i < motion.count; i += 397) expect([motion.getY(i), motion.getZ(i)]).toEqual([1, 0])
+  }
 })
 
 test('the page and Blender plant the same grass', () => {

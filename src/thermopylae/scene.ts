@@ -7,6 +7,8 @@ import {
   gridRow,
   heightAt,
   drawnHeight,
+  cornerHeight,
+  onTheMap,
   modernHeightAt,
   modernShore,
   shoreline,
@@ -52,6 +54,7 @@ function hash2(ix: number, iy: number): number {
  * mountain and the coastal strip are shared.
  */
 export function buildTerrain(modern = false): THREE.Mesh {
+  const known = !modern && onTheMap()
   const hAtXZ = modern ? modernHeightAt : heightAt
   const { nx, nz } = GRID
   const w = EXTENT.xMax - EXTENT.xMin
@@ -74,7 +77,7 @@ export function buildTerrain(modern = false): THREE.Mesh {
     for (let ix = 0; ix <= nx; ix++) {
       const x = EXTENT.xMin + (ix / nx) * w
       positions[p] = x
-      positions[p + 1] = hAtXZ(x, z)
+      positions[p + 1] = known ? cornerHeight(ix, iz) : hAtXZ(x, z)
       positions[p + 2] = z
       p += 3
     }
@@ -466,7 +469,7 @@ export const LIGHTS: Record<Lighting, LightPreset> = {
   dawn: preset([0.9, 0.2, 0.3], 0xffb173, 2.7, 0xa9a0ab, 0x3d3830, 0.62, 0x3b5f96, 0xf0bb94, 0xbfa99c, 900, 14500, 0.3),
   dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.9, 0xc9a0a4, 0x36302a, 0.8, 0x2b3869, 0xf69d72, 0xcf9a86, 900, 12500, 0.6),
   // moonlight: some two stops under the day, cool, the pass lit by torches
-  night: preset([-.3,.7,.5], 0x9ab4dc, .95, 0x55709a, 0x171c26, .55, 0x070f1f, 0x1e2b40, 0x182331, 250, 7000, 1),
+  night: preset([-.3,.7,.5], 0x9ab4dc, .95, 0x55709a, 0x171c26, .3, 0x070f1f, 0x1e2b40, 0x182331, 250, 7000, 1),
 }
 
 const midShot = clonePresetLazy()

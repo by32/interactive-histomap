@@ -4,7 +4,7 @@
  * and lighting. Blender never re-implements any of it.
  *
  *   node --experimental-strip-types --import ./scripts/thermopylae/ts-hook.mjs \
- *     scripts/thermopylae/export-scene.mts [--film a-b] [--fps 24] [--out dir]
+ *     scripts/thermopylae/export-scene.mts [--film a-b] [--height 720] [--fps 24] [--out dir]
  *
  * Coordinates stay in three.js space (x east, y up, z south; metres); the
  * Python side maps them to Blender's Z-up frame in one place.
@@ -35,7 +35,7 @@ import { FilmCamera } from '../../src/thermopylae/film-camera.ts'
 import { BattleEffects } from '../../src/thermopylae/battle.ts'
 import { Air, puffSheet, PUFF_SHEET, PUFF_STRIDE, FLAME_STRIDE } from '../../src/thermopylae/effects.ts'
 import { cloudMap, CLOUD_SIZE, CLOUD_DRIFT } from '../../src/thermopylae/clouds.ts'
-import { GROUND_LAYERS, TILE_FADE, STEEP } from '../../src/thermopylae/ground.ts'
+import { GROUND_LAYERS, TILE_FADE, STEEP, WET, RUN } from '../../src/thermopylae/ground.ts'
 import { FOLIAGE, STRAW } from '../../src/thermopylae/scenery.ts'
 import { waveTile, WAVE_TILE } from '../../src/thermopylae/atmosphere.ts'
 import { FILM_DURATION, interval, smoothstep } from '../../src/thermopylae/timeline.ts'
@@ -48,8 +48,8 @@ const arg = (name: string, fallback?: string) => {
 const OUT = arg('out', '.cache/thermopylae/scene')!
 const FPS = Number(arg('fps', '24'))
 const STILL_T = STILL_SECONDS
-/** how many rows of pixels the film and the stills are drawn in (film.py, stills.py): how far apart torches must be to tell them apart */
-const FILM_ROWS = 720, STILL_ROWS = 810
+/** how many rows of pixels the film and the stills are drawn in (film.py's --height, stills.py): how far apart torches must be to tell them apart */
+const FILM_ROWS = Number(arg('height', '720')), STILL_ROWS = 810
 const pixelOf = (rows: number) => 2 * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)) / rows
 
 mkdirSync(OUT, { recursive: true })
@@ -378,7 +378,7 @@ scene.skirt = skirt()
 // the scans' scale and the maps the page draws itself, so Blender draws the same
 const sheet = puffSheet(), clouds = cloudMap()
 scene.look = {
-  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP,
+  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP, wet: WET, run: RUN,
   puffs: { size: PUFF_SHEET, data: write('puffs.f32', Float32Array.from(sheet, (v) => v / 255)) },
   foliage: FOLIAGE, straw: STRAW,
   waves: { size: WAVE_TILE, data: write('waves.f32', Float32Array.from(waveTile(), (v) => v / 255)) },
@@ -505,6 +505,7 @@ if (range) {
   scene.filmRange = {
     first,
     last,
+    height: FILM_ROWS,
     camera: write(`${tag}.cam.f32`, cams),
     armies: write(`${tag}.army.f32`, army),
     puffs: reels.puffs.write(`${tag}.puff`),
