@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { SEA_TIME, SHADOW_REACH, shadowReach } from './ground'
+import { SEA_TIME, SHADOW_REACH, SHALLOWS, shadowReach } from './ground'
 import { inMountainShade } from './mountain-shade'
 import { shoreline, modernShore, EXTENT } from './terrain'
 import type { LightPreset } from './scene'
@@ -139,7 +139,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .36, .27), shallow * .85);
       // the last of it is a skin over wet sand, so the edge is nowhere to be seen
       float skin = exp(-away / 2.2) * inMap;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.25, .22, .15), skin * .9);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SHALLOWS.join(', ')}), skin * .9);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .82, .78), waterFoam);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
