@@ -410,7 +410,7 @@ scene.stages = STAGES.map((stage, i) => {
   armies.setStage(stage.units, true, stage.moment ?? null)
   armies.update(STILL_T)
   eye.fromArray(resolve(stage.camera.pos)); target3.fromArray(resolve(stage.camera.target))
-  effects.sample((stage.moment ?? 0) + STILL_T, stage.moment !== undefined)
+  effects.sample((stage.moment ?? 0) + STILL_T, stage.moment !== undefined, eye)
   air.sample({ time: STILL_T, film: false, scene: stage.id, eye, target: target3, fires: LIGHTS[stage.light].fires })
   const { puffs, flames, arrows } = airState(air, effects)
   const state = new Float32Array(TOTAL_FIGURES * ARMY_STRIDE)
@@ -473,8 +473,8 @@ if (range) {
     const k = f - first
     const t = f / FPS
     armies.sampleFilm(t)
-    effects.sample(t, true)
     cam.sample(t, eye, target3)
+    effects.sample(t, true, eye)
     cams.set([...eye.toArray(), ...target3.toArray()], k * 6)
     armyState(armies, army, k * TOTAL_FIGURES * ARMY_STRIDE)
     const light = interval(LIGHT_KEYS, t)
