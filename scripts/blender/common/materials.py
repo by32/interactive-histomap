@@ -178,6 +178,9 @@ def leaf_material(kind, look):
         # summer straw: the scan lends its light and dark, and a tuft is darker at its foot
         height = g.step(0.0, 0.5, g.attribute("tall", vector=False))
         leaf = g.mix(g.vec(tone, tone, tone), (1.0, 1.0, 1.0), 0.4) * g.mix((0.8, 0.8, 0.7), (2.1, 1.9, 1.45), height) * tuple(look["straw"])
+        # light that has been through a blade or two comes out yellower than the page's straw, so the blade starts paler
+        grey = g.lum(leaf)
+        leaf = g.mix(leaf, g.vec(grey, grey, grey), 0.22)
     else:
         leaf = g.mix(leaf, g.vec(tone * 1.35, tone * 1.05, tone * 0.58), look["foliage"][kind]["dry"])
     # a card takes the light on whichever side it falls; upright blades catch less of it than the ground they cover
