@@ -7,6 +7,7 @@ import { areaAt, areaAtIndex, clampYear, dwellMs, inSpans, nextYear, parseYear, 
 import { buildSearch, drawnAs, fold, onMap, search, valueIn } from '../src/lib/search'
 import { resolveEntity } from '../src/lib/urlState'
 import { formatYear } from '../src/lib/format'
+import { inShape, openSpot } from '../src/lib/shapes'
 import { unpack } from '../src/data/eras'
 import { parsePolities } from '../src/data/polities'
 import type { Disputes, EntityIndex, HistoricalEvent, Timeline } from '../src/types'
@@ -104,6 +105,8 @@ test('everyday names find the state first, in the right period', () => {
   const first: [string, string, number?, number?][] = [
     ['USA', 'usa'], ['UK', 'britain'], ['Great Britain', 'britain'], ['HRE', 'hre'], ['Song dynasty', 'song'], ['Incas', 'inca'],
     ['Aztecs', 'aztec'], ['Vikings', 'norse'], ['Sparta', 'greece-city-states', -500, -400], ['PRC', 'china-modern'], ['USSR', 'ussr'], ['Tiwanaku', 'andean-states', 600, 1000], ['Congo', 'congo-brazzaville', 1960],
+    ['Castille', 'spain', 1400, 1600], ['Aksum', 'aksum', 100, 900], ['Srivijaya', 'srivijaya', 600, 1200], ['Benin', 'x-benin', 1960],
+    ['Eswatini', 'x-eswatini'], ['Swaziland', 'x-eswatini'], ['Danzig', 'x-free-city-of-danzig'], ['Trucial Oman', 'x-trucial-states'],
     ['North Macedonia', 'x-north-macedonia', 1990], ['Wessex', 'britain', 700, 900], ['Great Zimbabwe', 'kongo', 1200, 1400],
   ]
   for (const [name, id, from = -Infinity, to = Infinity] of first) {
@@ -131,6 +134,20 @@ test('names are spelled out, and no present-day state links to the article of an
   expect(article('Czechoslovakia', 1980)).toBe('Czechoslovakia')
   expect(article('Republic of Haiti', 1920)).toBe('Republic of Haiti (1859–1957)')
   expect(article('Qajar Dynasty', 1896)).toBe('Qajar dynasty')
+  // an article named for a span of years has to cover the years it is linked from
+  const dated = polities.flatMap((p) => {
+    const titles = (typeof p.wiki === 'string' ? [[p.spans[0][0], p.wiki]] : (p.wiki ?? [])) as [number, string][]
+    return titles.flatMap(([from, title], i) => {
+      const [, a, b] = /\((\d{3,4})[–-](\d{4})\)$/.exec(title)?.map(Number) ?? []
+      if (!a) return []
+      // the last year it is on the map under that title
+      const next = titles[i + 1]?.[0] ?? Infinity
+      const until = Math.max(...p.spans.flatMap(([x, y]) => (x < next ? [Math.min(y, next - 1)] : [])))
+      // a map can stand for a few years either side
+      return from > b || until < a || from < a - 25 || until > b + 30 ? [`${p.name} ${from}..${until}: ${title}`] : []
+    })
+  })
+  expect(dated).toEqual([])
   expect([1810, 1840].map((y) => article('United Kingdom', y))).toEqual(Array(2).fill('United Kingdom of Great Britain and Ireland'))
 })
 
@@ -271,6 +288,25 @@ test('capitals and heartlands belong to the right state', () => {
     ['Budapest', 19.3, 47.4, [[1955, 'Hungary'], [1957, 'Hungary'], [1960, 'Hungary']]],
     ['Lusaka', 28.4, -15.3, [[1960, 'British Africa'], [1965, 'British Africa']]],
     ['Beijing', 116.3, 40, [[1919, 'Republic of China']]],
+    // labelled as a neighbour, a rival or a colony on the other side of the world
+    ['Vienna', 16.3, 48.2, [[1520, 'Habsburg Monarchy'], [1530, 'Habsburg Monarchy'], [1540, 'Habsburg Monarchy'], [1555, 'Habsburg Monarchy'], [1684, 'Habsburg Monarchy']]],
+    ['Prague', 14.4, 50.1, [[1530, 'Habsburg Monarchy'], [1550, 'Habsburg Monarchy']]],
+    ['Edinburgh', -3.3, 55.85, [[1605, 'Kingdom of Scotland'], [1620, 'Kingdom of Scotland'], [1655, 'Commonwealth of England'], [1690, 'Kingdom of Scotland'], [1750, 'Kingdom of Great Britain']]],
+    ['Paris', 2.4, 48.7, [[665, 'Kingdom of the Franks'], [670, 'Kingdom of the Franks'], [1814, 'First French Empire']]],
+    ['Bordeaux', -0.5, 44.8, [[665, 'Aquitaine']]],
+    ['Brussels', 4.4, 50.8, [[1814, 'First French Empire']]],
+    ['Port-au-Prince', -72.2, 18.7, [[1804, 'Saint-Domingue'], [1806, 'Empire of Haiti']]],
+    ['Santo Domingo', -70, 18.7, [[1804, 'Saint-Domingue']]],
+    ['Nineveh', 43.1, 36.3, [[-660, 'Neo-Assyrian Empire'], [-640, 'Neo-Assyrian Empire'], [-620, 'Neo-Assyrian Empire'], [-610, 'Neo-Assyrian Empire']]],
+    ['Veracruz', -96.3, 19.1, [[1912, 'Mexico'], [1913, 'Mexico'], [1914, 'Mexico'], [1916, 'Mexico'], [1920, 'Mexico']]],
+    ['Freetown', -12.95, 8.35, [[1790, 'Freetown Colony'], [1804, 'Freetown Colony'], [1850, 'Freetown Colony']]],
+    ['Cape Town', 18.7, -33.8, [[1850, 'British Cape Colony']]],
+    ['Lagos', 3.6, 6.6, [[1865, 'British Gold Coast'], [1880, 'British Gold Coast']]],
+    ['Samarkand', 67, 39.6, [[1470, 'Timurid Empire'], [1480, 'Timurid Empire'], [1500, 'Timurid Empire'], [1505, 'Shaybanids']]],
+    ['Athens', 23.8, 38.1, [[-32, 'Roman Republic'], [-31, 'Roman Empire'], [-30, 'Roman Empire']]],
+    ['Alexandria', 30.1, 31, [[-31, 'Ptolemaic Kingdom']]],
+    ['Hanover', 9.7, 52.4, [[1830, 'Kingdom of Hanover'], [1850, 'Kingdom of Hanover']]],
+    ['Saigon', 106.7, 10.9, [[1859, 'French Indochina']]],
   ]
   for (const [place, lon, lat, years] of places)
     for (const [year, state] of years) expect(at(lon, lat, year), `${place} in ${year}`).toEqual([state])
@@ -310,10 +346,95 @@ test('an old link opens the state it meant, in the year it was shared', () => {
     ['x-cochin', 1783, 'dutch-colonies'], ['x-cochin', 1800, 'british-raj'], ['portuguese-africa', 1700, 'portuguese-africa'],
     ['portuguese-africa', 1914, 'portugal'], ['brazil-colonial', 1800, 'portugal'], ['x-teotihuacan', 600, 'mesoamerica'],
     ['x-monte-alb-n', 700, 'mesoamerica'], ['x-m-ori', 1500, 'z-maori'], ['x-unnamed', -200, 'x-unnamed-state'],
-    ['congo-brazzaville', 1600, 'kongo'], ['congo-brazzaville', 2000, 'congo-brazzaville'],
+    ['congo-brazzaville', 1600, 'kongo'], ['congo-brazzaville', 1920, 'kongo'], ['congo-brazzaville', 2000, 'congo-brazzaville'],
+    ['benin-oyo', 1800, 'benin-oyo'], ['benin-oyo', 1994, 'x-benin'], ['x-swaziland', 2010, 'x-eswatini'],
+    // drawn under this name at one date only, when the land was another state's
+    ['ussr', 1920, 'russia-revolution'], ['ussr', 1960, 'ussr'], ['qing', 1914, 'china-republic'], ['qing', 1800, 'qing'],
+    ['persia-later', 1930, 'iran-modern'], ['persia-later', 1800, 'persia-later'], ['macedon', 1994, 'x-north-macedonia'], ['macedon', -323, 'macedon'],
+    ['rouran', 600, 'avars'], ['rouran', 500, 'rouran'], ['algeria-modern', 1960, 'tunisia'], ['algeria-modern', 1994, 'algeria-modern'],
+    ['saudi', 600, 'x-hejaz'], ['saudi', 1960, 'saudi'],
   ]
   for (const [id, year, to] of links) expect(resolveEntity(id, timeline, entities, year), `${id} in ${year}`).toBe(to)
   expect(drawnAs('peru-viceroyalty', timeline, entities, 1700)).toBe('spain')
+})
+
+test('a state counted under an empire names the one that held its land', () => {
+  const byEra = eras()
+  const land = (id: string, year: number) => {
+    const { rows, geometry } = byEra.find((e) => e.from <= year && year <= e.to)!
+    const cells = new Set<number>()
+    rows.forEach(([p, a, b], i) => {
+      if (polityOf[p] === id && a <= year && year <= b) eachCell(geometry(i), (c: number) => void cells.add(c))
+    })
+    return cells
+  }
+  const km2 = (cells: Set<number>) => cells.values().reduce((sum, c) => sum + cellArea[Math.floor(c / 3600)], 0)
+  const wrong: string[] = []
+  let checked = 0
+  for (const [id, list] of Object.entries(disputes.inside)) {
+    const spans = entities[id].spans
+    if (!spans?.length) continue
+    for (const [from, to, holder] of list)
+      for (const year of dates.filter((d) => from <= d && d <= to)) {
+        // its own land, on the nearest date it is recorded
+        const own = land(id, spans.flat().reduce((a, b) => (Math.abs(b - year) < Math.abs(a - year) ? b : a)))
+        const share = km2(own.intersection(land(holder, year))) / km2(own)
+        checked++
+        if (share < 0.45 || inSpans(spans, year)) wrong.push(`${id} in ${year}: ${holder} held ${Math.round(share * 100)}%`)
+      }
+  }
+  expect(wrong).toEqual([])
+  expect(checked).toBeGreaterThan(100)
+  // the cases that were wrong: nobody, or somebody else, held most of it
+  const said = (id: string, year: number) => disputes.inside[id]?.find(([a, b]) => a <= year && year <= b)?.[2]
+  expect([said('canada', 1920), said('bangladesh', 1947), said('brazil-colonial', 1830)]).toEqual(['britain', 'pakistan', 'brazil'])
+  expect([said('australia', 1850), said('canada', 1900)]).toEqual([undefined, undefined])
+})
+
+test('a hatched state keeps its name while much of it is in view', () => {
+  test.setTimeout(120_000)
+  const kinds = new Map<number, { rows: [string, number, number | null, number | null][]; geometry: ReturnType<typeof unpack> }>()
+  const peoplesOf = (year: number) => {
+    const at = timeline.peoples.findLast((y) => y <= year)!
+    if (!kinds.has(at)) {
+      const file = json(`public/data/peoples/${at}.json`)
+      kinds.set(at, { rows: file.rows, geometry: unpack(file) })
+    }
+    return kinds.get(at)!
+  }
+  const wrong: string[] = []
+  let moved = 0
+  for (const { from, to, rows, geometry } of eras())
+    for (const year of dates.filter((d) => from <= d && d <= to)) {
+      const states = rows.flatMap(([, a, b], i) => (a <= year && year <= b ? [geometry(i)] : []))
+      const taken = new Uint8Array(3600 * 1800)
+      const { rows: shown, geometry: shapeOf } = peoplesOf(year)
+      shown.forEach(([id, area, lon, lat], i) => {
+        if (entities[id]?.k !== 's' || inSpans(entities[id].spans, year) || lon === null || lat === null) return
+        const shape = shapeOf(i)
+        if (!states.some((s) => inShape([lon, lat], s))) return
+        const spot = openSpot(shape, states)
+        if (spot) {
+          moved++
+          if (!inShape(spot, shape) || states.some((s) => inShape(spot, s))) wrong.push(`${id} in ${year}: its name is on another state`)
+          return
+        }
+        if (area < 1e5) return
+        // measured on the grid: too little of it may be in view, and only that
+        if (!taken[0]) {
+          taken[0] = 1
+          for (const s of states) eachCell(s, (c: number) => void (taken[c] = 1))
+        }
+        let [all, open] = [0, 0]
+        eachCell(shape, (c: number, row: number) => {
+          all += cellArea[row]
+          if (!taken[c]) open += cellArea[row]
+        })
+        if (open > all * 0.5) wrong.push(`${id} in ${year}: ${Math.round((open / all) * 100)}% in view and no name`)
+      })
+    }
+  expect(wrong).toEqual([])
+  expect(moved).toBeGreaterThan(100)
 })
 
 test('every large disagreement between the sources is explained', () => {

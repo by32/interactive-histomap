@@ -4,7 +4,7 @@ import { loadDisputes } from '../data/loader'
 import { formatArea, formatShare, formatSpan, formatYear, precisionLabel, wikipediaUrl } from '../lib/format'
 import { figureFor, ratioOf } from '../lib/ribbonLayout'
 import { valueIn } from '../lib/search'
-import { areaAt, inSpans, nearest, nextYear, shareAt } from '../lib/time'
+import { areaAt, inSpans, nextYear, shareAt } from '../lib/time'
 import type { Disputes, EntityIndex, Timeline } from '../types'
 
 /** a state's size over its own lifetime; click to go to a year */
@@ -96,9 +96,8 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
 function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes | null, id: string, year: number): string {
   const gap = timeline.gaps[id]?.find(([from, to]) => from <= year && year <= to)
   if (!gap) {
-    const compared = disputes?.years.indexOf(nearest(disputes.years, year))
-    const empire = disputes?.inside?.[id]?.find(([i]) => i === compared)?.[1]
-    return empire && inSpans(entities[empire]?.spans, year)
+    const empire = disputes?.inside?.[id]?.find(([from, to]) => from <= year && year <= to)?.[2]
+    return empire
       ? `not recorded separately. Its land is counted under ${nameOf(entities, empire)}.`
       : 'not on the map this year'
   }

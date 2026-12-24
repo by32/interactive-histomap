@@ -11,6 +11,7 @@ export const LAST_YEAR = 2024
 export const fixYear = (y) => (y === 0 ? -1 : y)
 /** the year after y, skipping the year 0 that never existed */
 export const nextYear = (y) => (y === -1 ? 1 : y + 1)
+export const prevYear = (y) => (y === 1 ? -1 : y - 1)
 
 /**
  * Load the single-state rows. Rows whose name is in parentheses are unions
@@ -53,7 +54,7 @@ export function loadCliopatria(file, table) {
       to,
       home,
       km2: p.Area, // the dataset's own figure, checked against its shapes
-      wiki: norm(p.Wikipedia) || null,
+      wiki: table.articles[norm(p.Wikipedia)] ?? (norm(p.Wikipedia) || null),
       part: norm(p.MemberOf).replace(/^\(|\)$/g, '') || null,
       geometry: f.geometry,
     })

@@ -7,11 +7,12 @@ import type {
   MapMouseEvent,
   StyleSpecification,
 } from 'maplibre-gl'
-import type { Feature, FeatureCollection, Geometry, MultiPolygon, Position } from 'geojson'
+import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useStore } from '../store'
 import { dataUrl, loadLand, loadPeoples, loadStates, prefetchAround } from '../data/loader'
 import { formatYear } from '../lib/format'
+import { inRing, inShape, openSpot } from '../lib/shapes'
 import { inSpans, peoplesYear, recordSpan } from '../lib/time'
 import type { HistoricalEvent } from '../types'
 import events from '../data/events.json'
@@ -62,17 +63,6 @@ const hatchIcon = (): ImageData => {
   ctx.stroke()
   return ctx.getImageData(0, 0, s, s)
 }
-
-const inRing = ([x, y]: Position, ring: Position[]): boolean => {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [[xi, yi], [xj, yj]] = [ring[i], ring[j]]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-const inShape = (at: Position, { coordinates }: MultiPolygon): boolean =>
-  coordinates.some(([shore, ...holes]) => inRing(at, shore) && !holes.some((hole) => inRing(at, hole)))
 
 /** everything that is not land, as polygons: trims borders that stray offshore */
 const seaFrom = (land: Position[][][]): Feature[] => {
@@ -383,7 +373,8 @@ export default function MapView() {
         }
       })
       map.on('mouseleave', 'battles-icon', () => {
-        useStore.getState().setHoveredEvents([])
+        // a tapped note stays until the next tap
+        if (!useStore.getState().tapped) useStore.getState().setHoveredEvents([])
         map.getCanvas().style.cursor = ''
       })
       map.on('mousemove', 'cities-dot', (e: MapLayerMouseEvent) => {
@@ -493,18 +484,22 @@ export default function MapView() {
         )
         // a basemap state steps aside whenever the primary source records it
         const here = peoples.filter((p) => entities[p.id] && !inSpans(entities[p.id].spans, mapYear))
-        // a state the primary source draws covers part of it: a name there would be read as that state's
+        // where a state the primary source draws covers part of it, the name goes on the part in view
         const counted = states.map((s) => s.geometry())
-        const named = here.filter((p) => p.label && !(entities[p.id].k === 's' && counted.some((g) => inShape(p.label!, g))))
+        const named = here.flatMap((p) => {
+          const covered = p.label && entities[p.id].k === 's' && counted.some((g) => inShape(p.label!, g))
+          const at = covered ? openSpot(p.geometry(), counted) : p.label
+          return at ? [{ ...p, at }] : []
+        })
         // the peoples stay put over most state borders: only resend them when they change
-        const key = `${basemapYear} ${here.map((p) => p.id).join()} ${named.map((p) => p.id).join()}`
+        const key = `${basemapYear} ${here.map((p) => p.id).join()} ${named.map((p) => `${p.id}@${p.at}`).join()}`
         if (key === peoplesKey.current) return
         peoplesKey.current = key
         ;(map.getSource('peoples') as GeoJSONSource).setData(
           collect(here.map((p) => shape({ id: p.id, k: entities[p.id].k, c: colour(p.id) }, p.geometry()))),
         )
         ;(map.getSource('people-labels') as GeoJSONSource).setData(
-          collect(named.map((p) => label(p.label!, entities[p.id].s ?? entities[p.id].n, p.km2, entities[p.id].k))),
+          collect(named.map((p) => label(p.at, entities[p.id].s ?? entities[p.id].n, p.km2, entities[p.id].k))),
         )
         useStore.getState().setPeoplesNow({ year: basemapYear, km2: new Map(here.map((p) => [p.id, p.km2])) })
       })

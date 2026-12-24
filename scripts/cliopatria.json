@@ -351,7 +351,16 @@
   "africa": ["Takrur", "Sosso Empire", "Bamana Empire", "Massina Empire", "Republic of Liberia", "Sierra Leone", "Republic of The Gambia", "Republic of Guinea-Bissau", "Republic of Cabo Verde", "Togo", "Republic of Benin", "Equatorial Guinea", "São Tomé and Príncipe", "Republic of Rwanda", "Republic of Burundi", "Malawi", "Swaziland", "Eswatini", "Lesotho", "State of Eritrea", "Republic of Djibouti", "South Sudan", "Mauritius", "Seychelles"]
  },
  "none": ["Odrysian Kingdom", "Thracian Kingdom", "Illyrian Kingdom", "Albanian Principalities", "Principality of Valona", "Principality of Valona and Kanina", "Albania", "People's Socialist Republic of Albania", "Republic of Albania", "Kosovo", "Malta", "Republic of Cyprus", "Turkish Republic of Northern Cyprus", "Palau", "Solomon Islands", "Vanuatu", "Micronesia", "Kingdom of Fiji", "Republic of Fiji"],
+ "_articles": "Article titles in the dataset that name only part of the time its row covers.",
+ "articles": {
+  "Republic of the Sudan (1985–2019)": "Sudan"
+ },
  "labels": {
+  "Assyrian Egypt": "Neo-Assyrian Empire",
+  "New Netherland": "Dutch West India Company",
+  "Swaziland": "Eswatini",
+  "Emirate of Kuwait": "Kuwait",
+  "Kingdom of Navarre": "Navarre",
   "Principality of Andorra": "Andorra", "Principality of Montenegro": "Montenegro", "Kingdom of Montenegro": "Montenegro",
   "Banate of Bosnia": "Bosnia",
   "Kingdom of Bosnia": "Bosnia",

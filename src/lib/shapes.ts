@@ -1,0 +1,65 @@
+// Point-in-shape tests, and where to write a name on a shape that is partly hidden.
+import type { MultiPolygon, Position } from 'geojson'
+
+export const inRing = ([x, y]: Position, ring: Position[]): boolean => {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [[xi, yi], [xj, yj]] = [ring[i], ring[j]]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+const inPolygon = (at: Position, [shore, ...holes]: Position[][]): boolean =>
+  inRing(at, shore) && !holes.some((hole) => inRing(at, hole))
+export const inShape = (at: Position, { coordinates }: MultiPolygon): boolean => coordinates.some((part) => inPolygon(at, part))
+
+type Box = [west: number, south: number, east: number, north: number]
+const boxOf = (rings: Position[][]): Box => {
+  const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const ring of rings)
+    for (const [x, y] of ring) {
+      box[0] = Math.min(box[0], x)
+      box[1] = Math.min(box[1], y)
+      box[2] = Math.max(box[2], x)
+      box[3] = Math.max(box[3], y)
+    }
+  return box
+}
+
+const STEPS = 24
+/** with less of a shape than this in view, its name would be read as its neighbour's */
+const MIN_IN_VIEW = 0.4
+
+/**
+ * Where to write the name of a shape that others are drawn over: well inside
+ * the largest part still in view, or null if too little of it is.
+ */
+export function openSpot(shape: MultiPolygon, over: MultiPolygon[]): Position | null {
+  const [west, south, east, north] = boxOf(shape.coordinates.map(([shore]) => shore))
+  const near = over
+    .flatMap((s) => s.coordinates)
+    .filter(([shore]) => {
+      const [w, s, e, n] = boxOf([shore])
+      return w < east && e > west && s < north && n > south
+    })
+  const mine: Position[] = []
+  const open: Position[] = []
+  const shut: Position[] = []
+  for (let i = -1; i <= STEPS; i++)
+    for (let j = -1; j <= STEPS; j++) {
+      const at: Position = [west + ((i + 0.5) * (east - west)) / STEPS, south + ((j + 0.5) * (north - south)) / STEPS]
+      const own = inShape(at, shape)
+      if (own) mine.push(at)
+      ;(own && !near.some((part) => inPolygon(at, part)) ? open : shut).push(at)
+    }
+  if (!open.length || open.length < mine.length * MIN_IN_VIEW) return null
+  // the open point farthest from any that is not
+  let best = open[0]
+  let most = -1
+  for (const at of open) {
+    let room = Infinity
+    for (const [x, y] of shut) room = Math.min(room, (at[0] - x) ** 2 + (at[1] - y) ** 2)
+    if (room > most) [best, most] = [at, room]
+  }
+  return best
+}

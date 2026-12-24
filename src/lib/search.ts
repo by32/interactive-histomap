@@ -130,9 +130,14 @@ export function search(index: SearchIndex, query: string): Match[] {
     : folded.some((n) => n.startsWith(q) || n.includes(` ${q}`)) ? 1
     : folded.some((n) => n.includes(q)) ? 2
     : 3
-  return index
+  const found = index
     .filter((m) => m.folded.some((n) => n.includes(q) || loose(n)))
     .sort((a, b) => rank(a) - rank(b) || (a.kind === b.kind ? b.peak - a.peak : a.kind === 's' ? -1 : 1))
+  // a band known by the short name of one of its states ("Srivijaya") gives way to that state
+  const [top] = found
+  const own = top && top.folded[0] !== q ? found.findIndex((m) => m.id === top.id && m.folded[0] === q) : -1
+  if (own > 0) found.unshift(...found.splice(own, 1))
+  return found
     .slice(0, 10)
     .map((m) => (m.label && m.folded[1].includes(q) && !m.folded[0].includes(q) ? { ...m, name: m.label } : m))
 }

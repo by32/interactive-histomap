@@ -182,5 +182,20 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   const box = (await cluster.boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.locator('.tooltip')).toContainText(/and \d+ more$/)
+  // after a tap on a battle on the map, the browser reports the pointer leaving
+  // the map as the ribbon is tapped: that must not close the ribbon's note
+  await page.goto('about:blank')
+  await page.goto('#y=1815')
+  await expect(page.locator('.year-label')).toHaveText('1815', { timeout: 20_000 })
+  await expect(async () => {
+    await page.touchscreen.tap(136, 190) // Waterloo
+    await expect(note).toContainText('Waterloo', { timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
+  const other = (await page.locator('.event-markers .event-dot').first().boundingBox())!
+  await page.touchscreen.tap(other.x + other.width / 2, other.y + other.height / 2)
+  await expect(note).toHaveCount(1)
+  await expect(note).not.toContainText('Waterloo')
+  await page.waitForTimeout(400)
+  await expect(note).toHaveCount(1)
   await context.close()
 })

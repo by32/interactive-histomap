@@ -2,10 +2,9 @@
 // patches in corrections.json, then a guarantee that no land is counted twice.
 import area from '@turf/area'
 import { GRID_SIZE, cellArea, eachCell } from './grid.mjs'
-import { nextYear } from './cliopatria.mjs'
+import { nextYear, prevYear } from './cliopatria.mjs'
 
 const km2 = (geometry) => area({ type: 'Feature', properties: {}, geometry }) / 1e6
-const prevYear = (y) => (y === 1 ? -1 : y - 1)
 
 /** `geometry` clipped to, or with the land erased of, `others`; null if nothing is left */
 async function overlay(msRun, op, geometry, others) {
@@ -19,7 +18,7 @@ async function overlay(msRun, op, geometry, others) {
     'a.json': wrap([geometry]),
     'b.json': wrap(others),
   })
-  return JSON.parse(out['out.json']).features[0]?.geometry ?? null
+  return JSON.parse(out['out.json']).features?.[0]?.geometry ?? null
 }
 
 /**
@@ -30,6 +29,8 @@ async function overlay(msRun, op, geometry, others) {
 async function split(msRun, row, others) {
   const parts = [await overlay(msRun, 'erase', row.geometry, others), await overlay(msRun, 'clip', row.geometry, others)]
   const areas = parts.map((g) => (g ? km2(g) : 0))
+  // mapshaper can lose a part where two borders nearly coincide: never let land vanish
+  if (Math.abs((areas[0] + areas[1]) / km2(row.geometry) - 1) > 0.01) throw new Error(`splitting ${row.name} ${row.from} loses land: give the region as a ring`)
   return parts.map((geometry, i) => geometry && { ...row, geometry, km2: (row.km2 * areas[i]) / (areas[0] + areas[1]) })
 }
 
@@ -47,15 +48,29 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
   })
   const renames = []
   let filled = 0
+  let moved = 0
   for (const [i, c] of patches.entries()) {
     const hit = rows.filter((r) => r.name === c.name && r.to >= c.from && r.from <= c.to)
     if (c.op === 'fill') {
       const like = rows.find((r) => r.name === c.name && r.from <= c.like && r.to >= c.like)
-      // only land nobody holds in those years
-      const taken = rows.concat(added).filter((r) => r.from <= c.to && r.to >= c.from)
-      const [free] = like ? await split(msRun, like, taken.map((r) => r.geometry)) : []
-      if (!free) throw new Error(`correction fills nothing: ${c.name} ${c.from}..${c.to}`)
-      added.push({ ...free, from: c.from, to: c.to })
+      if (!like) throw new Error(`correction fills nothing: ${c.name} ${c.from}..${c.to}`)
+      // only land nobody holds, worked out afresh whenever a neighbour changes
+      const mine = new Set()
+      eachCell(like.geometry, (cell) => mine.add(cell))
+      const taken = rows.concat(added).filter((r) => {
+        let shared = false
+        if (r.from <= c.to && r.to >= c.from) eachCell(r.geometry, (cell) => (shared ||= mine.has(cell)))
+        return shared
+      })
+      const starts = [c.from, ...taken.flatMap((r) => [r.from, nextYear(r.to)]).filter((y) => y > c.from && y <= c.to)]
+      const cuts = [...new Set(starts)].sort((a, b) => a - b)
+      for (const [k, from] of cuts.entries()) {
+        const to = k + 1 < cuts.length ? prevYear(cuts[k + 1]) : c.to
+        const held = taken.filter((r) => r.from <= to && r.to >= from)
+        const [free] = held.length ? await split(msRun, like, held.map((r) => r.geometry)) : [like]
+        if (!free) throw new Error(`correction fills nothing: ${c.name} ${from}..${to}`)
+        added.push({ ...free, from, to })
+      }
       filled++
       continue
     }
@@ -70,6 +85,7 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
       if (!inside || !outside) throw new Error(`correction moves nothing or everything: ${c.name} ${r.from}`)
       Object.assign(r, outside)
       added.push(inside)
+      moved++
       renames.push([inside, c.as])
     }
   }
@@ -83,7 +99,7 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
     Object.assign(r, { name, home: homeOf(name, r.from), wiki: near?.wiki ?? null, part: near?.part ?? null })
   }
   rows.push(...added)
-  return { filled, moved: added.length - filled, renamed: renames.length - (added.length - filled) }
+  return { filled, moved, renamed: renames.length - moved }
 }
 
 /**

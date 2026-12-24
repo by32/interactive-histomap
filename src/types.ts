@@ -100,8 +100,8 @@ export interface Disputes {
   /** the sources agree when their figures are within this ratio */
   ratio: number
   figures: Record<string, Figure[]>
-  /** states compared as part of an empire: [year index, the empire] */
-  inside: Record<string, [number, string][]>
+  /** states compared as part of an empire: the years one state held most of their land, as [from, to, that state] */
+  inside: Record<string, [number, number, string][]>
   rulings: Ruling[]
   /** peak areas published by other researchers; `of` names the one state meant, if not all of it */
   published: Record<string, [km2: number, year: number, source: string, of?: string][]>
