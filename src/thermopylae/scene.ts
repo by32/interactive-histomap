@@ -3,7 +3,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   EXTENT,
   BEACH,
+  GRID,
+  gridRow,
   heightAt,
+  drawnHeight,
   modernHeightAt,
   modernShore,
   shoreline,
@@ -50,21 +53,9 @@ function hash2(ix: number, iy: number): number {
  */
 export function buildTerrain(modern = false): THREE.Mesh {
   const hAtXZ = modern ? modernHeightAt : heightAt
-  const nx = 760
-  const nz = 460
+  const { nx, nz } = GRID
   const w = EXTENT.xMax - EXTENT.xMin
-  // z rows are spent unevenly: most of them across the coastal strip, where the
-  // gates are a few metres wide, and the rest over the gulf and the mountain
-  const zRow = (iz: number): number => {
-    const u = iz / nz
-    const seaEnd = 0.3
-    const stripEnd = 0.7
-    const z0 = -700
-    const z1 = 80
-    if (u < seaEnd) return EXTENT.zMin + (u / seaEnd) * (z0 - EXTENT.zMin)
-    if (u < stripEnd) return z0 + ((u - seaEnd) / (stripEnd - seaEnd)) * (z1 - z0)
-    return z1 + ((u - stripEnd) / (1 - stripEnd)) * (EXTENT.zMax - z1)
-  }
+  const zRow = (iz: number) => gridRow(iz)
   const positions = new Float32Array((nx + 1) * (nz + 1) * 3)
   const colors = new Float32Array((nx + 1) * (nz + 1) * 3)
   // UVs follow the grid, so a baked texture spends its texels where the rows are:
@@ -321,34 +312,45 @@ export function buildSky(): { mesh: THREE.Mesh; uniforms: SkyUniforms } {
 /* ---------- the Anopaea path ---------- */
 /** The Anopaea as a worn track draped on the ground, along the very points the
  * column walks: never a tube cutting across the hollows between its control
- * points. Drawn after the ground and never hiding what stands on it. */
+ * points. Its edges fade into the hillside and it comes and goes as feet have
+ * used it. Drawn after the ground and never hiding what stands on it. */
 export function buildPath(): THREE.Mesh {
   const { points, tangents } = anopaea
-  const across = [-1.5, -0.5, 0.5, 1.5] // metres from the centre line
-  const pos: number[] = []
-  const index: number[] = []
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i], t = tangents[i]
-    for (const d of across) {
-      const x = p.x - t.z * d, z = p.z + t.x * d
-      pos.push(x, heightAt(x, z) + PATH_LIFT, z)
+  const across: [number, number][] = [[-1.9, 0], [-0.9, 1], [0, 0.8], [0.9, 1], [1.9, 0]] // metres from the centre line, and how worn
+  const pos: number[] = [], shade: number[] = [], index: number[] = []
+  // steps short enough to follow the mesh over its creases
+  const STEPS = 4
+  const p = new THREE.Vector3(), t = new THREE.Vector3()
+  const count = (points.length - 1) * STEPS
+  const earth = new THREE.Color(0xb59a70)
+  for (let i = 0; i <= count; i++) {
+    const k = Math.min(points.length - 2, Math.floor(i / STEPS)), u = i / STEPS - k
+    p.lerpVectors(points[k], points[k + 1], u)
+    t.lerpVectors(tangents[k], tangents[k + 1], u).normalize()
+    const worn = 0.45 + 0.55 * smooth(0.32, 0.6, fbm(p.x * 0.045 + 6.1, p.z * 0.045, 2))
+    for (const [d, on] of across) {
+      const wide = d * (0.85 + 0.45 * fbm(p.x * 0.09, p.z * 0.09 + (d < 0 ? 3.7 : 9.1), 2))
+      const x = p.x - t.z * wide, z = p.z + t.x * wide
+      pos.push(x, drawnHeight(x, z) + PATH_LIFT, z)
+      shade.push(earth.r, earth.g, earth.b, on * worn)
     }
     if (i) {
       const a = (i - 1) * across.length, b = i * across.length
-      for (let k = 0; k + 1 < across.length; k++) index.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1)
+      for (let m = 0; m + 1 < across.length; m++) index.push(a + m, b + m, a + m + 1, a + m + 1, b + m, b + m + 1)
     }
   }
   const geom = new THREE.BufferGeometry()
   geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(shade, 4))
   geom.setIndex(index)
   geom.computeVertexNormals()
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xb59a70,
+    vertexColors: true,
     emissive: 0x5b462b,
     emissiveIntensity: 0,
     roughness: 0.95,
     transparent: true,
-    opacity: 0.45,
+    opacity: PATH_OPACITY,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -361,32 +363,45 @@ export function buildPath(): THREE.Mesh {
   return mesh
 }
 
-/** how far the track sits above the analytic ground, clear of the coarser terrain mesh */
-export const PATH_LIFT = 0.15
+/** how plainly the worn track shows, where no step is about it */
+export const PATH_OPACITY = 0.5
+/** how far the track sits above the ground, metres */
+export const PATH_LIFT = 0.12
 
 /* ---------- the hot springs ---------- */
 /** x, z and radius of each pool, metres */
 export const SPRINGS: readonly [number, number, number][] = [[-215, -215, 9], [-195, -205, 6], [-232, -222, 5]]
 /** Shallow mineral pools draped over the hollow by the middle gate: men who
  * stand in them wade, and a pool never floats over the ground or cuts
- * through legs. Drawn after the ground, never hiding what stands in it. */
+ * through legs. Each has its own ragged outline, a pale crust where the water
+ * thins, and no hard edge. Drawn after the ground, never hiding what stands in it. */
 export function buildSprings(): THREE.Group {
   const g = new THREE.Group()
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x55695e,
+    vertexColors: true,
     roughness: 0.15,
     metalness: 0.1,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.85,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   })
+  const water = new THREE.Color(0x4e6459), crust = new THREE.Color(0xb9ad8e), c = new THREE.Color()
   for (const [x, z, r] of SPRINGS) {
-    const geom = new THREE.RingGeometry(0, r, 24, 6).rotateX(-Math.PI / 2)
+    const geom = new THREE.RingGeometry(0, r, 48, 14).rotateX(-Math.PI / 2)
     const p = geom.getAttribute('position') as THREE.BufferAttribute
-    for (let i = 0; i < p.count; i++) p.setY(i, heightAt(x + p.getX(i), z + p.getZ(i)) + 0.03)
+    const shade = new Float32Array(p.count * 4)
+    for (let i = 0; i < p.count; i++) {
+      const out = Math.hypot(p.getX(i), p.getZ(i)) / r, a = Math.atan2(p.getZ(i), p.getX(i))
+      const rim = 1 + 1.1 * (fbm(x + 1.6 * Math.cos(a), z + 1.6 * Math.sin(a), 3) - 0.5)
+      p.setX(i, p.getX(i) * rim).setZ(i, p.getZ(i) * rim)
+      p.setY(i, drawnHeight(x + p.getX(i), z + p.getZ(i)) + 0.03)
+      c.copy(water).lerp(crust, smooth(0.55, 0.85, out))
+      shade.set([c.r, c.g, c.b, 1 - smooth(0.66, 1, out)], i * 4)
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(shade, 4))
     geom.computeVertexNormals()
     const m = new THREE.Mesh(geom, mat)
     m.position.set(x, 0, z)

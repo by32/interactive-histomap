@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { soldierGeometry, soldierMaterial, soldierDepthMaterial, FIGURE_SIZE, STRIDE } from './soldier'
 import { battlePose, standsAt, hash } from './battle'
-import { heightAt, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, smooth, ANOPAEA_XZ } from './terrain'
+import { heightAt, drawnHeight, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, smooth, ANOPAEA_XZ } from './terrain'
 import { GROUPS, type GroupDef, type Placement } from './script'
 import { interval } from './timeline'
 import type { UnitKeyframe } from './film'
@@ -9,7 +9,7 @@ import type { UnitKeyframe } from './film'
 /** the ground's upward direction at a point */
 function groundUp(x: number, z: number, out: THREE.Vector3) {
   const e = 1.2
-  return out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize()
+  return out.set(drawnHeight(x - e, z) - drawnHeight(x + e, z), 2 * e, drawnHeight(x, z - e) - drawnHeight(x, z + e)).normalize()
 }
 
 /* ---------- deterministic randomness ---------- */
@@ -26,7 +26,7 @@ export const anopaea = (() => {
   const pts = ANOPAEA_XZ.map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 1.5, z))
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5)
   const spaced = curve.getSpacedPoints(PATH_SAMPLES)
-  for (const p of spaced) p.y = heightAt(p.x, p.z) + 1.2
+  for (const p of spaced) p.y = drawnHeight(p.x, p.z) + 1.2
   // the direction of travel at each point, so it turns smoothly between them
   const tangents = spaced.map((_, i) => new THREE.Vector3().subVectors(spaced[Math.min(i + 1, PATH_SAMPLES)], spaced[Math.max(i - 1, 0)]).setY(0).normalize())
   const walked = [0]
@@ -75,7 +75,7 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
   const set = (i: number, x: number, z: number, heading: number) => {
     if (onStrip) z = clampToStrip(x, z)
     data[i * 4] = x
-    data[i * 4 + 1] = heightAt(x, z)
+    data[i * 4 + 1] = drawnHeight(x, z)
     data[i * 4 + 2] = z
     data[i * 4 + 3] = heading
   }
@@ -133,7 +133,7 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
           const r = Math.sqrt(rnd())
           x = p.x + Math.cos(a) * r * p.rx
           z = cz + Math.sin(a) * r * p.rz
-          if (heightAt(x, z) > 0.4 && room.free(x, z)) break
+          if (drawnHeight(x, z) > 0.4 && room.free(x, z)) break
         }
         room.add(x, z)
         const own = rnd()
@@ -264,7 +264,7 @@ function coastalAt(p: Extract<Placement, { kind: 'coastal-column' }>, i: number,
   const wander = 2.2 * Math.sin(along * 0.071 + 1.3) + 5 * (hash(k * 11 + 3) - 0.5)
   const lane = file - (p.abreast - 1) / 2 + (hash(i + 401) - 0.5) * Math.min(0.46, Math.max(0, 1 - 0.85 / apart))
   const z = -lesser(-lo - half, -lesser(hi - half, stripZ(x, p.f) + wander, 2.5), 2.5) + lane * apart
-  out.set(x, heightAt(x, z), z)
+  out.set(x, drawnHeight(x, z), z)
   dir.set(2, 0, stripZ(x + 1, p.f) - stripZ(x - 1, p.f)).normalize()
 }
 
@@ -283,7 +283,7 @@ function placeColumn(layout: Layout, offset: number, rnd?: () => number) {
     const x = tmpV.x + px * (lane * 1.6 + j)
     const z = tmpV.z + pz * (lane * 1.6 + j)
     data[i * 4] = x
-    data[i * 4 + 1] = heightAt(x, z)
+    data[i * 4 + 1] = drawnHeight(x, z)
     data[i * 4 + 2] = z
     data[i * 4 + 3] = Math.atan2(tmpD.x, tmpD.z)
   }
@@ -373,8 +373,6 @@ export class Armies {
   private shades = new THREE.Group()
   /** x, y, z of the flame each Immortal's torch would carry; y −5000 for those without */
   readonly torches: Float32Array
-  /** how brightly the torches light the men who carry them, 0 to 1 */
-  readonly torchLight = { value: 0 }
   private armies: Army[] = []
   private progress = 1
   private stageTime = 0
@@ -395,7 +393,7 @@ export class Armies {
   private moment: number | null = null
 
   constructor() {
-    this.material = soldierMaterial(this.marchTime, this.strideClock, this.torchLight)
+    this.material = soldierMaterial(this.marchTime, this.strideClock)
     const depthMaterial = soldierDepthMaterial(this.marchTime, this.strideClock)
     const immortals = GROUPS.find((g) => g.id === 'immortals')!
     this.shades.name = 'contact-shade'
@@ -633,7 +631,7 @@ export class Armies {
       const lane = (i % (to.abreast ?? 3)) - ((to.abreast ?? 3) - 1) / 2 + ((i * 0.618034) % 1 - 0.5) * 0.35
       pos.x -= tmpD.z * lane * 1.6
       pos.z += tmpD.x * lane * 1.6
-      pos.y = heightAt(pos.x, pos.z)
+      pos.y = drawnHeight(pos.x, pos.z)
       return Math.atan2(tmpD.x, tmpD.z)
     }
     if (from.coastal && to.coastal) {
@@ -643,7 +641,7 @@ export class Armies {
     }
     if (from !== to) {
       if (from.onStrip && to.onStrip) pos.z = clampToStrip(pos.x, pos.z)
-      pos.y = heightAt(pos.x, pos.z)
+      pos.y = drawnHeight(pos.x, pos.z)
     }
     return heading
   }
@@ -732,10 +730,11 @@ export class Armies {
         mesh.setMatrixAt(i, m)
         lo.min(pos); hi.max(pos)
         if (a.def.id === 'immortals') {
-          // every third man carries a torch, held out beside his head
-          const lit = i % 3 === 0 && s > 0.5
+          // a man in most ranks of three carries a torch in his left hand, held up beside his head
+          const rank = Math.floor(i / 3)
+          const lit = i % 3 === Math.floor(hash(rank * 7 + 1) * 3) && hash(rank * 7 + 3) < 0.78 && s > 0.5
           this.torches[i * 3] = pos.x + 0.62 * Math.cos(heading) + 0.35 * Math.sin(heading)
-          this.torches[i * 3 + 1] = lit ? pos.y + 3.25 : -5000
+          this.torches[i * 3 + 1] = lit ? pos.y + 3.1 + 0.3 * hash(rank * 7 + 5) : -5000
           this.torches[i * 3 + 2] = pos.z - 0.62 * Math.sin(heading) + 0.35 * Math.cos(heading)
         }
       }

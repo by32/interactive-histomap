@@ -11,11 +11,13 @@ import bpy
 from mathutils import Vector
 
 from .coords import to_blender
+from .finish import FLAME
 from .materials import data_image
 from .nodes import Graph, Wire
 
 MIST_REACH = 4.0  # fog lengths the mist pass spans; beyond it the haze is all but solid
-FIRE_REACH = 420.0  # metres from the eye within which fires light the ground (effects.ts)
+FIRE_REACH = 420.0  # metres from the eye within which fires light the ground (firelight.ts)
+LAMPS = 260  # at most, the nearest
 
 
 def sun_vector(light):
@@ -105,18 +107,27 @@ class World:
         mist = self.scene.world.mist_settings
         mist.start = light["fogNear"]
         mist.depth = (light["fogFar"] - light["fogNear"]) * MIST_REACH
-        self._firelight(light["fires"], time, eye, flames.reshape(-1, 4))
+        self._firelight(light["fires"], time, eye, flames.reshape(-1, FLAME))
+
+    def _spent(self, lamp):
+        """A torch is a light in the dark near by, not on the next hill (firelight.ts stops at 15 m)"""
+        lamp.use_nodes = True
+        g = Graph(lamp.node_tree)
+        glow = next(n for n in lamp.node_tree.nodes if n.type == "EMISSION")
+        far = Wire(g, g.node("ShaderNodeLightPath").outputs["Ray Length"])
+        g.feed(glow.inputs["Strength"], g.step(38.0, 9.0, far))
 
     def _firelight(self, fires, time, eye, flames):
         """A small lamp at every torch and camp fire near enough to matter"""
         lit = []
         if fires > 0.05:
             e = Vector(eye)
-            lit = [f for f in flames.tolist() if (Vector(f[:3]) - e).length < FIRE_REACH][:260]
+            lit = [f for f in flames.tolist() if (Vector(f[:3]) - e).length < FIRE_REACH][-LAMPS:]  # they come far to near
         while len(self.fires) < len(lit):
             lamp = bpy.data.lights.new(f"Fire{len(self.fires)}", "POINT")
             lamp.color = (1.0, 0.42, 0.13)
             lamp.shadow_soft_size = 0.25
+            self._spent(lamp)
             obj = bpy.data.objects.new(lamp.name, lamp)
             self.scene.collection.objects.link(obj)
             self.fires.append(obj)
@@ -124,6 +135,8 @@ class World:
         for i, obj in enumerate(self.fires):
             obj.hide_render = i >= len(lit)
             if i < len(lit):
-                x, y, z, tall = lit[i]
+                x, y, z, tall, _ = lit[i]
                 obj.location = to_blender((x, y + tall * 0.6, z))
-                obj.data.energy = (190.0 if tall > 0.8 else 80.0) * flicker
+                # a torch goes out by degrees, as effects.ts thins them far off
+                fade = min(1.0, (FIRE_REACH - (Vector(lit[i][:3]) - e).length) / 60.0)
+                obj.data.energy = (190.0 if tall > 0.8 else 80.0 * min(1.0, tall / 0.62)) * flicker * fade

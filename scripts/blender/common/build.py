@@ -140,6 +140,8 @@ def scatter(data, models, entries, leaf, stone, tag=""):
                 each = np.concatenate([0.82 + 0.36 * tone, 0.88 + 0.2 * tone, 0.8 + 0.2 * tone], axis=2)
                 colours, material = model["c"][None] * each * np.array(data["look"]["foliage"][kind]["tint"]), leaf(kind)
             obj = planted(f"{tag}{e['model']}-{lod}", model, m.ravel(), colours, material)
+            if kind.startswith("grass"):  # how high up its blade each point is, for the straw's shading
+                obj.data.attributes.new("tall", "FLOAT", "POINT").data.foreach_set("value", np.tile(model["p"][:, 1], len(m)).astype(np.float32))
             obj.visible_shadow = not kind.startswith("grass")
             objs.append(obj)
     return objs
@@ -171,6 +173,23 @@ def shafts(data, shape, mats, material):
     return obj
 
 
+def staves(flames, eye, material, length=1.35, reach=170.0):
+    """What the nearer torches burn on (effects.ts); flames: rows of x, y, z, height, own number"""
+    rows = flames[(flames[:, 3] <= 0.7) & (np.linalg.norm(flames[:, :3] - eye, axis=1) < reach)]
+    if not len(rows):
+        return None
+    around = np.linspace(0, 2 * np.pi, 5, endpoint=False)
+    rim = np.stack([np.cos(around), np.zeros(5), np.sin(around)], axis=1)
+    shape = np.concatenate([rim * 0.045 + (0, 0.08, 0), rim * 0.035 + (0, 0.08 - length, 0)])
+    a = np.arange(5)
+    b = (a + 1) % 5
+    tris = np.concatenate([np.stack([a, b, b + 5], 1), np.stack([a, b + 5, a + 5], 1)])
+    points = (rows[:, None, :3] + shape[None]).reshape(-1, 3)
+    obj = mesh_from_arrays("staves", points_to_blender(points), copies(tris, len(rows), 10), colors=np.tile((0.0685, 0.0356, 0.0144), (len(points), 1)))
+    obj.data.materials.append(material)
+    return obj
+
+
 def generic_meshes(data, entries, material):
     objs = []
     for e in entries:
@@ -178,6 +197,8 @@ def generic_meshes(data, entries, material):
         tris = data.u32(e["idx"]).reshape(-1, 3) if e.get("idx") else np.arange(len(pos)).reshape(-1, 3)
         colours = data.f32(e["col"]).reshape(-1, 3) if e.get("col") else np.tile(np.array(e["color"], dtype=np.float32), (len(pos), 1))
         obj = mesh_from_arrays(e["name"], pos, tris, colors=colours, smooth=False)
+        if e.get("alpha"):
+            obj.data.attributes.new("alpha", "FLOAT", "POINT").data.foreach_set("value", data.f32(e["alpha"]))
         obj.data.materials.append(material)
         objs.append(obj)
     return objs

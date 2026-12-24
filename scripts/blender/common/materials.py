@@ -112,15 +112,19 @@ def ground_material(look):
             g.feed(n.inputs["Normal"], g.vmath("NORMALIZE", g.to_blender(N + normal)))
         return n
 
-    steep = g.step(look["steep"][0], look["steep"][1], N.y)
+    steep = 1.0 - g.step(look["steep"][1], look["steep"][0], N.y)
     wx, wz = g.math("POWER", g.math("ABSOLUTE", N.x) + 1e-4, 4.0), g.math("POWER", g.math("ABSOLUTE", N.z) + 1e-4, 4.0)
     wx, wz = wx / (wx + wz) * steep, wz / (wx + wz) * steep
     flat = 1.0 - steep
     close, cb = colour("rock", P.x, P.z, size["rock"], 0.5), bump("rock", P.x, P.z, size["rock"])
     beds = P.x * 0.035 + g.math("SINE", P.x * 0.037 + P.z * 0.021) * 2.6 + g.math("SINE", P.x * 0.113 - P.z * 0.087) * 1.2
     qy = P.y + beds
-    rock = close * flat + colour("cliff", P.z, qy, size["cliff"], 0.35) * wx + colour("cliff", P.x, qy, size["cliff"], 0.35) * wz
-    bx, bz = bump("cliff", P.z, qy, size["cliff"]), bump("cliff", P.x, qy, size["cliff"])
+    # each course lies its own way along, or the scan's cracks line up from foot to crest
+    course = g.math("FLOOR", qy * (1 / size["cliff"]))
+    along = g.math("FRACT", g.math("SINE", course * 12.9898) * 43758.5453) * size["cliff"]
+    qx, qz = P.x + along, P.z + along
+    rock = close * flat + colour("cliff", qz, qy, size["cliff"], 0.35) * wx + colour("cliff", qx, qy, size["cliff"], 0.35) * wz
+    bx, bz = bump("cliff", qz, qy, size["cliff"]), bump("cliff", qx, qy, size["cliff"])
     rock_n = g.vec(cb.x, 0.0, cb.y) * (flat * 0.8) + g.vec(0.0, bx.y, bx.x) * (wx * 1.5) + g.vec(bz.x, bz.y, 0.0) * (wz * 1.5)
 
     r = g.step(0.25, 0.75, rock_w + (g.lum(rock) - g.lum(soft)) * 0.22)
@@ -171,11 +175,13 @@ def leaf_material(kind, look):
     leaf, alpha = g.image(scan("foliage"), g.vec(uv.x, 1.0 - uv.y), clip=True)
     tone = g.vmath("DOT_PRODUCT", leaf, (0.25, 0.65, 0.1))
     if kind.startswith("grass"):
-        leaf = g.mix(g.vec(tone, tone, tone), (1.0, 1.0, 1.0), 0.62) * tuple(look["straw"])
+        # summer straw: the scan lends its light and dark, and a tuft is darker at its foot
+        height = g.step(0.0, 0.5, g.attribute("tall", vector=False))
+        leaf = g.mix(g.vec(tone, tone, tone), (1.0, 1.0, 1.0), 0.4) * g.mix((0.8, 0.8, 0.7), (2.1, 1.9, 1.45), height) * tuple(look["straw"])
     else:
         leaf = g.mix(leaf, g.vec(tone * 1.35, tone * 1.05, tone * 0.58), look["foliage"][kind]["dry"])
     # a card takes the light on whichever side it falls; upright blades catch less of it than the ground they cover
-    colour = g.attribute("Col") * g.mix(leaf, (1.0, 1.0, 1.0), solid) * (1.7 if kind.startswith("grass") else 1.0)
+    colour = g.attribute("Col") * g.mix(leaf, (1.0, 1.0, 1.0), solid) * (1.3 if kind.startswith("grass") else 1.0)
     nt = mat.node_tree
     nt.nodes.remove(bsdf)
     front, back, clear = g.node("ShaderNodeBsdfDiffuse"), g.node("ShaderNodeBsdfTranslucent"), g.node("ShaderNodeBsdfTransparent")
@@ -191,14 +197,14 @@ def leaf_material(kind, look):
     return mat
 
 
-def painted_material(name, roughness=0.95, opacity=1.0, metallic=0.0):
-    """The mesh's own colours, plainly"""
+def painted_material(name, roughness=0.95, opacity=1.0, metallic=0.0, fades=False):
+    """The mesh's own colours, plainly; `fades`: by the mesh's own `alpha` too"""
     mat, g, bsdf, new = material(name)
     if new:
         g.feed(bsdf.inputs["Base Color"], g.attribute("Col"))
         bsdf.inputs["Roughness"].default_value = roughness
         bsdf.inputs["Metallic"].default_value = metallic
-        bsdf.inputs["Alpha"].default_value = opacity
+        g.feed(bsdf.inputs["Alpha"], g.attribute("alpha", vector=False) * opacity if fades else opacity)
         bsdf.inputs["Specular IOR Level"].default_value = 0.5 if roughness < 0.5 else 0.2
     return mat
 
@@ -230,20 +236,24 @@ def water_material(data):
     P, _ = g.geometry()
     far = g.eye_distance()
 
-    def slope(c, s, size, drift):
+    def slope(c, s, size, drift, bend=None):
         u, v = P.x * c + P.z * s, P.z * c - P.x * s
+        if bend:
+            u, v = u + bend[0], v + bend[1]
         at = g.image(tile, g.vec((u + t * drift[0]) * (1 / size), (v + t * drift[1]) * (1 / size)))[0]
         return at.x * 2.0 - 1.0, at.y * 2.0 - 1.0
 
+    # the breeze lies in patches
+    g1 = g.image(tile, g.vec(P.z * (1 / 1370) + t * 0.0009, P.x * (1 / 1370) + t * 0.0004))[0]
+    g2 = g.image(tile, g.vec(P.x * (1 / 610) - t * 0.0011, P.z * (1 / 610) - t * 0.0005))[0]
+    gust, across = g1.x + g2.y, g1.y + g2.x
     # waves smaller than a pixel only shimmer: each size stills as it recedes
     parts = [
         (slope(0.939, 0.343, 11.0, (0.55, 0.35)), 0.10, 90, 420),
-        (slope(-0.323, 0.946, 27.0, (-0.4, 0.7)), 0.11, 220, 1000),
-        (slope(0.8, 0.6, 83.0, (1.1, 0.5)), 0.10, 700, 3200),
+        (slope(-0.323, 0.946, 27.0, (-0.4, 0.7), ((across - 1.0) * 9.0, (gust - 1.0) * 9.0)), 0.11, 160, 700),
+        (slope(0.8, 0.6, 83.0, (1.1, 0.5), ((gust - 1.0) * 22.0, (across - 1.0) * 22.0)), 0.10, 250, 1300),
         (slope(0.362, 0.932, 390.0, (1.9, 1.2)), 0.05, 3000, 14000),
     ]
-    # the breeze lies in patches
-    gust = g.image(tile, g.vec(P.z * (1 / 1370) + t * 0.0009, P.x * (1 / 1370) + t * 0.0004))[0].x + g.image(tile, g.vec(P.x * (1 / 610) - t * 0.0011, P.z * (1 / 610) - t * 0.0005))[0].y
     breeze = g.step(0.72, 1.28, gust) * 1.1 + 0.45
     sx = sz = 0.0
     for (a, b), size, near, gone in parts:

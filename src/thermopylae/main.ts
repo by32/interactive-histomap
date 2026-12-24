@@ -34,6 +34,7 @@ import {
   buildModernCoastGhost,
   buildSky,
   buildPath,
+  PATH_OPACITY,
   buildSprings,
   LIGHTS, cloudLight,
   lerpPreset,
@@ -204,7 +205,6 @@ function applyLight(p: LightPreset) {
   fog.color.copy(p.fog)
   fog.near = p.fogNear
   fog.far = p.fogFar
-  armies.torchLight.value = p.fires
 }
 
 /* ---------- camera tour ---------- */
@@ -336,7 +336,7 @@ function go(i: number, fly = true) {
   const pm = path.material as THREE.MeshStandardMaterial
   // the step about the path shows it plainly; elsewhere it is a faint worn track
   pm.emissiveIntensity = stage.path ? 0.6 : 0
-  pm.opacity = stage.path ? 0.9 : 0.45
+  pm.opacity = stage.path ? 0.9 : PATH_OPACITY
   if (fly) flyTo(stage)
   autoTimer = 0
   document.body.dataset.stage = stage.id
@@ -595,7 +595,7 @@ function enterFilm(time = 0, play = true) {
   filmPanel.hidden = false
   const material = path.material as THREE.MeshStandardMaterial
   material.emissiveIntensity = 0
-  material.opacity = .45
+  material.opacity = PATH_OPACITY
   // Reduced-motion mode uses the existing overview while the viewer controls the camera.
   if (!followCamera) {
     resolve(STAGES[0].camera.pos, camera.position)
@@ -769,7 +769,8 @@ function frame() {
     if (!filmActive) battleEffects.sample((STAGES[current]?.moment ?? 0) + armies.sinceArrival, armies.settled && STAGES[current]?.moment !== undefined, camera.position)
     effects.sample({
       time, film: filmActive, scene: `${current}${armies.settled}`, eye: camera.position, target: controls.target, fires: lightNow.fires,
-    }, lightNow, 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight)
+      pixel: 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight,
+    }, lightNow)
     focusLight(sun, controls.target, camera.position, lightNow)
     // High above the pass, a near plane of 2 m leaves the depth buffer too coarse
     // to tell the sea from the beach: the waterline crept up and down the sand.

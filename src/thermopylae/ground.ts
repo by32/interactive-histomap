@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { fbm, smooth, shoreline, stripZ, KOLONOS } from './terrain'
+import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
 
 /**
  * What lies on the ground: how much bare rock and how much worn earth or
@@ -91,6 +92,7 @@ const GLSL_COMMON = `
     if (frugal > .5 || groundFar > size * ${f(TILE_FADE[1])}) return vec2(0.0);
     return textureGrad(map, p / size, dx / size, dy / size).rg * 2.0 - 1.0;
   }
+  float courseShift(float y) { return ${f(GROUND_LAYERS.cliff)} * fract(sin(floor(y / ${f(GROUND_LAYERS.cliff)}) * 12.9898) * 43758.5453); }
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 `
 const GLSL_COLOUR = `
@@ -116,7 +118,7 @@ const GLSL_COLOUR = `
     }
     if (rockW > .07) {
       // the bedded face where it is steep; on the slopes above, broken rock seen from overhead
-      float steep = smoothstep(${f(STEEP[0])}, ${f(STEEP[1])}, N.y);
+      float steep = 1.0 - smoothstep(${f(STEEP[1])}, ${f(STEEP[0])}, N.y);
       vec2 w = pow(abs(N.xz) + 1e-4, vec2(4.0)); w /= w.x + w.y; w *= steep;
       if (steep < .98) {
         vec3 close = tileColour(rockMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.rock)}, .5);
@@ -125,6 +127,8 @@ const GLSL_COLOUR = `
       } else rock = vec3(0.0);
       // the beds dip gently east, as the crags in the terrain do, and buckle on the way
       vec3 Q = vec3(P.x, P.y + ${GLSL_BEDS('P')}, P.z);
+      // and each course of them lies its own way along, or the scan's cracks line up from foot to crest
+      Q.xz += courseShift(Q.y);
       vec3 dQx = vec3(dPx.x, dPx.y + .035 * dPx.x, dPx.z), dQy = vec3(dPy.x, dPy.y + .035 * dPy.x, dPy.z);
       if (w.x > .02) {
         rock += tileColour(cliffMap, Q.zy, dQx.zy, dQy.zy, ${f(GROUND_LAYERS.cliff)}, .35) * w.x;
@@ -155,12 +159,12 @@ export const shadowReach = { value: 1 }
 export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { shadowReach, frugal: frugalGround })
+    Object.assign(shader.uniforms, uniforms, FIRELIGHT, { shadowReach, frugal: frugalGround })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 cover;\nvarying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal); vCover = cover;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float shadowReach;\n${GLSL_COMMON}`)
+      .replace('#include <common>', `#include <common>\nuniform float shadowReach;\n${GLSL_COMMON}${GLSL_FIRELIGHT}`)
       // The mountain casts no shadow, so nothing stops a column on the ridge from
       // striping the hill across the valley: only what stands close by shades the ground.
       .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );', `
@@ -171,8 +175,9 @@ export function groundMaterial() {
       .replace('#include <color_fragment>', `#include <color_fragment>\n${GLSL_COLOUR}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(normalize(vGroundNormal) + groundOffset), 0.0)).xyz);`)
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vGround);\n#include <opaque_fragment>')
   }
-  material.customProgramCacheKey = () => 'scanned-ground-v5'
+  material.customProgramCacheKey = () => 'scanned-ground-v7'
   return material
 }
 
@@ -180,6 +185,7 @@ export function groundMaterial() {
 export function stoneMaterial(color: number, size = 1.6) {
   const material = new THREE.MeshStandardMaterial({ color, roughness: 0.95 })
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, FIRELIGHT)
     shader.uniforms.rockMap = uniforms.rockMap
     shader.uniforms.rockBump = uniforms.rockBump
     shader.vertexShader = shader.vertexShader
@@ -194,12 +200,13 @@ export function stoneMaterial(color: number, size = 1.6) {
         #endif
         vStone = (modelMatrix * stoneAt).xyz;`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vStone; varying vec3 vStoneNormal; varying float vShade;\nuniform sampler2D rockMap, rockBump;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vStone; varying vec3 vStoneNormal; varying float vShade;\nuniform sampler2D rockMap, rockBump;${GLSL_FIRELIGHT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 sw = pow(abs(normalize(vStoneNormal)), vec3(4.0)); sw /= sw.x + sw.y + sw.z;
         vec3 sp = vStone / ${f(size)};
         diffuseColor.rgb *= vShade * 2.0 * (texture2D(rockMap, sp.zy).rgb * sw.x + texture2D(rockMap, sp.xz).rgb * sw.y + texture2D(rockMap, sp.xy).rgb * sw.z);`)
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vStone);\n#include <opaque_fragment>')
   }
-  material.customProgramCacheKey = () => `stone-v1-${size}`
+  material.customProgramCacheKey = () => `stone-v2-${size}`
   return material
 }

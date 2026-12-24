@@ -1,8 +1,11 @@
 import * as THREE from 'three'
 import { FILM_CHAPTERS, UNIT_KEYS } from './film'
 import { pathAt } from './units'
-import { heightAt, stripZ } from './terrain'
+import { heightAt, drawnHeight, stripZ } from './terrain'
 import { interval, smoothstep, clampTime, FILM_DURATION } from './timeline'
+
+/** the higher of the ground's smooth shape and the mesh that draws it */
+const ground = (x: number, z: number) => Math.max(heightAt(x, z), drawnHeight(x, z))
 
 /** Grounded, authored shots for the complete battle, sampled from the shared clock. */
 export class FilmCamera {
@@ -39,7 +42,9 @@ export class FilmCamera {
       const mountainShot = chapter - 4
       // Follow a real part of the column rather than an empty point on the map.
       pathAt(Math.max(0, head - (mountainShot === 1 ? .10 : .025)), target, this.direction)
-      target.y = heightAt(target.x, target.z) + 2.4
+      // the men stand on the mesh's flat facets: eased over a few steps, so the view never jolts from one to the next
+      target.y = 2.4
+      for (const along of [-12, -6, 0, 6, 12]) target.y += drawnHeight(target.x + this.direction.x * along, target.z + this.direction.z * along) / 5
       const side = mountainShot === 0 ? 27 + eased * 18 : mountainShot === 1 ? 170 + eased * 140 : 60 - eased * 18
       const behind = mountainShot === 0 ? -23 + eased * 28 : mountainShot === 1 ? 100 - eased * 180 : 22
       const lift = mountainShot === 0 ? 11 + eased * 8 : mountainShot === 1 ? 150 + eased * 110 : 35 - eased * 11
@@ -77,11 +82,11 @@ export class FilmCamera {
       position.set(430+eased*700,target.y+75+eased*690,-340-eased*1150)
     }
     const horizontal=Math.hypot(target.x-position.x,target.z-position.z)
-    position.y=Math.max(position.y,heightAt(position.x,position.z)+5.5,target.y+horizontal*.04)
+    position.y=Math.max(position.y,ground(position.x,position.z)+5.5,target.y+horizontal*.04)
     for(let i=1;i<64;i++) {
       const f=i/64
       const x=THREE.MathUtils.lerp(position.x,target.x,f), z=THREE.MathUtils.lerp(position.z,target.z,f)
-      position.y=Math.max(position.y,(heightAt(x,z)+1.3-target.y*f)/(1-f))
+      position.y=Math.max(position.y,(ground(x,z)+1.3-target.y*f)/(1-f))
     }
   }
 }

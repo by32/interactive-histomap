@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { EXTENT, heightAt, slopeAt, shoreline, cliffFoot, stripZ, fbm, smooth, KOLONOS } from './terrain'
+import { EXTENT, heightAt, drawnHeight, slopeAt, shoreline, cliffFoot, stripZ, fbm, smooth, KOLONOS } from './terrain'
 import { coverAt } from './ground'
 import { FilmCamera } from './film-camera'
 import { FILM_DURATION } from './timeline'
+import { anopaea } from './units'
 
 /**
  * Where every tree, shrub, stone and tuft of grass stands. Pure data from fixed
@@ -65,15 +66,29 @@ function inShot(lines: number[], x: number, y: number, z: number, tall: number) 
   return false
 }
 
+/** whether something would grow within `clear` metres of the track over the mountain, where the column marches */
+function onPath(x: number, z: number, clear: number) {
+  if (!trackside) {
+    trackside = new Set()
+    for (const p of anopaea.points) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) trackside.add(cellOf(p.x + i * CELL, p.z + j * CELL))
+  }
+  // the track's points lie 4 m apart
+  return trackside.has(cellOf(x, z)) && anopaea.points.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (clear + 2) ** 2)
+}
+const CELL = 8
+const cellOf = (x: number, z: number) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)
+let trackside: Set<number> | null = null
+
 /** the oak wood on the mountain and the scattered trees below it */
 export function trees(): Scatter {
   const rnd = mulberry(4242)
   const out = new Placer()
   const lines = sightlines()
-  const plant = (x: number, z: number, y: number, size: number) => {
+  const plant = (x: number, z: number, size: number) => {
     const wide = size * (0.9 + rnd() * 0.3)
     // the scans stand about five metres tall
-    out.put(rnd() < 0.55 ? 'tree1' : 'tree2', x, y - 0.25 * size, z, rnd() * Math.PI * 2, wide, size * (0.85 + rnd() * 0.35), wide)
+    const kind = rnd() < 0.55 ? 'tree1' : 'tree2', turn = rnd() * Math.PI * 2, tall = size * (0.85 + rnd() * 0.35)
+    if (!onPath(x, z, 6)) out.put(kind, x, drawnHeight(x, z) - 0.25 * size, z, turn, wide, tall, wide)
   }
   let placed = 0
   for (let k = 0; k < 126000 && placed < 4400; k++) {
@@ -86,7 +101,7 @@ export function trees(): Scatter {
     const nearPath = Math.abs(z - 1350) < 260 ? 1 : 0.35
     if (rnd() > nearPath * smooth(0.25, 0.75, fbm(x * 0.004, z * 0.004, 2)) * 1.25) continue
     if (inShot(lines, x, y, z, 11)) continue
-    plant(x, z, y, 1.35 + rnd() * 1.0)
+    plant(x, z, 1.35 + rnd() * 1.0)
     placed++
   }
   // wild olive and oak at the foot of the slope, never out where men stand
@@ -97,7 +112,7 @@ export function trees(): Scatter {
     if (y > 110 || slopeAt(x, z, 6) > 0.62) continue
     if (rnd() > 0.3 + 0.7 * smooth(0.4, 0.65, fbm(x * 0.009, z * 0.009 + 5, 2))) continue
     if (inShot(lines, x, y, z, 7)) continue
-    plant(x, z, y, 0.7 + rnd() * 0.75)
+    plant(x, z, 0.7 + rnd() * 0.75)
   }
   return out.done()
 }
@@ -119,7 +134,8 @@ export function shrubs(): Scatter {
     if (rnd() > smooth(0.3, 0.62, fbm(x * 0.016, z * 0.016 + 11, 2)) + 0.12) continue
     const size = (0.7 + rnd() ** 2 * 2.1) * (d < 4 ? 0.55 : 1)
     if (inShot(lines, x, y, z, size * 1.1)) continue
-    out.put('shrub', x, y - 0.12 * size, z, rnd() * Math.PI * 2, size, size * (0.65 + rnd() * 0.45), size)
+    const turn = rnd() * Math.PI * 2, tall = size * (0.65 + rnd() * 0.45)
+    if (!onPath(x, z, 3)) out.put('shrub', x, drawnHeight(x, z) - 0.12 * size, z, turn, size, tall, size)
     placed++
   }
   return out.done()
@@ -132,7 +148,7 @@ export function stones(): Scatter {
   const rnd = mulberry(115)
   const out = new Placer()
   const drop = (x: number, z: number, size: number) => {
-    const y = heightAt(x, z)
+    const y = drawnHeight(x, z)
     out.put(`rock${1 + Math.floor(rnd() * ROCKS)}`, x, y - size * (0.1 + rnd() * 0.12), z, rnd() * Math.PI * 2,
       size, size * (0.75 + rnd() * 0.5), size * (0.75 + rnd() * 0.5), rnd() * 0.35, rnd() * Math.PI * 2)
   }
@@ -178,15 +194,16 @@ function plantTile(out: Placer, tx: number, tz: number) {
   for (let k = 0; k < 90; k++) {
     const x = (tx + rnd()) * GRASS_TILE, z = (tz + rnd()) * GRASS_TILE
     const pick = rnd(), turn = rnd() * Math.PI * 2, size = rnd(), kind = rnd()
-    const y = heightAt(x, z)
+    // clumped, thinning out into earth and rock; the cheap tests first
+    const clump = smooth(0.3, 0.6, fbm(x * 0.13, z * 0.13, 2))
+    if (pick > clump) continue
+    const y = drawnHeight(x, z)
     if (y < 1.7 || y > 700) continue
     coverAt(x, z, y, slopeAt(x, z, 3), cover)
-    // clumped, thinning out into earth and rock
-    const grow = (1 - 0.9 * cover.dirt) * (1 - cover.rock) * smooth(0.3, 0.6, fbm(x * 0.13, z * 0.13, 2))
-    if (pick > grow) continue
+    if (pick > (1 - 0.9 * cover.dirt) * (1 - cover.rock) * clump) continue
     // the men are drawn larger than life, and the grass with them
     const s = 0.8 + size * size * 0.95
-    out.put(kind < 0.8 ? 'grass1' : 'grass2', x, y - 0.03, z, turn, s, s * (0.75 + kind * 0.5), s)
+    out.put('grass1', x, y - 0.03, z, turn, s, s * (0.75 + kind * 0.5), s)
     n++
   }
   return n
@@ -242,8 +259,8 @@ export function camps() {
       stood.push(x, z)
       const turn = Math.round(rnd() * 4) * Math.PI / 4 + (rnd() - 0.5) * 0.5
       const s = 0.85 + rnd() * 0.45
-      out.put('tent', x, heightAt(x, z), z, turn, s, s * (0.9 + rnd() * 0.2), s * (0.9 + rnd() * 0.5))
-      if (k % 3 === 0) fires.push(x + Math.sin(turn) * 6.5, heightAt(x + Math.sin(turn) * 6.5, z + Math.cos(turn) * 6.5), z + Math.cos(turn) * 6.5)
+      out.put('tent', x, drawnHeight(x, z), z, turn, s, s * (0.9 + rnd() * 0.2), s * (0.9 + rnd() * 0.5))
+      if (k % 3 === 0) fires.push(x + Math.sin(turn) * 6.5, drawnHeight(x + Math.sin(turn) * 6.5, z + Math.cos(turn) * 6.5), z + Math.cos(turn) * 6.5)
     }
   }
   return { tents: out.done().tent, fires: new Float32Array(fires) }

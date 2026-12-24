@@ -15,6 +15,7 @@ import numpy as np
 EXPOSURE = 1.3  # main.ts toneMappingExposure
 BLOOM = (0.19, 0.5, 1.05)  # main.ts UnrealBloomPass: strength, radius, threshold
 DUST, SMOKE = 0, 1
+FLAME = 5  # effects.ts FLAME_STRIDE: x, y, z, height, the fire's own number
 
 
 # ---------- files ----------
@@ -217,39 +218,45 @@ def _noise(x, y):
 def flames(image, depth, rows, view, time, strength):
     """effects.ts' flames: a licking tongue near by, a point of light far off"""
     rows = rows[np.argsort(-np.linalg.norm(rows[:, :3] - view.eye, axis=1))].astype(np.float64)
-    for x, y, z, tall in rows:
+    # a point a pixel or two wide is not cut by a single sample of the head before it
+    past = around(depth) if len(rows) else depth
+    for x, y, z, tall, seed in rows:
         c = view.to_camera((x, y + tall * 0.5, z))
         d = -c[2]
         if d < 2:
             continue
-        least = d * view.pixel * 3.2
-        size = max(tall, least)
-        far = float(smoothstep(tall * 0.5, tall * 2.0, least))
-        reach = 4.0 + (2.0 - 4.0) * far
-        at = view.card(c, size * reach * 0.5)
+        pixels = tall / (d * view.pixel)
+        far = 1 - float(smoothstep(3.0, 8.0, pixels))
+        core = max(tall * 0.26, d * view.pixel * 1.1)
+        dim = (0.35 + 1.0 * seed) * (0.55 + 0.45 * float(smoothstep(0.8, 4.0, pixels)))
+        reach = max(tall * 2 if far < 0.999 else 0.0, core * 4)
+        c = c - c / np.linalg.norm(c) * 1.2 * far
+        d = -c[2]
+        at = view.card(c, reach)
         if at is None:
             continue
         where, qx, qy = at
-        seen = depth[where] > d
+        seen = (past if far > 0.5 else depth)[where] > d
         if not seen.any():
             continue
-        ax, ay = qx * 0.5 * reach, qy * 0.5 * reach
-        seed = float(np.modf(abs(math.sin(math.floor(x * 0.5 + tall * 7) * 12.9898 + math.floor(z * 0.5 + tall * 7) * 78.233)) * 43758.5453)[0])
+        ax, ay, r = qx * reach / tall, qy * reach / tall, np.sqrt(qx * qx + qy * qy) * reach / core
         t = time * 2.2 + seed * 50
         v = ay + 0.5
         bx = ax + (_noise(np.full_like(v, seed * 9), v * 2.6 - t * 1.7) - 0.5) * 0.42 * smoothstep(0, 1, v)
         lick = v + (_noise(bx * 5 + seed * 7, v * 3 - t * 2.4) - 0.5) * 0.5
         w = 0.27 * np.sqrt(np.clip(v * 5, 0, 1)) * (1 - smoothstep(0.15, 1.0, lick))
         body = (1 - smoothstep(w * 0.35, w + 0.001, np.abs(bx))) * (w > 0.001) * (1 - far)
-        r = np.sqrt(ax * ax + (ay + 0.12) ** 2)
         flicker = 0.86 + 0.14 * float(_noise(np.float64(t * 3), np.float64(seed * 9)))
-        halo = np.maximum(0, 1 - r / 1.9) ** 3 * 0.16 * (1 - far)
-        dot = np.maximum(0, 1 - r) ** 1.5 * far
+        halo = np.maximum(0, 1 - np.sqrt(ax * ax + (ay + 0.12) ** 2) / 1.9) ** 3 * 0.16 * (1 - far)
+        glow = np.maximum(0, 1 - r / 4) ** 3 * 0.12 * far
+        s = ((qx * qx) * 1.5 + (qy * qy) * 0.7) * (reach / core) ** 2
+        heart, edge = np.exp(-s * 2.6) * far, np.exp(-s * 1.1) * far
         heat = smoothstep(0.0, 0.8, body * (1.2 - v * 0.8))[..., None]
         hot = np.array((1.0, 0.22, 0.03)) * (1 - heat) + np.array((1.0, 0.78, 0.34)) * heat
-        colour = hot * body[..., None] * 2.3 + np.array((1.0, 0.42, 0.12)) * halo[..., None] + np.array((1.0, 0.55, 0.2)) * dot[..., None] * 1.25
+        colour = (hot * body[..., None] * 2.3 + np.array((1.0, 0.42, 0.12)) * (halo + glow * dim)[..., None]
+                  + (np.array((1.0, 0.34, 0.07)) * edge[..., None] * 1.5 + np.array((1.0, 0.62, 0.26)) * heart[..., None] * 4.0) * dim)
         seen = seen * float(smoothstep(0.0, 0.5, tall))
-        a = np.clip(body * 0.85 + dot * 0.8, 0, 1) * strength * seen
+        a = np.clip(body * 0.85 + edge * 0.8, 0, 1) * strength * seen
         image[where] = image[where] * (1 - a[..., None]).astype(np.float32) + (colour * flicker * strength * seen[..., None]).astype(np.float32)
 
 
@@ -330,7 +337,7 @@ class Finisher:
         view = View(moment["eye"], moment["target"], self.fov, depth.shape[1], depth.shape[0])
         image = haze(rgb("Combined"), ch[f"{layer}Mist.Z"], ch[f"{layer}Combined.A"], depth, rgb("Env"), light, view).astype(np.float32)
         puffs(image, depth, moment["puffs"].reshape(-1, 8), view, light, self.sheets)
-        flames(image, depth, moment["flames"].reshape(-1, 4), view, moment["time"], max(0.5, light["fires"]))
+        flames(image, depth, moment["flames"].reshape(-1, FLAME), view, moment["time"], max(0.5, light["fires"]))
         picture = grade(agx(bloom(np.maximum(image, 0))))
         write_png(out, picture, bits)
         return picture
