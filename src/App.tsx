@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from './store'
 import { useOrientation } from './lib/useOrientation'
-import type { EntityIndex, Timeline } from './types'
+import { loadBoot } from './data/loader'
 import Header from './components/Header'
 import MapView from './components/MapView'
 import RibbonPanel from './components/RibbonPanel'
@@ -9,6 +9,8 @@ import InfoPanel from './components/InfoPanel'
 import AboutModal from './components/AboutModal'
 import Tooltip from './components/Tooltip'
 import { initUrlState, syncUrlState } from './lib/urlState'
+import { zoomBy } from './lib/zoom'
+import { nextYear, prevYear } from './lib/time'
 
 const DEFAULT_RIBBON_W = 330
 const DEFAULT_RIBBON_H = 250
@@ -55,17 +57,11 @@ export default function App() {
   }
 
   useEffect(() => {
-    const base = import.meta.env.BASE_URL
-    Promise.all([
-      fetch(`${base}data/timeline.json`).then((r) => r.json() as Promise<Timeline>),
-      fetch(`${base}data/entities.json`).then((r) => r.json() as Promise<EntityIndex>),
-    ])
-      .then(([timeline, entities]) => {
-        useStore.getState().setData(timeline, entities)
-        // open where the 1931 original does unless the URL pins a year;
-        // deep time (back to 10,000 BC) is a scrub away
-        if (!new URLSearchParams(location.hash.slice(1)).has('y'))
-          useStore.getState().setYearIndex(Math.max(0, timeline.years.indexOf(-2000)))
+    loadBoot()
+      .then(([timeline, entities, polities]) => {
+        // opens where the 1931 original does (the store's default year) unless
+        // the URL pins one; deep time, back to 10,000 BC, is a scrub away
+        useStore.getState().setData(timeline, entities, polities)
         initUrlState()
         return syncUrlState()
       })
@@ -78,9 +74,16 @@ export default function App() {
       // leave focused controls alone: Space on a button must not also toggle playback
       if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(target.tagName) || target.isContentEditable)
         return
-      const { stepYear, togglePlay } = useStore.getState()
-      if (e.key === 'ArrowLeft') stepYear(-1)
-      else if (e.key === 'ArrowRight') stepYear(1)
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const { step, year, setYear, setPlaying, togglePlay } = useStore.getState()
+      const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+      if (delta && e.shiftKey) {
+        // Shift moves a single year, whether or not anything changed in it
+        setPlaying(false)
+        setYear(delta < 0 ? prevYear(year) : nextYear(year))
+      } else if (delta) step(delta as 1 | -1)
+      else if (e.key === '+' || e.key === '=') zoomBy(2)
+      else if (e.key === '-') zoomBy(0.5)
       else if (e.key === ' ') {
         e.preventDefault()
         togglePlay()

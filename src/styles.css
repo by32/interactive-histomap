@@ -251,23 +251,18 @@ a.about-btn {
   background: var(--panel);
   container-type: inline-size;
 }
-/* narrow panel: drop the caption instead of truncating it */
-@container (max-width: 330px) {
-  .ribbon-title {
-    display: none;
-  }
-}
 
 .ribbon-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 6px 4px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--ink-hairline);
 }
 
 .ribbon-title {
+  margin-right: auto;
   font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -279,8 +274,51 @@ a.about-btn {
 
 .time-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+.view-toggles {
+  display: flex;
+  gap: 4px;
+}
+.hatch-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.hatch-swatch {
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 2px;
+}
+.hatch-toggle.on .hatch-swatch {
+  background: repeating-linear-gradient(135deg, var(--ink-soft) 0 1.2px, transparent 1.2px 3.5px);
+}
+.ctrl-group {
+  display: flex;
+  gap: 2px;
+}
+.year-box {
+  width: 74px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.year-box:focus {
+  outline: none;
+  border-color: var(--ink-soft);
+}
+.year-box.invalid {
+  border-color: var(--accent);
 }
 
 .ctrl-btn {
@@ -296,6 +334,10 @@ a.about-btn {
 .ctrl-btn:hover {
   border-color: var(--ink-soft);
 }
+.ctrl-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .play-btn {
   font-size: 11px;
 }
@@ -309,7 +351,8 @@ a.about-btn {
   color: var(--ink-soft);
 }
 
-.scale-toggle {
+.scale-toggle,
+.hatch-toggle {
   font-size: 11px;
   color: var(--ink-soft);
   border: 1px solid var(--ink-faint);
@@ -317,7 +360,8 @@ a.about-btn {
   padding: 5px 8px;
   white-space: nowrap;
 }
-.scale-toggle.compressed {
+.scale-toggle.compressed,
+.hatch-toggle.on {
   background: var(--parchment-deep);
   color: var(--ink);
 }
@@ -329,28 +373,79 @@ a.about-btn {
   position: relative;
 }
 
+.ribbon-canvas {
+  position: absolute;
+  inset: 0;
+}
 .ribbon {
   display: block;
+  position: relative;
   touch-action: none;
   cursor: crosshair;
   user-select: none;
 }
 
+/* the band under the pointer or selected; the bands themselves are on the canvas */
 .stream {
-  stroke: rgba(58, 50, 38, 0.28);
-  stroke-width: 0.4;
-  transition: opacity 0.15s ease;
+  fill: none;
+  stroke: var(--ink);
+  pointer-events: none;
 }
 .stream.active {
-  stroke: var(--ink);
   stroke-width: 1;
 }
 .stream.selected {
-  stroke: var(--ink);
   stroke-width: 1.4;
 }
-.ribbon[data-has-selection] .stream:not(.selected):not(.active) {
-  opacity: 0.4;
+
+.overview {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid var(--ink-hairline);
+  border-radius: 2px;
+  touch-action: none;
+}
+.overview canvas {
+  display: block;
+  opacity: 0.85;
+}
+.overview.zoomed {
+  cursor: grab;
+}
+.overview.zoomed canvas {
+  opacity: 0.5;
+}
+.overview.zoomed:active {
+  cursor: grabbing;
+}
+/* a wider invisible target: the strip itself is only 9px across */
+.overview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.overview.v::after {
+  inset: 0 -5px 0 -2px;
+}
+.overview.h::after {
+  inset: -2px 0 -4px;
+}
+.overview-window {
+  position: absolute;
+  inset: 0 auto auto 0;
+  min-width: 6px;
+  min-height: 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: rgba(249, 243, 228, 0.35);
+}
+.overview.v .overview-window {
+  width: calc(100% + 2px);
+  margin-left: -1px;
+}
+.overview.h .overview-window {
+  height: calc(100% + 2px);
+  margin-top: -1px;
 }
 
 .stream-labels {
@@ -368,15 +463,6 @@ a.about-btn {
 }
 .ribbon[data-has-selection] .stream-label.selected-label {
   opacity: 1;
-}
-
-.dividers {
-  pointer-events: none;
-}
-.dividers path {
-  fill: none;
-  stroke: rgba(58, 50, 38, 0.4);
-  stroke-width: 0.9;
 }
 
 .tick-line {
@@ -455,6 +541,26 @@ a.about-btn {
 .event-dot:hover {
   r: 4.5;
 }
+.event-cluster {
+  cursor: zoom-in;
+}
+.event-cluster circle {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1;
+}
+.event-cluster text {
+  fill: var(--panel);
+  font-size: 8px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.event-cluster:hover circle {
+  r: 7;
+}
+.ribbon-axis {
+  pointer-events: none;
+}
 
 .sparkline {
   display: block;
@@ -463,6 +569,34 @@ a.about-btn {
   margin-top: 10px;
   border-bottom: 1px solid var(--ink-hairline);
   cursor: crosshair;
+}
+
+.cross-check {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-hairline);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.cross-check.disputed {
+  background: repeating-linear-gradient(135deg, var(--parchment-deep) 0 5px, var(--panel) 5px 10px);
+  border-color: var(--ink-faint);
+}
+.cross-check.disputed > * {
+  background: var(--panel);
+  padding: 2px 5px;
+}
+.cross-check h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cross-check p {
+  margin: 5px 0 0;
+  line-height: 1.4;
+}
+.cross-check a {
+  color: var(--accent);
 }
 
 .info-actions {
@@ -559,6 +693,8 @@ a.about-btn {
   border-radius: 10px;
   box-shadow: var(--shadow);
   padding: 14px 16px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
 }
 
 .info-panel h2 {
@@ -631,6 +767,9 @@ a.about-btn {
 }
 .tooltip em {
   color: var(--ink-soft);
+}
+.tooltip-event + .tooltip-event {
+  margin-top: 5px;
 }
 .tooltip-sub {
   color: var(--ink-soft);
@@ -747,6 +886,12 @@ a.about-btn {
   }
   .ribbon-title {
     display: none;
+  }
+  .view-toggles {
+    order: 1;
+  }
+  .layer-chips {
+    bottom: 42px; /* clear of the source credits */
   }
 }
 

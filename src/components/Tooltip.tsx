@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
 import { formatArea, formatShare, formatYear } from '../lib/format'
+import { areaAt, inSpans, shareAt } from '../lib/time'
+
+/** a cluster lists this many events before saying how many more there are */
+const MAX_EVENTS = 5
 
 // Last known pointer position, tracked even while no tooltip is mounted: on touch
 // devices the note mounts on the tap's click, after the pointerdown has already
@@ -11,11 +15,12 @@ export default function Tooltip() {
   const ref = useRef<HTMLDivElement>(null)
   const hoveredId = useStore((s) => s.hoveredId)
   const hoveredCity = useStore((s) => s.hoveredCity)
-  const hoveredEvent = useStore((s) => s.hoveredEvent)
+  const hoveredEvents = useStore((s) => s.hoveredEvents)
+  const hoveredPolity = useStore((s) => s.hoveredPolity)
+  const polities = useStore((s) => s.polities)
   const entities = useStore((s) => s.entities)
   const timeline = useStore((s) => s.timeline)
-  const yearIndex = useStore((s) => s.yearIndex)
-  const currentFeatures = useStore((s) => s.currentFeatures)
+  const year = useStore((s) => s.year)
 
   useEffect(() => {
     const track = (e: PointerEvent) => {
@@ -51,19 +56,25 @@ export default function Tooltip() {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerdown', move)
     }
-  }, [hoveredId, hoveredCity, hoveredEvent])
+  }, [hoveredId, hoveredPolity, hoveredCity, hoveredEvents])
 
-  if (hoveredEvent) {
+  if (hoveredEvents.length) {
+    const more = hoveredEvents.length - MAX_EVENTS
     return (
       <div className="tooltip" ref={ref}>
-        <strong>
-          {hoveredEvent.k === 'battle' && '⚔ '}
-          {formatYear(hoveredEvent.y)}
-        </strong>
-        <div className="tooltip-sub">
-          {hoveredEvent.t}
-          {hoveredEvent.w && ' · click for the 3D walkthrough'}
-        </div>
+        {hoveredEvents.slice(0, MAX_EVENTS).map((ev) => (
+          <div key={`${ev.y} ${ev.t}`} className="tooltip-event">
+            <strong>
+              {ev.k === 'battle' && '⚔ '}
+              {formatYear(ev.y)}
+            </strong>
+            <div className="tooltip-sub">
+              {ev.t}
+              {hoveredEvents.length === 1 && ev.w && ' · click for the 3D walkthrough'}
+            </div>
+          </div>
+        ))}
+        {more > 0 && <div className="tooltip-sub">and {more} more · click to zoom in</div>}
       </div>
     )
   }
@@ -82,23 +93,22 @@ export default function Tooltip() {
   if (!hoveredId || !entities) return null
   const info = entities[hoveredId]
   if (!info) return null
-  const feature = currentFeatures?.get(hoveredId)
-  const share =
-    feature && info.k === 's' && timeline && timeline.stateArea[yearIndex] > 0
-      ? feature.a / timeline.stateArea[yearIndex]
-      : null
+  const km2 = timeline && inSpans(info.spans, year) ? areaAt(timeline, hoveredId, year) : 0
+  const polity = hoveredPolity === null ? undefined : polities[hoveredPolity]
 
   return (
     <div className="tooltip" ref={ref}>
       <span className="swatch" style={{ background: info.c }} />
-      <strong>{info.n}</strong>
-      {info.k === 'c' && <em> — cultural area</em>}
-      {info.k === 'u' && <em> — unclaimed</em>}
-      {feature && info.k === 's' && (
+      <strong>{polity?.name ?? info.n}</strong>
+      {info.k === 'c' && <em>, people or culture</em>}
+      {polity && polity.name !== info.n && <div className="tooltip-sub">counted under {info.n}</div>}
+      {km2 > 0 && timeline && (
         <div className="tooltip-sub">
-          {formatArea(feature.a)}
-          {share !== null && ` · ${formatShare(share)}`}
+          {formatArea(km2)} · {formatShare(shareAt(timeline, hoveredId, year))}
         </div>
+      )}
+      {!km2 && info.k === 's' && hoveredId !== '_other' && (
+        <div className="tooltip-sub">only on historical-basemaps, not counted</div>
       )}
     </div>
   )

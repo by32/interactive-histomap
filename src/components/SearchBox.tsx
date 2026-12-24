@@ -1,51 +1,90 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { formatYear } from '../lib/format'
+import { formatSpan } from '../lib/format'
+import type { EntityIndex, EntityKind, Polity } from '../types'
 
 interface Match {
+  key: string
   id: string
+  polity: number | null
   name: string
   color: string
-  kind: string
+  kind: EntityKind
   peak: number
+  /** where choosing it goes */
+  year: number
+  hint: string
 }
+
+/** everything that is ever drawn: entities, then the individual states inside them */
+function buildIndex(entities: EntityIndex, polities: Polity[]): Match[] {
+  const out: Match[] = []
+  for (const [id, e] of Object.entries(entities)) {
+    if (id === '_other') continue
+    const spans = e.spans
+    const maps = e.maps
+    if (!spans?.length && !maps?.length) continue // never drawn: its land is under another name
+    const middle = maps?.[maps.length >> 1]
+    out.push({
+      key: id,
+      id,
+      polity: null,
+      name: e.n,
+      color: e.c,
+      kind: e.k,
+      peak: e.peak,
+      year: spans?.length ? (e.peakYear ?? spans[0][0]) : middle!,
+      hint: spans?.length ? formatSpan([spans[0][0], spans[spans.length - 1][1]]) : e.k === 'c' ? 'people or culture' : 'one source only',
+    })
+  }
+  polities.forEach((p, i) => {
+    const e = entities[p.entity]
+    if (!e || p.name === e.n) return
+    out.push({
+      key: `p${i}`,
+      id: p.entity,
+      polity: i,
+      name: p.name,
+      color: e.c,
+      kind: 's',
+      peak: p.peak,
+      year: p.peakYear,
+      hint: formatSpan([p.spans[0][0], p.spans[p.spans.length - 1][1]]),
+    })
+  })
+  return out
+}
+
+/** ignore case and accents, so "sao tome" finds São Tomé */
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export default function SearchBox() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const entities = useStore((s) => s.entities)
-  const timeline = useStore((s) => s.timeline)
+  const polities = useStore((s) => s.polities)
+  const index = useMemo(
+    () => (entities ? buildIndex(entities, polities).map((m) => ({ ...m, folded: fold(m.name) })) : []),
+    [entities, polities],
+  )
 
   const matches = useMemo<Match[]>(() => {
-    if (!entities || query.trim().length < 2) return []
-    const q = query.trim().toLowerCase()
-    return Object.entries(entities)
-      .filter(([, info]) => info.n.toLowerCase().includes(q))
-      .map(([id, info]) => ({ id, name: info.n, color: info.c, kind: info.k, peak: info.peak }))
-      .sort((a, b) => (a.kind === b.kind ? b.peak - a.peak : a.kind === 's' ? -1 : 1))
-      .slice(0, 8)
-  }, [entities, query])
+    const q = fold(query.trim())
+    if (q.length < 2) return []
+    // whole-word starts first, then states before peoples, then by size
+    const rank = (m: (typeof index)[number]) => (m.folded.startsWith(q) || m.folded.includes(` ${q}`) ? 0 : 1)
+    return index
+      .filter((m) => m.folded.includes(q))
+      .sort((a, b) => rank(a) - rank(b) || (a.kind === b.kind ? b.peak - a.peak : a.kind === 's' ? -1 : 1))
+      .slice(0, 10)
+  }, [index, query])
 
-  const choose = (id: string) => {
-    const { timeline, entities, setSelected, setYearIndex, setPlaying } = useStore.getState()
-    if (!timeline || !entities) return
+  const choose = (m: Match) => {
+    const { setSelected, setYear, setPlaying } = useStore.getState()
     setPlaying(false)
-    setSelected(id)
-    // jump to the entity's peak snapshot (streams) or the middle of its presence
-    const series = timeline.series[id]
-    let target: number | undefined
-    if (series) {
-      let best = -1
-      series.forEach((v, i) => {
-        if (v > (series[best] ?? -1)) best = i
-      })
-      if (best >= 0 && series[best] > 0) target = best
-    } else {
-      const present = entities[id]?.present
-      if (present?.length) target = present[Math.floor(present.length / 2)]
-    }
-    if (target !== undefined) setYearIndex(target)
+    setYear(m.year)
+    setSelected(m.id, m.polity)
     setQuery('')
     setOpen(false)
     inputRef.current?.blur()
@@ -65,7 +104,7 @@ export default function SearchBox() {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && matches[0]) choose(matches[0].id)
+          if (e.key === 'Enter' && matches[0]) choose(matches[0])
           if (e.key === 'Escape') {
             setQuery('')
             setOpen(false)
@@ -76,21 +115,11 @@ export default function SearchBox() {
       {open && matches.length > 0 && (
         <ul className="search-results" role="listbox">
           {matches.map((m) => (
-            <li key={m.id}>
-              <button onMouseDown={(e) => e.preventDefault()} onClick={() => choose(m.id)}>
+            <li key={m.key}>
+              <button onMouseDown={(e) => e.preventDefault()} onClick={() => choose(m)}>
                 <span className="swatch" style={{ background: m.color }} />
                 <span className="name">{m.name}</span>
-                {m.kind !== 's' && <span className="kind-hint">cultural area</span>}
-                {m.kind === 's' && timeline && (
-                  <span className="kind-hint">
-                    {(() => {
-                      const present = useStore.getState().entities?.[m.id]?.present
-                      return present?.length
-                        ? `${formatYear(timeline.years[present[0]])} – ${formatYear(timeline.years[present[present.length - 1]])}`
-                        : ''
-                    })()}
-                  </span>
-                )}
+                <span className="kind-hint">{m.hint}</span>
               </button>
             </li>
           ))}

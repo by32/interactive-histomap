@@ -152,7 +152,7 @@ for (const r of rows) {
     polities.set(k, p)
   }
   p.spans.push([r.from, r.to])
-  p.peak = Math.max(p.peak, r.km2)
+  if (r.km2 > p.peak) Object.assign(p, { peak: r.km2, peakYear: r.from })
   p.part ??= r.part
   r.polity = p
 }
@@ -291,22 +291,33 @@ const colorOf = (id, kind, family) =>
   : pick(curation.neutrals, id))
 
 // ---- gaps: a band that stops and starts again must say why ---------------
+const holderAt = (mark, cells, year) => {
+  const land = new Map()
+  for (const r of rows)
+    if (r.from <= year && r.to >= year)
+      eachCell(r.geometry, (c, row) => {
+        if (mark[c]) land.set(r.eid, (land.get(r.eid) ?? 0) + cellArea[row])
+      })
+  const [holder, km2] = [...land].sort((a, b) => b[1] - a[1])[0] ?? [null, 0]
+  return cells && km2 / cells >= 0.4 ? holder : null
+}
 const gapsOf = (s) =>
   s.spans.slice(1).map(([resume], i) => {
     const from = nextYear(s.spans[i][1])
     const to = resume === 1 ? -1 : resume - 1
-    const last = rows.filter((r) => r.eid === s.id && r.to === s.spans[i][1])
-    const mid = dates.filter((d) => d >= from && d <= to)
-    const at = mid[Math.floor(mid.length / 2)] ?? from
-    const land = new Map()
-    let cells = 0
     const mark = new Uint8Array(GRID_SIZE)
-    for (const r of last) eachCell(r.geometry, (c, row) => { mark[c] = 1; cells += cellArea[row] })
+    let cells = 0
     for (const r of rows)
-      if (r.from <= at && r.to >= at) eachCell(r.geometry, (c, row) => { if (mark[c]) land.set(r.eid, (land.get(r.eid) ?? 0) + cellArea[row]) })
-    const [holder, km2] = [...land].sort((a, b) => b[1] - a[1])[0] ?? [null, 0]
+      if (r.eid === s.id && r.to === s.spans[i][1])
+        eachCell(r.geometry, (c, row) => {
+          mark[c] = 1
+          cells += cellArea[row]
+        })
+    // whoever takes the land when the band stops, or failing that, halfway through
+    const during = dates.filter((d) => d >= from && d <= to)
+    const holder = holderAt(mark, cells, from) ?? holderAt(mark, cells, during[during.length >> 1] ?? from)
     const note = gapNotes.gaps[s.id]?.find((g) => g.from === from && g.to === to)
-    return { from, to, holder: cells && km2 / cells >= 0.4 ? holder : null, note: note?.why ?? null }
+    return { from, to, holder, note: note?.why ?? null }
   })
 const streamGaps = new Map()
 for (const s of streams) if (s.spans.length > 1) streamGaps.set(s.id, gapsOf(s))
@@ -462,7 +473,7 @@ for (const [id, e] of Object.entries(curation.entities))
   if (!entities[id] && !redirects[id]) failures.push(`curated state ${id} (${e.label}) is in neither source`)
 write('entities.json', entities)
 
-write('polities.json', polityList.map((p) => [p.name === p.label ? 0 : p.name, p.label, p.eid, p.wiki && p.wiki !== p.label ? p.wiki : 0, p.part ?? 0, p.spans.flat(), Math.round(p.peak)]))
+write('polities.json', polityList.map((p) => [p.name === p.label ? 0 : p.name, p.label, p.eid, p.wiki && p.wiki !== p.label ? p.wiki : 0, p.part ?? 0, p.spans.flat(), Math.round(p.peak), p.peakYear]))
 
 const checkYears = [...new Set(checks.map((c) => c.year))]
 const figures = {}

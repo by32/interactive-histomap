@@ -1,5 +1,5 @@
 import Ribbon from './Ribbon'
-import TimeControls from './TimeControls'
+import TimeControls, { ViewToggles } from './TimeControls'
 import { useOrientation } from '../lib/useOrientation'
 
 export default function RibbonPanel() {
@@ -9,6 +9,7 @@ export default function RibbonPanel() {
     <aside className="ribbon-panel" aria-label="Histomap timeline">
       <div className="ribbon-head">
         <span className="ribbon-title">Share of state-held land</span>
+        <ViewToggles />
         <TimeControls />
       </div>
       <Ribbon orientation={orientation} />
