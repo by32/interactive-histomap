@@ -39,7 +39,7 @@ await page.addInitScript(() => {
 })
 page.on('pageerror', (e) => console.error('page error:', e.message))
 page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text().slice(0, 1500)) })
-await page.goto(`${base}#film=0&c=0`)
+await page.goto(`${base}#film=0&c=0&q=full`)
 await page.locator('body[data-soldiers="blender"]').waitFor({ timeout: 120_000 })
 await page.locator('body[data-scenery="ready"]').waitFor({ timeout: 120_000 })
 const seek = (t: number) => page.evaluate(async (time) => {

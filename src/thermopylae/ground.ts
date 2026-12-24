@@ -73,17 +73,22 @@ const GLSL_BEDS = (p: string) => `(.035 * ${p}.x + 2.6 * sin(${p}.x * .037 + ${p
 const GLSL_COMMON = `
   varying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;
   uniform sampler2D cliffMap, cliffBump, rockMap, rockBump, grassMap, grassBump, dirtMap, dirtBump;
+  uniform float frugal;
   vec3 groundOffset; float groundFar;
   // Tiles are picked apart by blending two sizes of the same scan, the larger turned on its side.
   // Each size fades to plain colour once it is too far off to show anything but its repeats.
   float seen(float size) { return 1.0 - smoothstep(size * ${f(TILE_FADE[0])}, size * ${f(TILE_FADE[1])}, groundFar); }
   vec3 tileColour(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size, float broad) {
-    vec3 near = textureGrad(map, p / size, dx / size, dy / size).rgb * 2.0;
-    float s = size * 6.7;
-    vec3 far = textureGrad(map, p.yx / s + .37, dx.yx / s, dy.yx / s).rgb * 2.0;
-    return mix(vec3(1.0), near, seen(size)) * mix(vec3(1.0), far, broad * seen(s));
+    // each read costs, and most of a wide view lies beyond both sizes
+    vec3 c = vec3(1.0);
+    float s = size * 6.7, near = seen(size), far = frugal > .5 ? 0.0 : broad * seen(s);
+    if (near > 0.0) c = mix(c, textureGrad(map, p / size, dx / size, dy / size).rgb * 2.0, near);
+    if (far > 0.0) c *= mix(vec3(1.0), textureGrad(map, p.yx / s + .37, dx.yx / s, dy.yx / s).rgb * 2.0, far);
+    return c;
   }
   vec2 tileBump(sampler2D map, vec2 p, vec2 dx, vec2 dy, float size) {
+    // by then its smallest copies are flat
+    if (frugal > .5 || groundFar > size * ${f(TILE_FADE[1])}) return vec2(0.0);
     return textureGrad(map, p / size, dx / size, dy / size).rg * 2.0 - 1.0;
   }
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
@@ -96,16 +101,20 @@ const GLSL_COLOUR = `
     float rockW = vCover.x, dirtW = vCover.y;
     vec3 soft = vec3(1.0), rock = vec3(1.0);
     vec3 softN = vec3(0.0), rockN = vec3(0.0);
-    if (rockW < .985) {
-      vec3 g = tileColour(grassMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.grass)}, .55);
-      vec3 d = tileColour(dirtMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.dirt)}, .45);
+    if (rockW < .93) {
+      // where one of the two is all there is, the other need not be read
+      vec3 g = vec3(1.0), d = vec3(1.0);
+      if (dirtW < .9) g = tileColour(grassMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.grass)}, .55);
+      if (dirtW > .1) d = tileColour(dirtMap, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.dirt)}, .45);
       // grass gives way to earth along its own edges, not in a wash
       float k = smoothstep(.3, .7, dirtW + (lum(d) - lum(g)) * .28);
       soft = mix(g, d, k);
-      vec2 b = mix(tileBump(grassBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.grass)}), tileBump(dirtBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.dirt)}), k);
+      vec2 b = vec2(0.0);
+      if (k < .99) b = tileBump(grassBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.grass)}) * (1.0 - k);
+      if (k > .01) b += tileBump(dirtBump, P.xz, dPx.xz, dPy.xz, ${f(GROUND_LAYERS.dirt)}) * k;
       softN = vec3(b.x, 0.0, b.y) * .9;
     }
-    if (rockW > .015) {
+    if (rockW > .07) {
       // the bedded face where it is steep; on the slopes above, broken rock seen from overhead
       float steep = smoothstep(${f(STEEP[0])}, ${f(STEEP[1])}, N.y);
       vec2 w = pow(abs(N.xz) + 1e-4, vec2(4.0)); w /= w.x + w.y; w *= steep;
@@ -134,6 +143,9 @@ const GLSL_COLOUR = `
   }
 `
 
+/** 1 where the device cannot keep up: one read a layer, and no relief */
+export const frugalGround = { value: 0 }
+
 /** metres along the light within which something may shade the ground */
 export const SHADOW_REACH = 22
 /** the same, as a share of the shadow camera's depth: set with the light (atmosphere.ts) */
@@ -143,7 +155,7 @@ export const shadowReach = { value: 1 }
 export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { shadowReach })
+    Object.assign(shader.uniforms, uniforms, { shadowReach, frugal: frugalGround })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 cover;\nvarying vec3 vGround; varying vec3 vGroundNormal; varying vec2 vCover;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal); vCover = cover;')
@@ -160,7 +172,7 @@ export function groundMaterial() {
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(normalize(vGroundNormal) + groundOffset), 0.0)).xyz);`)
   }
-  material.customProgramCacheKey = () => 'scanned-ground-v3'
+  material.customProgramCacheKey = () => 'scanned-ground-v5'
   return material
 }
 

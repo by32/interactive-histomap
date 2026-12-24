@@ -9,7 +9,8 @@ import { flowingWater, nightSky, focusLight, naturalHaze } from './atmosphere'
 import { CLOUD_DRIFT } from './clouds'
 import { Effects } from './effects'
 import { GRADE } from './grade'
-import { loadGround } from './ground'
+import { frugalGround, loadGround } from './ground'
+import { Pace } from './pace'
 import { Scenery } from './scenery'
 import { buildCamps, buildWall } from './props'
 import { BattleEffects } from './battle'
@@ -128,7 +129,7 @@ scene.add(scenery.root)
 document.body.dataset.scenery = 'loading'
 if (gpu) {
   const base = `${import.meta.env.BASE_URL}thermopylae/scenery/`
-  Promise.all([loadGround(base, Math.min(8, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, smallScreen)])
+  Promise.all([loadGround(base, Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, smallScreen)])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -677,8 +678,33 @@ const stillEye = new THREE.Vector3()
 const stillTarget = new THREE.Vector3()
 const timer = new THREE.Timer()
 let environmentTime = 0
-let qualitySeconds = 0
-let qualityFrames = 0
+/* ---------- keeping up ---------- */
+/** Gives up a little of the picture: sharpness down to one pixel a pixel, then small detail, then sharpness again. */
+function easeOff() {
+  const ratio = renderer.getPixelRatio()
+  if (ratio <= 1 && !scenery.frugal) {
+    scenery.frugal = true
+    frugalGround.value = 1
+    sun.shadow.mapSize.setScalar(1024)
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+  } else if (ratio > 0.5) {
+    renderer.setPixelRatio(Math.max(ratio > 1 ? 1 : 0.5, ratio - 0.25))
+    composer!.setPixelRatio(renderer.getPixelRatio())
+  } else return
+  document.body.dataset.eased = String(Number(document.body.dataset.eased ?? 0) + 1)
+}
+// `q=full` holds the whole picture however slow the machine: the review clips are recorded with it
+const holdQuality = new URLSearchParams(location.hash.slice(1)).get('q') === 'full'
+const pace = new Pace()
+document.addEventListener('visibilitychange', () => pace.restart())
+/** a browser without a graphics card draws every pixel on the processor */
+function drawnInSoftware() {
+  const gl = gpu!.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info')
+  return /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
+}
+if (gpu && !holdQuality && drawnInSoftware()) while (renderer.getPixelRatio() > 0.5) easeOff()
+
 function frame() {
   timer.update()
   const dt = Math.min(0.1, timer.getDelta())
@@ -751,14 +777,7 @@ function frame() {
     const near = THREE.MathUtils.clamp((camera.position.y - Math.max(0, groundAt(camera.position.x, camera.position.z))) / 6, 2, 30)
     if (Math.abs(camera.near - near) > .25) { camera.near = near; camera.updateProjectionMatrix() }
     composer!.render()
-    qualitySeconds += dt; qualityFrames++
-    if (qualityFrames === 180) {
-      if (qualitySeconds > 6.7 && renderer.getPixelRatio() > 1) {
-        renderer.setPixelRatio(Math.max(1,renderer.getPixelRatio()-.25))
-        composer!.setPixelRatio(renderer.getPixelRatio())
-      }
-      qualityFrames=0; qualitySeconds=0
-    }
+    if (!holdQuality) for (let steps = pace.frame(performance.now()); steps > 0; steps--) easeOff()
   } else renderer.render(scene, camera)
   requestAnimationFrame(frame)
 }
