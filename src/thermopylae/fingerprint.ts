@@ -48,7 +48,7 @@ export function terrainFingerprint(modern = false): string {
  * effects), on the page or only in scripts/blender: nothing else here notices.
  * The stills and the film must then both be rendered again.
  */
-const LOOK = 2
+const LOOK = 3
 
 /**
  * What a step's rendered still depends on for lining up with the live view:

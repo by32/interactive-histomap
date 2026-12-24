@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 
 /** What goes wrong on the page as it runs. A shader that does not compile throws nothing: three.js says so in the console, and draws nothing. */
@@ -125,4 +127,19 @@ test('the histomap links to the walkthrough', async ({ page }) => {
   await page.goto('')
   const link = page.getByRole('link', { name: /Thermopylae 3D/ })
   await expect(link).toHaveAttribute('href', /thermopylae\.html$/)
+})
+
+// GitHub Pages lets a browser keep a file for a while. Last week's soldiers do not fit this week's
+// rig, and a page given them would fall back on the plain primitive figures.
+test('models and textures are asked for by their contents, so an old copy never meets a new page', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => { if (/thermopylae\/(models|scenery)\//.test(r.url())) asked.push(r.url()) })
+  await page.goto('thermopylae.html#s=1')
+  await expect(page.locator('body[data-soldiers="blender"][data-scenery="ready"]')).toBeAttached({ timeout: 60_000 })
+  expect(asked.some((u) => u.includes('soldiers.glb'))).toBe(true)
+  for (const url of asked) {
+    const { pathname, searchParams } = new URL(url)
+    const file = readFileSync(`public/${pathname.slice(pathname.indexOf('thermopylae/'))}`)
+    expect(searchParams.get('v'), url).toBe(createHash('sha256').update(file).digest('hex').slice(0, 10))
+  }
 })

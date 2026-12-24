@@ -23,6 +23,7 @@ import { heightAt, modernHeightAt } from './terrain'
 import { GROUPS, STAGES, LABELS, FIGURE_SCALE, CAMERA_FOV, STILL_SECONDS, type Stage } from './script'
 import { loadSoldierModels } from './models'
 import { accentColour, useRig } from './soldier'
+import { asset } from './asset'
 import { applyBakedTerrain } from './baked'
 import { castMountainShade } from './mountain-shade'
 import { Cinematic } from './cinematic'
@@ -134,8 +135,7 @@ const scenery = new Scenery()
 scene.add(scenery.root)
 document.body.dataset.scenery = 'loading'
 if (gpu) {
-  const base = `${import.meta.env.BASE_URL}thermopylae/scenery/`
-  Promise.all([loadGround(base, Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, small)])
+  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small)])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -155,7 +155,10 @@ cinematic.enabled = new URLSearchParams(location.hash.slice(1)).get('c') !== '0'
 // No one sees the primitive figures unless the models fail to load
 document.body.dataset.soldiers = 'loading'
 armies.root.visible = false
-loadSoldierModels(`${import.meta.env.BASE_URL}thermopylae/models/soldiers.glb`)
+const fetchSoldiers = () => loadSoldierModels(asset('models/soldiers.glb'))
+fetchSoldiers()
+  // a dropped connection gets a second chance
+  .catch(() => new Promise((r) => setTimeout(r, 1500)).then(fetchSoldiers))
   .then(({ models, rig }) => {
     useRig(rig)
     armies.useModels(models)

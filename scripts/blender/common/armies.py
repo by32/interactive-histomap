@@ -184,7 +184,8 @@ def pose(pos, gait, battle, motion, t, rig=None, weight=None):
         turned = (np.minimum(hip[0] - rest[m], hip[0] * 0.47) * np.sin(swing + curl)[:, leg]
                   + np.maximum(hip[0] * 0.53 - rest[m], 0.0) * np.sin(swing + curl - bend)[:, leg])
         s = _smoothstep(0.0, 0.5, (hip[0] - rest[m]) / hip[0])
-        drop = (s * (lying + dx * side * 0.33 - 0.13 * on_side - 0.2 * level) - dz * turned) * fall
+        # (deeper inside a robe, which lies over his knees)
+        drop = (s * (lying + dx * side * 0.33 - 0.13 * on_side - 0.2 * level + (follow[leg] < 0.9) * 0.08) - dz * turned) * fall
         y[:, m], z[:, m] = _turn(y[:, m], z[:, m], hip[0], hip[1], curl)
         x[:, m], z[:, m] = x[:, m] + dx * drop, z[:, m] + dz * drop
     m = (gait == 0) & (rest < hip[0])

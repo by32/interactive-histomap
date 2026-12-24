@@ -5,6 +5,7 @@ import { LIGHTS } from './scene'
 import { plantTrees, plantShrubs, plantStones, grassTiles, grassOf, GRASS_TILE, type Scatter } from './scatter'
 import { unhurried } from './device'
 import { stoneMaterial } from './ground'
+import { asset } from './asset'
 import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
 import { inMountainShade } from './mountain-shade'
 
@@ -126,10 +127,10 @@ export class Scenery {
   /** the wind's clock, seconds */
   set time(t: number) { WIND.value = t }
 
-  async load(base: string, light: boolean) {
+  async load(light: boolean) {
     const [gltf, atlas] = await Promise.all([
-      new GLTFLoader().loadAsync(`${base}scenery.glb`),
-      new THREE.TextureLoader().loadAsync(`${base}foliage.webp`),
+      new GLTFLoader().loadAsync(asset('scenery/scenery.glb')),
+      new THREE.TextureLoader().loadAsync(asset('scenery/foliage.webp')),
     ])
     atlas.colorSpace = THREE.SRGBColorSpace
     atlas.flipY = false
