@@ -19,8 +19,9 @@ export function naturalHaze() {
 }
 
 /** A tile of choppy sea: the slope of many small waves from a spread of quarters, which repeats without a seam. */
-function chop(): THREE.DataTexture {
-  const n = 256
+export const WAVE_TILE = 256
+export function waveTile(): Uint8Array {
+  const n = WAVE_TILE
   const slope = new Float32Array(n * n * 2)
   let seed = 11
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
@@ -39,7 +40,11 @@ function chop(): THREE.DataTexture {
   }
   const data = new Uint8Array(n * n * 4)
   for (let i = 0; i < n * n; i++) data.set([128 + slope[i * 2] * 52, 128 + slope[i * 2 + 1] * 52, 0, 255].map((v) => Math.max(0, Math.min(255, Math.round(v)))), i * 4)
-  const t = new THREE.DataTexture(data, n, n)
+  return data
+}
+
+function chop(): THREE.DataTexture {
+  const t = new THREE.DataTexture(waveTile(), WAVE_TILE, WAVE_TILE)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.minFilter = THREE.LinearMipmapLinearFilter
   t.magFilter = THREE.LinearFilter
@@ -70,7 +75,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
   coastMap.minFilter = coastMap.magFilter = THREE.LinearFilter
   coastMap.needsUpdate = true
   const waves = chop()
-  const material = new THREE.MeshStandardMaterial({ color: 0x15505c, roughness: 0.2, metalness: 0, envMapIntensity: 0 })
+  const material = new THREE.MeshStandardMaterial({ color: 0x124650, roughness: 0.2, metalness: 0, envMapIntensity: 0 })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { waterTime: time, coastMap: { value: coastMap }, modernCoast: modern, waves: { value: waves }, skyTop: sky.top, skyBottom: sky.bottom, skyFog: sky.fog })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWater;')
@@ -86,8 +91,12 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
     // Every size of wave is filtered by its mipmaps: near by it is chop, far
     // off it averages to a calm sheen, and nowhere does it shimmer or stripe.
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      // the breeze lies on the water in patches, which also breaks up the repeats of the tile
+      vec2 gust = texture2D(waves, vWater.zx / 1370.0 + waterTime * vec2(.0009, .0004)).rg + texture2D(waves, vWater.xz / 610.0 - waterTime * vec2(.0011, .0005)).gr;
+      float breeze = .45 + 1.1 * smoothstep(.72, 1.28, gust.x);
       vec2 slope = swell(vWater.xz, 11.0, vec2(.55, .35)) * .10 + swell(vWater.zx, 27.0, vec2(-.4, .7)).yx * .11
         + swell(vWater.xz * mat2(.8, .6, -.6, .8), 83.0, vec2(1.1, .5)) * .10 + swell(vWater.xz, 390.0, vec2(1.9, 1.2)) * .05;
+      slope *= breeze;
       vec3 waterNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
       normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);
     `)
@@ -113,7 +122,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       waterFoam = clamp(waterFoam, 0.0, 1.0) * inMap;
       // sand shows through the shallows; the gulf darkens as the bottom drops away
       float shallow = exp(-max(0.0, offshore) / 24.0) * inMap;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.015, .085, .15), smoothstep(40.0, 420.0, offshore));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.010, .052, .092), smoothstep(40.0, 420.0, offshore));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .36, .27), shallow * .85);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .82, .78), waterFoam);
     `)
@@ -134,7 +143,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       }
       #include <opaque_fragment>`)
   }
-  material.customProgramCacheKey = () => 'water-reflecting-sky-v7'
+  material.customProgramCacheKey = () => 'water-reflecting-sky-v8'
   // Tiled, not two vast triangles: depth interpolated across a triangle 60 km
   // wide is too coarse near the camera, and the sea flashed over the beach and
   // the men standing on it for a frame at a time.

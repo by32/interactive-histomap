@@ -19,7 +19,14 @@ interface Patch {
 
 const WIND = { value: 0 }
 /** dry grass, linear */
-const STRAW = [0.21, 0.178, 0.083] as const
+export const STRAW = [0.21, 0.178, 0.083] as const
+/** what each kind of plant's scan is multiplied by, and how far summer has turned it to straw; Blender uses the same */
+export const FOLIAGE = {
+  tree: { tint: [1.5, 1.5, 1.45], dry: 0.05 },
+  shrub: { tint: [0.98, 1.02, 0.98], dry: 0.12 },
+  grass1: { tint: [1, 1, 1], dry: 1 },
+  grass2: { tint: [0.86, 0.9, 0.85], dry: 1 },
+} as const
 
 /**
  * Whether a plant's shadow lies on the ground beside it. The mountain itself
@@ -39,8 +46,8 @@ function throwsShadow(p: THREE.Vector3) {
 }
 
 /** Leaf cards cut from the atlas and lit through; solid parts (trunks) carry uv -1. */
-function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { value: THREE.Vector4 }; tint: THREE.Color; /** keeps thin blades from vanishing as they shrink */ hold?: number; /** lit as the ground it stands on is, not card by card */ upright?: boolean; /** how far summer has turned it to straw */ dry: number }) {
-  const material = new THREE.MeshStandardMaterial({ map: atlas, color: options.tint, vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, alphaTest: 0.38, envMapIntensity: 0.6 })
+function leafMaterial(atlas: THREE.Texture, options: { sway: number; fade?: { value: THREE.Vector4 }; tint: readonly [number, number, number]; /** keeps thin blades from vanishing as they shrink */ hold?: number; /** lit as the ground it stands on is, not card by card */ upright?: boolean; /** how far summer has turned it to straw */ dry: number }) {
+  const material = new THREE.MeshStandardMaterial({ map: atlas, color: new THREE.Color(...options.tint), vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, alphaTest: 0.38, envMapIntensity: 0.6 })
   material.alphaToCoverage = true
   const vertex = (source: string) => source
     .replace('#include <common>', `#include <common>\nuniform float wind;\nvarying float vSolid; varying float vLeafTint;${options.fade ? '\nuniform vec4 fade;' : ''}`)
@@ -104,11 +111,11 @@ export class Scenery {
     atlas.anisotropy = 4
     const models = new Map<string, THREE.BufferGeometry>()
     gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) models.set(o.name, (o as THREE.Mesh).geometry) })
-    const crown = leafMaterial(atlas, { sway: 0.006, tint: new THREE.Color(1.5, 1.5, 1.45), dry: 0.05 })
-    const maquis = leafMaterial(atlas, { sway: 0.02, tint: new THREE.Color(0.98, 1.02, 0.98), dry: 0.12 })
+    const crown = leafMaterial(atlas, { sway: 0.006, ...FOLIAGE.tree })
+    const maquis = leafMaterial(atlas, { sway: 0.02, ...FOLIAGE.shrub })
     const blades = {
-      grass1: leafMaterial(atlas, { sway: 0.09, fade: this.fade, tint: new THREE.Color(1, 1, 1), dry: 1, hold: 0.42, upright: true }),
-      grass2: leafMaterial(atlas, { sway: 0.08, fade: this.fade, tint: new THREE.Color(0.86, 0.9, 0.85), dry: 1, hold: 0.25, upright: true }),
+      grass1: leafMaterial(atlas, { sway: 0.09, fade: this.fade, ...FOLIAGE.grass1, hold: 0.42, upright: true }),
+      grass2: leafMaterial(atlas, { sway: 0.08, fade: this.fade, ...FOLIAGE.grass2, hold: 0.25, upright: true }),
     }
     const stone = stoneMaterial(0xc2b8a2, 1.1)
     this.plant(trees(), models, crown, light ? 160 : 330, Infinity)

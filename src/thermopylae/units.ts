@@ -198,14 +198,59 @@ function spacing(min = 0.9) {
   }
 }
 
+interface Company { first: number; ranks: number; /** where its middle marches, in ranks from the head */ middle: number }
+const columns = new Map<number, Company[]>()
+/** A column of so many ranks told off into companies, no two of a strength, with the road between them as uneven. */
+function companies(rows: number): Company[] {
+  let list = columns.get(rows)
+  if (list) return list
+  list = []
+  const gaps: number[] = []
+  for (let first = 0, k = 0; first < rows; k++) {
+    const left = rows - first, ranks = Math.min(left, 8 + Math.floor(hash(k * 13 + 77) ** 1.5 * 30))
+    const whole = left - ranks < 6 ? left : ranks
+    list.push({ first, ranks: whole, middle: 0 })
+    gaps.push(0.25 + hash(k * 29 + 5) ** 2 * 2.2)
+    first += whole
+  }
+  // the room won by closing up the ranks is shared out among the gaps
+  const room = rows * (1 - CLOSED), share = room / Math.max(1e-6, gaps.slice(0, -1).reduce((a, g) => a + g, 0))
+  let at = 0
+  list.forEach((c, k) => {
+    c.middle = at + (c.ranks * CLOSED) / 2
+    at += c.ranks * CLOSED + (k < gaps.length - 1 ? gaps[k] * share : 0)
+  })
+  columns.set(rows, list)
+  return list
+}
+/** The lesser of two, coming round gradually where they cross, so no one is jerked aside. */
+const lesser = (a: number, b: number, soft: number) => Math.min(a, b) - soft * Math.log1p(Math.exp(-Math.abs(a - b) / soft))
+/** how much closer than an even spread the ranks of a company march */
+const CLOSED = 0.76
+
+/** Men on the road: by companies, closed up within and strung out between, their
+ * files neither level nor ruled, the whole wandering a little as crowds do. */
 function coastalAt(p: Extract<Placement, { kind: 'coastal-column' }>, i: number, count: number, out: THREE.Vector3, dir: THREE.Vector3) {
-  const row = Math.floor(i / p.abreast)
+  const row = Math.floor(i / p.abreast), file = i % p.abreast
   const rows = Math.ceil(count / p.abreast)
   const gap = (p.tail - p.head) / Math.max(1, rows - 1)
-  const x = p.head + gap * (row + (hash(i + 503) - 0.5) * Math.min(0.65, Math.max(0, 1 - 0.66 / Math.abs(gap))))
-  // men on the road keep their place in the crowd, not ruled files
-  const lane = (i % p.abreast) - (p.abreast - 1) / 2 + (hash(i + 401) - 0.5) * 0.6
-  const z = clampToStrip(x, stripZ(x, p.f) + lane * 2.4)
+  const told = companies(rows)
+  let k = told.length - 1
+  while (told[k].first > row) k--
+  const { first, ranks, middle } = told[k]
+  const rank = row - first + 0.5 - ranks / 2
+  const jitter = (hash(i + 503) - 0.5) * Math.min(0.65, Math.max(0, 1 - 0.7 / Math.abs(gap * CLOSED)))
+  // some files run on ahead and some hang back, more so toward a company's ends
+  const ragged = (hash(k * 37 + file + 911) - 0.5) * 2.6 * (rank / ranks) * Math.sign(rank)
+  const x = p.head + gap * (middle + (rank + jitter) * CLOSED + ragged * 0.5 * CLOSED)
+  // where the ground narrows the files close in together, and the whole width stays on it
+  const lo = shoreline(x) + 4, hi = cliffFoot(x) - 4
+  const wide = 1.95 + 0.6 * hash(k * 7 + 31) + 0.18 * Math.sin(row * 0.4 + k)
+  const apart = lesser(wide, (hi - lo) / (p.abreast + 0.6), 0.12)
+  const half = (p.abreast / 2 + 0.3) * apart
+  const wander = 2.2 * Math.sin(row * 0.071 + 1.3) + 5 * (hash(k * 11 + 3) - 0.5)
+  const lane = file - (p.abreast - 1) / 2 + (hash(i + 401) - 0.5) * 0.6
+  const z = -lesser(-lo - half, -lesser(hi - half, stripZ(x, p.f) + wander, 2.5), 2.5) + lane * apart
   out.set(x, heightAt(x, z), z)
   dir.set(2, 0, stripZ(x + 1, p.f) - stripZ(x - 1, p.f)).normalize()
 }

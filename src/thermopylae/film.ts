@@ -32,7 +32,7 @@ const hidden: Placement = { kind: 'hidden' }
 const post = STAGES[6].units
 const refuge = STAGES[7].units.phocians
 const block = (x: number, heading: number, cols: number, f = .5, face?: number): Placement => ({ kind: 'block', x, f, heading, cols, spacing: 2.4, face })
-const eastbound = (head: number, f = .4): Placement => ({ kind: 'coastal-column', head, tail: head - 470, abreast: 12, f })
+const eastbound = (head: number, f = .4, abreast = 12, length = 470): Placement => ({ kind: 'coastal-column', head, tail: head - length, abreast, f })
 const mountain = (t0: number, t1: number): Placement => ({ kind: 'column', t0, t1, abreast: 3 })
 const departed = { ...post, allies: hidden, phocians: refuge }
 // Driven off their post, the Phocians run the last stretch up to their hilltop.
@@ -95,6 +95,6 @@ export const UNIT_KEYS: readonly UnitKeyframe[] = [
   { time: 148, units: mound }, { time: 163.999, units: mound },
   { time: 164, units: mound }, { time: 175.999, units: mound },
   // the army marches on past the mound, by the shore
-  { time: 176, units: { ...mound, phocians: hidden, medes: hidden, host: eastbound(750,.85), immortals: eastbound(1520) } },
-  { time: FILM_DURATION, units: { ...mound, phocians: hidden, medes: hidden, host: eastbound(774,.85), immortals: eastbound(1544) } },
+  { time: 176, units: { ...mound, phocians: hidden, medes: hidden, host: eastbound(750,.78,18,665), immortals: eastbound(1520) } },
+  { time: FILM_DURATION, units: { ...mound, phocians: hidden, medes: hidden, host: eastbound(774,.78,18,665), immortals: eastbound(1544) } },
 ]

@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as THREE from 'three'
-import { EXTENT, heightAt, BEACH } from '../../src/thermopylae/terrain.ts'
+import { EXTENT, heightAt, shoreline, BEACH } from '../../src/thermopylae/terrain.ts'
 import { GROUPS, STAGES, CAMERA_FOV, FIGURE_SCALE, STILL_SECONDS } from '../../src/thermopylae/script.ts'
 import {
   buildTerrain,
@@ -34,6 +34,8 @@ import { BattleEffects } from '../../src/thermopylae/battle.ts'
 import { Air, puffSheet, PUFF_SHEET, PUFF_STRIDE, FLAME_STRIDE } from '../../src/thermopylae/effects.ts'
 import { cloudMap, CLOUD_SIZE, CLOUD_DRIFT } from '../../src/thermopylae/clouds.ts'
 import { GROUND_LAYERS, TILE_FADE, STEEP } from '../../src/thermopylae/ground.ts'
+import { FOLIAGE, STRAW } from '../../src/thermopylae/scenery.ts'
+import { waveTile, WAVE_TILE } from '../../src/thermopylae/atmosphere.ts'
 import { FILM_DURATION, interval, smoothstep } from '../../src/thermopylae/timeline.ts'
 
 const args = process.argv.slice(2)
@@ -126,9 +128,25 @@ function instances(mesh: THREE.InstancedMesh, name: string) {
     tint: mesh.instanceColor ? write(`${name}.tint.f32`, Float32Array.from(mesh.instanceColor.array)) : undefined,
   }
 }
-/** copies of the models in scenery.glb: matrices by model name */
-const scattered = (s: Scatter, tag: string) =>
-  Object.entries(s).map(([model, mat]) => ({ model, count: mat.length / 16, mat: write(`${tag}-${model}.mat.f32`, mat) }))
+/** where the film's camera and the walkthrough's steps look from */
+const eyes: THREE.Vector3[] = STAGES.map((s) => new THREE.Vector3(s.camera.pos[0], heightAt(s.camera.pos[0], s.camera.pos[1]) + s.camera.pos[2], s.camera.pos[1]))
+{
+  const cam = new FilmCamera(), to = new THREE.Vector3()
+  for (let t = 0; t < FILM_DURATION; t += 0.5) {
+    const e = new THREE.Vector3()
+    cam.sample(t, e, to)
+    eyes.push(e)
+  }
+}
+/** copies of the models in scenery.glb: matrices by model name, and which ever come within `detail` metres of an eye */
+const scattered = (s: Scatter, tag: string, detail?: number) =>
+  Object.entries(s).map(([model, mat]) => ({
+    model,
+    count: mat.length / 16,
+    mat: write(`${tag}-${model}.mat.f32`, mat),
+    near: detail === undefined ? undefined : write(`${tag}-${model}.near.u32`, Uint32Array.from({ length: mat.length / 16 }, (_, i) =>
+      eyes.some((e) => (e.x - mat[i * 16 + 12]) ** 2 + (e.y - mat[i * 16 + 13]) ** 2 + (e.z - mat[i * 16 + 14]) ** 2 < detail * detail) ? 1 : 0)),
+  }))
 
 /* ---------- armies ---------- */
 /** per figure: x, y, z, heading, scale, battle.xyzw, motion.xy, the stride phase
@@ -315,8 +333,12 @@ const sheet = puffSheet(), clouds = cloudMap()
 scene.look = {
   ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP,
   puffs: { size: PUFF_SHEET, data: write('puffs.f32', Float32Array.from(sheet, (v) => v / 255)) },
+  foliage: FOLIAGE, straw: STRAW,
+  waves: { size: WAVE_TILE, data: write('waves.f32', Float32Array.from(waveTile(), (v) => v / 255)) },
   clouds: { width: CLOUD_SIZE[0], height: CLOUD_SIZE[1], drift: CLOUD_DRIFT, data: write('clouds.f32', Float32Array.from(clouds, (v) => v / 255)) },
 }
+// where the shore runs, every 3 m
+scene.coast = { x0: -12000, step: 3, z: write('coast.f32', Float32Array.from({ length: 8001 }, (_, i) => shoreline(-12000 + i * 3))) }
 const effects = new BattleEffects()
 {
   const g = effects.arrows.geometry
@@ -325,7 +347,7 @@ const effects = new BattleEffects()
 
 const camps = buildCamps()
 scene.scenery = {
-  scatter: [...scattered(trees(), 'trees'), ...scattered(shrubs(), 'shrubs'), ...scattered(stones(), 'stones')],
+  scatter: [...scattered(trees(), 'trees', 260), ...scattered(shrubs(), 'shrubs', 190), ...scattered(stones(), 'stones', 60)],
   tents: instances(camps.tents, 'tents'),
   hearths: instances(camps.hearths, 'hearths'),
   fires: { count: camps.fires.length / 3, pos: write('fires.pos.f32', camps.fires) },
