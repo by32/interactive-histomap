@@ -146,14 +146,20 @@ export function soldierGeometry(group: GroupDef, detailed = false) {
   return merged
 }
 
-/** The colour pass and shadow pass use exactly the same joint deformation. */
-function rigShader(vertex: string) {
-    vertex = vertex.replace('#include <common>', `#include <common>
+/**
+ * The rig. One man differs from the next by his seed: how he carries his spear
+ * when he stands, whether he fights overhand or underhand, how far he leans,
+ * which way he falls. scripts/blender/common/armies.py `pose` is the same
+ * arithmetic; change both together. Angles turn the (y, z) plane: positive
+ * swings a hanging limb forward and up, negative tips an upright spear forward.
+ */
+const RIG_GLSL = `
       attribute float gait;
       attribute float metal;
       attribute float weight;
       // x: the man's own seed; y: how much he walks; z: his stride phase, radians
       attribute vec3 motion;
+      // x: engaged; y: fallen; z: surrendered; w: spear broken, sword drawn
       attribute vec4 battle;
       varying float vMetal;
       varying vec3 vTint;
@@ -164,40 +170,88 @@ function rigShader(vertex: string) {
       uniform vec2 rigShoulder;
       uniform vec3 rigHand;
       mat2 joint(float a) { return mat2(cos(a), -sin(a), sin(a), cos(a)); }
-      float jointAngle() {
-        float stride = sin(strideClock + motion.z + motion.x);
-        float strike = .5 + .5 * sin(marchTime * 3.8 + motion.x);
-        if (gait > 2.5) return -(1.35 + .20 * strike) * battle.x - .50 * battle.w;
-        if (gait == 2.0) return -.52 * battle.x - .2 * strike * battle.x + 1.7 * battle.z;
-        if (gait == -2.0) return -.16 * battle.x + 1.7 * battle.z;
-        return abs(gait) < 1.5 ? stride * gait * .42 * motion.y : -stride * sign(gait) * .12 * motion.y;
-      }`)
-    vertex = vertex.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-      if (gait != 0.0) objectNormal.yz = joint(jointAngle() * weight) * objectNormal.yz;
-      objectNormal.yz = joint(battle.y * 1.50) * objectNormal.yz;`)
+      void about(inout vec3 p, inout vec3 n, vec2 pivot, float a) {
+        mat2 r = joint(a);
+        p.yz = r * (p.yz - pivot) + pivot;
+        n.yz = r * n.yz;
+      }
+      void rigFigure(inout vec3 p, inout vec3 n) {
+        vec4 h = fract(motion.x * vec4(.7548777, .5698403, .3819660, .2360680) + vec4(0.0, 0.0, .25, .6));
+        float rest = p.y;
+        float phase = strideClock + motion.z + motion.x;
+        float walk = motion.y, fight = battle.x, fall = battle.y;
+        // a thrust is quick out and slow back, each man in his own time
+        float beat = fract(marchTime * (.36 + .24 * h.x) + h.y * 5.0);
+        float jab = smoothstep(0.0, .13, beat) * (1.0 - smoothstep(.2, .62, beat));
+        float overhand = step(.42, h.w);
+        // the weapon arm: underhand at the hip, overhand above the rim, or a sword cut
+        float arm = mix(mix(-.35 + .6 * jab, 1.75 - .8 * jab, overhand), 1.6 - 1.45 * jab, battle.w) * fight;
+        arm += -sin(phase) * .1 * walk;
+        arm = mix(arm, .3 + 1.3 * h.y, fall) + 1.7 * battle.z;
+        if (gait > 2.5) {
+          float shown = (gait > 3.5 ? battle.w : 1.0 - battle.w) * (1.0 - battle.z);
+          p = rigHand + (p - rigHand) * shown;
+          float carry = (h.x - .5) * .2 - .08 * walk;
+          float spear = mix(carry, mix(-1.46, -1.7, overhand) - .08 * jab, fight);
+          float sword = mix(-.45, mix(.5, -1.7, jab), fight);
+          // the weapon turns in the fist, and the fist goes where the arm takes it
+          about(p, n, rigHand.yz, gait > 3.5 ? sword : spear);
+          vec2 fist = joint(arm) * (rigHand.yz - rigShoulder) + rigShoulder;
+          p.yz += fist - rigHand.yz;
+        } else if (gait > 1.5) {
+          about(p, n, rigShoulder, arm * weight);
+        } else if (gait < -1.5) {
+          float shield = fight * (.1 + .16 * h.z + .1 * jab) + sin(phase) * .06 * walk;
+          about(p, n, rigShoulder, (mix(shield, h.w * .8, fall) + 1.7 * battle.z) * weight);
+        } else if (gait != 0.0) {
+          float side = sign(gait);
+          // the knee folds as the leg swings through, and gives a little in a fighting stance
+          vec2 knee = vec2(rigHip.x * .53, rigHip.y + .02);
+          float below = 1.0 - smoothstep(knee.x - .1, knee.x + .1, rest);
+          float bend = max(0.0, cos(phase) * side) * 1.0 * walk + .1 * walk + .26 * fight;
+          bend = mix(bend, 1.1 * fract(h.x * 3.0 + side * .3), fall);
+          about(p, n, knee, -bend * below);
+          float swing = sin(phase) * side * .42 * walk - side * .3 * fight - side * .07 * h.z * (1.0 - walk);
+          swing = mix(swing, side * (h.x - .35) * .7 + .15, fall);
+          about(p, n, rigHip, swing * weight);
+        } else if (rest < rigHip.x) {
+          // skirts and robes part and swing with the stride instead of gliding
+          float hang = (rigHip.x - rest) / rigHip.x * walk;
+          p.z = p.z * (1.0 + .55 * abs(sin(phase)) * hang) + sin(phase) * .07 * hang * sign(p.x);
+        }
+        // leaning into the blow from the hips, braced on the back foot
+        float torso = gait == 0.0 || abs(gait) > 1.5 ? smoothstep(rigHip.x - .12, rigHip.x + .3, max(rest, abs(gait) > 1.5 ? 9.0 : 0.0)) : 0.0;
+        float lean = fight * (.08 + .17 * jab + .06 * h.z) + .06 * walk + (h.y - .5) * .05 + sin(marchTime * 1.3 + motion.x) * .008;
+        about(p, n, rigHip, -lean * torso * (1.0 - fall));
+        p.y += (1.0 + cos(2.0 * phase)) * .035 * walk - .05 * fight;
+        p.z += (.3 * jab - .06 + sin(marchTime * 1.1 + motion.x) * .07) * fight;
+        p.x += sin(marchTime * .7 + motion.x * 1.7) * .06 * fight;
+        // struck down: he drops at the knees and goes over, forward, back or to one side
+        float way = (h.z - .5) * 5.4;
+        vec2 d = vec2(sin(way), cos(way));
+        float a = fall * 1.5, c = cos(a), s = sin(a);
+        float along = dot(p.xz, d), nalong = dot(n.xz, d);
+        p.xz += d * (along * (c - 1.0) + p.y * s);
+        p.y = p.y * c - along * s;
+        n.xz += d * (nalong * (c - 1.0) + n.y * s);
+        n.y = n.y * c - nalong * s;
+        p.y += fall * .3 - sin(fall * 3.14159) * .3 * smoothstep(0.0, 1.0, rest);
+        p.xz -= d * fall * 1.1;
+      }`
+/** The colour pass and shadow pass use exactly the same joint deformation. */
+function rigShader(vertex: string, shadow = false) {
+    vertex = vertex.replace('#include <common>', `#include <common>${RIG_GLSL}`)
+    if (!shadow) vertex = vertex.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      vec3 posed = position;
+      rigFigure(posed, objectNormal);`)
     vertex = vertex.replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${shadow ? 'vec3 posed = position, unused = vec3(0.0, 1.0, 0.0); rigFigure(posed, unused);' : ''}
+      transformed = posed;
       vMetal = metal;
-      // each soldier's own dye and complexion: a stable hash of his walking phase
-      float tone = .86 + .28 * fract(motion.x * .7548777);
-      float warm = (fract(motion.x * .5698403) - .5) * .12;
-      vTint = tone * vec3(1.0 + warm, 1.0, 1.0 - warm);
-      if (gait > 2.5) {
-        float visibleWeapon = gait > 3.5 ? battle.w : 1.0 - battle.w;
-        transformed = rigHand + (transformed - rigHand) * visibleWeapon * (1.0-battle.z);
-      }
-      if (gait != 0.0) {
-        // limbs turn about their joint; weight softens the turn near the body
-        vec2 pivot = abs(gait) < 1.5 ? rigHip : gait > 2.5 ? rigHand.yz : rigShoulder;
-        transformed.yz -= pivot;
-        transformed.yz = joint(jointAngle() * weight) * transformed.yz;
-        transformed.yz += pivot;
-      }
-      // lowest with the legs spread, highest as they pass
-      transformed.y += (1.0 + cos(2.0 * (strideClock + motion.z + motion.x))) * .035 * motion.y;
-      transformed.z += sin(marchTime * 1.5 + motion.x) * .009 * smoothstep(.9, 2.4, position.y) * (1.0-battle.y);
-      transformed.z += sin(marchTime * 3.8 + motion.x) * .10 * battle.x;
-      transformed.yz = joint(battle.y * 1.50) * transformed.yz;
-      transformed.y += battle.y * .3;`)
+      // each soldier's own dye and complexion: a stable hash of his seed
+      float tone = .76 + .46 * fract(motion.x * .7548777);
+      float warm = (fract(motion.x * .5698403) - .5) * .2;
+      vTint = tone * vec3(1.0 + warm, 1.0, 1.0 - warm);`)
     return vertex
 }
 
@@ -206,8 +260,8 @@ export const STRIDE = 2.4
 
 export function soldierDepthMaterial(time: {value:number}, stride: {value:number}) {
   const material=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})
-  material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,RIG,{marchTime:time,strideClock:stride});shader.vertexShader=rigShader(shader.vertexShader)}
-  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v5'
+  material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,RIG,{marchTime:time,strideClock:stride});shader.vertexShader=rigShader(shader.vertexShader,true)}
+  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v6'
   return material
 }
 
@@ -225,6 +279,6 @@ export function soldierMaterial(time: { value: number }, stride: { value: number
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = min(gl_FragColor.rgb, vec3(2.0));')
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vMetal;')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v6'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v7'
   return material
 }

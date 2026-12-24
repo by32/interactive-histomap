@@ -4,7 +4,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { flowingWater, nightSky, focusLight, coastalRocks } from './atmosphere'
+import { flowingWater, nightSky, focusLight } from './atmosphere'
+import { loadGround } from './ground'
+import { Scenery } from './scenery'
+import { buildCamps, buildWall } from './props'
 import { BattleEffects } from './battle'
 import { AtlasRenderer } from './atlas-renderer'
 import { setupEvidence } from './evidence'
@@ -25,9 +28,6 @@ import {
   buildModernFeatures,
   buildModernCoastGhost,
   buildSky,
-  buildForest,
-  buildCamps,
-  buildWall,
   buildPath,
   buildSprings,
   LIGHTS,
@@ -112,10 +112,22 @@ let groundAt: (x: number, z: number) => number = heightAt
 const water = flowingWater()
 const stars = nightSky()
 scene.add(water.mesh, stars.mesh)
-scene.add(coastalRocks())
-scene.add(buildForest())
 const camps = buildCamps()
-scene.add(camps.tents, camps.fires)
+scene.add(camps.root)
+// scanned ground, trees, shrubs, stones and grass arrive after the first frame
+const scenery = new Scenery()
+scene.add(scenery.root)
+document.body.dataset.scenery = 'loading'
+if (gpu) {
+  const base = `${import.meta.env.BASE_URL}thermopylae/scenery/`
+  const small = Math.max(screen.width, screen.height) * devicePixelRatio < 1600
+  Promise.all([loadGround(base, Math.min(8, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, small)])
+    .then(() => { document.body.dataset.scenery = 'ready' })
+    .catch((err) => {
+      console.warn('scanned scenery unavailable', err)
+      document.body.dataset.scenery = 'failed'
+    })
+}
 scene.add(buildWall())
 scene.add(buildSprings())
 const path = buildPath()
@@ -181,8 +193,6 @@ function applyLight(p: LightPreset) {
   fog.color.copy(p.fog)
   fog.near = p.fogNear
   fog.far = p.fogFar
-  ;(camps.fires.material as THREE.PointsMaterial).opacity = p.fires
-  camps.fires.visible = p.fires > 0.01
   armies.setTorchGlow(p.fires)
 }
 
@@ -718,6 +728,8 @@ function frame() {
   }
   if (gpu) {
     armies.updateDetail(camera.position)
+    scenery.time = time
+    scenery.update(camera.position, controls.target)
     focusLight(sun, controls.target, camera.position, lightNow)
     // High above the pass, a near plane of 2 m leaves the depth buffer too coarse
     // to tell the sea from the beach: the waterline crept up and down the sand.

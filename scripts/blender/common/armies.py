@@ -21,8 +21,8 @@ def tint(motion_x):
     """Each soldier's dye and complexion, as soldier.ts varies them: a stable
     hash of his walking phase (float32, like the GPU)."""
     m = np.asarray(motion_x, dtype=np.float32)
-    tone = 0.86 + 0.28 * np.mod(m * np.float32(0.7548777), 1.0)
-    warm = (np.mod(m * np.float32(0.5698403), 1.0) - 0.5) * 0.12
+    tone = 0.76 + 0.46 * np.mod(m * np.float32(0.7548777), 1.0)
+    warm = (np.mod(m * np.float32(0.5698403), 1.0) - 0.5) * 0.2
     return tone[:, None] * np.stack([1.0 + warm, np.ones_like(warm), 1.0 - warm], axis=1)
 NEAR_METRES = 160.0  # figures closer to the camera use the detailed model
 
@@ -32,69 +32,96 @@ def _smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
+def _turn(y, z, py, pz, a):
+    """soldier.ts `joint` about a pivot: positive swings a hanging limb forward and up"""
+    c, s = np.cos(a), np.sin(a)
+    yy, zz = y - py, z - pz
+    return c * yy + s * zz + py, -s * yy + c * zz + pz
+
+
 def pose(pos, gait, battle, motion, t, rig=None, weight=None):
-    """pos: (V,3) model vertices, already scaled by FIGURE_SIZE, three.js-local.
+    """soldier.ts RIG_GLSL `rigFigure`, line for line; change both together.
+
+    pos: (V,3) model vertices, already scaled by FIGURE_SIZE, three.js-local.
     gait: (V,). battle: (N,4), motion: (N,3) per figure: seed, walking weight and
     stride phase (radians, the ground covered). t: the rig's marchTime.
     rig: the model's joints (hip, shoulder (y, z); hand (x, y, z), metres
     before FIGURE_SIZE), the primitive figures' by default. weight: (V,), how
     far each vertex follows its limb. Returns (N,V,3) posed vertices, three.js-local."""
-    n = len(battle)
-    mx = motion[:, 0:1]
-    my = motion[:, 1:2]
-    phase = motion[:, 2:3] + mx
-    bx, by, bz, bw = (battle[:, k : k + 1] for k in range(4))
-    g = gait[None, :]
-    stride = np.sin(phase)
-    strike = 0.5 + 0.5 * np.sin(t * 3.8 + mx)
-    angle = np.where(
-        g > 2.5,
-        -(1.35 + 0.20 * strike) * bx - 0.50 * bw,
-        np.where(
-            g == 2.0,
-            -0.52 * bx - 0.2 * strike * bx + 1.7 * bz,
-            np.where(
-                g == -2.0,
-                -0.16 * bx + 1.7 * bz,
-                np.where(np.abs(g) < 1.5, stride * g * 0.42 * my, -stride * np.sign(g) * 0.12 * my),
-            ),
-        ),
-    )
-    x = np.broadcast_to(pos[None, :, 0], (n, len(pos))).copy()
-    y = np.broadcast_to(pos[None, :, 1], (n, len(pos))).copy()
-    z = np.broadcast_to(pos[None, :, 2], (n, len(pos))).copy()
-    # weapons: spear (gait 3) shown until it breaks, sword (gait 4) after; both hidden in surrender
-    weapon = g > 2.5
+    n, nv = len(battle), len(pos)
     rig = rig or PRIMITIVE_RIG
     hand = np.asarray(rig["hand"]) * FIGURE_SIZE
     hip = np.asarray(rig["hip"]) * FIGURE_SIZE
     shoulder = np.asarray(rig["shoulder"]) * FIGURE_SIZE
-    if weapon.any():
-        visible = np.where(g > 3.5, bw, 1.0 - bw) * (1.0 - bz)
-        k = np.where(weapon, visible, 1.0)
-        x = hand[0] + (x - hand[0]) * k
-        y = np.where(weapon, hand[1] + (y - hand[1]) * k, y)
-        z = np.where(weapon, hand[2] + (z - hand[2]) * k, z)
-    # limbs turn about their joint; weight softens the turn near the body
-    jointed = g != 0
-    py = np.where(np.abs(g) < 1.5, hip[0], np.where(g > 2.5, hand[1], shoulder[0]))
-    pz = np.where(np.abs(g) < 1.5, hip[1], np.where(g > 2.5, hand[2], shoulder[1]))
-    if weight is not None:
-        angle = angle * weight[None, :]
-    c, s = np.cos(angle), np.sin(angle)
-    yy, zz = y - py, z - pz
-    y = np.where(jointed, c * yy + s * zz + py, y)
-    z = np.where(jointed, -s * yy + c * zz + pz, z)
-    # step bob, a little sway of the upper body, lunging when engaged
-    y = y + (1 + np.cos(2.0 * phase)) * 0.035 * my  # lowest with the legs spread
-    z = z + np.sin(t * 1.5 + mx) * 0.009 * _smoothstep(0.9, 2.4, pos[None, :, 1]) * (1 - by)
-    z = z + np.sin(t * 3.8 + mx) * 0.10 * bx
-    # falling: the whole figure tips forward about its feet
-    fa = by * 1.50
-    c, s = np.cos(fa), np.sin(fa)
-    y, z = c * y + s * z, -s * y + c * z
-    y = y + by * 0.3
-    return np.stack([x, y, z], axis=2)
+    weight = np.ones(nv) if weight is None else weight
+    seed = motion[:, 0:1].astype(np.float32)
+    h = [np.mod(seed * np.float32(k) + np.float32(o), 1.0).astype(np.float64)
+         for k, o in ((0.7548777, 0.0), (0.5698403, 0.0), (0.3819660, 0.25), (0.2360680, 0.6))]
+    seed = seed.astype(np.float64)
+    walk, phase = motion[:, 1:2].astype(np.float64), motion[:, 2:3] + seed
+    fight, fall, yielded, broken = (battle[:, k : k + 1].astype(np.float64) for k in range(4))
+    mix = lambda a, b, k: a + (b - a) * k  # noqa: E731
+    beat = np.mod(t * (0.36 + 0.24 * h[0]) + h[1] * 5.0, 1.0)
+    jab = _smoothstep(0.0, 0.13, beat) * (1.0 - _smoothstep(0.2, 0.62, beat))
+    overhand = (h[3] >= 0.42).astype(np.float64)
+    arm = mix(mix(-0.35 + 0.6 * jab, 1.75 - 0.8 * jab, overhand), 1.6 - 1.45 * jab, broken) * fight
+    arm = arm - np.sin(phase) * 0.1 * walk
+    arm = mix(arm, 0.3 + 1.3 * h[1], fall) + 1.7 * yielded
+
+    x = np.broadcast_to(pos[None, :, 0], (n, nv)).astype(np.float64).copy()
+    y = np.broadcast_to(pos[None, :, 1], (n, nv)).astype(np.float64).copy()
+    z = np.broadcast_to(pos[None, :, 2], (n, nv)).astype(np.float64).copy()
+    rest = pos[:, 1]
+
+    # weapons: the spear (gait 3) until it breaks, the sword (gait 4) after
+    for kind, shown in ((gait > 3.5, broken), ((gait > 2.5) & (gait < 3.5), 1.0 - broken)):
+        if not kind.any():
+            continue
+        k = shown * (1.0 - yielded)
+        xx, yy, zz = (hand[i] + (c[:, kind] - hand[i]) * k for i, c in enumerate((x, y, z)))
+        if gait[kind][0] > 3.5:
+            a = mix(-0.45, mix(0.5, -1.7, jab), fight)
+        else:
+            a = mix((h[0] - 0.5) * 0.2 - 0.08 * walk, mix(-1.46, -1.7, overhand) - 0.08 * jab, fight)
+        yy, zz = _turn(yy, zz, hand[1], hand[2], a)
+        fy, fz = _turn(np.full((n, 1), hand[1]), np.full((n, 1), hand[2]), shoulder[0], shoulder[1], arm)
+        x[:, kind], y[:, kind], z[:, kind] = xx, yy + fy - hand[1], zz + fz - hand[2]
+    m = (gait > 1.5) & (gait < 2.5)
+    y[:, m], z[:, m] = _turn(y[:, m], z[:, m], shoulder[0], shoulder[1], arm * weight[m])
+    m = gait < -1.5
+    shield = fight * (0.1 + 0.16 * h[2] + 0.1 * jab) + np.sin(phase) * 0.06 * walk
+    shield = mix(shield, h[3] * 0.8, fall) + 1.7 * yielded
+    y[:, m], z[:, m] = _turn(y[:, m], z[:, m], shoulder[0], shoulder[1], shield * weight[m])
+    knee = (hip[0] * 0.53, hip[1] + 0.02)
+    for side in (-1.0, 1.0):
+        m = np.abs(gait - side) < 0.5
+        below = 1.0 - _smoothstep(knee[0] - 0.1, knee[0] + 0.1, rest[m])
+        bend = np.maximum(0.0, np.cos(phase) * side) * walk + 0.1 * walk + 0.26 * fight
+        bend = mix(bend, 1.1 * np.mod(h[0] * 3.0 + side * 0.3, 1.0), fall)
+        yy, zz = _turn(y[:, m], z[:, m], knee[0], knee[1], -bend * below)
+        swing = np.sin(phase) * side * 0.42 * walk - side * 0.3 * fight - side * 0.07 * h[2] * (1.0 - walk)
+        swing = mix(swing, side * (h[0] - 0.35) * 0.7 + 0.15, fall)
+        y[:, m], z[:, m] = _turn(yy, zz, hip[0], hip[1], swing * weight[m])
+    m = (gait == 0) & (rest < hip[0])
+    hang = (hip[0] - rest[m]) / hip[0] * walk
+    z[:, m] = z[:, m] * (1.0 + 0.55 * np.abs(np.sin(phase)) * hang) + np.sin(phase) * 0.07 * hang * np.sign(x[:, m])
+
+    # leaning into the blow from the hips
+    limb = np.abs(gait) > 1.5
+    torso = np.where(limb, 1.0, np.where(gait == 0, _smoothstep(hip[0] - 0.12, hip[0] + 0.3, rest), 0.0))
+    lean = fight * (0.08 + 0.17 * jab + 0.06 * h[2]) + 0.06 * walk + (h[1] - 0.5) * 0.05 + np.sin(t * 1.3 + seed) * 0.008
+    y, z = _turn(y, z, hip[0], hip[1], -lean * torso * (1.0 - fall))
+    y = y + (1.0 + np.cos(2.0 * phase)) * 0.035 * walk - 0.05 * fight
+    z = z + (0.3 * jab - 0.06 + np.sin(t * 1.1 + seed) * 0.07) * fight
+    x = x + np.sin(t * 0.7 + seed * 1.7) * 0.06 * fight
+    # struck down: over he goes, forward, back or to one side
+    way = (h[2] - 0.5) * 5.4
+    dx, dz = np.sin(way), np.cos(way)
+    c, s = np.cos(fall * 1.5), np.sin(fall * 1.5)
+    along = x * dx + z * dz
+    over = along * (c - 1.0) + y * s - fall * 1.1
+    y = y * c - along * s + fall * 0.3 - np.sin(fall * 3.14159) * 0.3 * _smoothstep(0.0, 1.0, rest)
+    return np.stack([x + dx * over, y, z + dz * over], axis=2)
 
 
 class Model:
@@ -131,14 +158,24 @@ class Model:
 
 
 def figures_mesh(name, model, figs, t):
-    """figs: (N, 12) exported figure rows for the figures using this model."""
+    """figs: (N, 14) exported figure rows for the figures using this model."""
     heading = figs[:, 3]
     scale = figs[:, 4]
     posed = pose(model.pos, model.gait, figs[:, 5:9], figs[:, 9:12], t, model.rig, model.weight)  # (N,V,3)
     c, s = np.cos(heading)[:, None], np.sin(heading)[:, None]
     x = c * posed[:, :, 0] + s * posed[:, :, 2]  # rotation about +y by heading
     z = -s * posed[:, :, 0] + c * posed[:, :, 2]
-    world = np.stack([x, posed[:, :, 1], z], axis=2) * scale[:, None, None] + figs[:, None, 0:3]
+    local = np.stack([x, posed[:, :, 1], z], axis=2)
+    # the fallen lie along the slope: turn "up" onto the ground's own up (three.js setFromUnitVectors)
+    ux, uz = figs[:, 12], figs[:, 13]
+    laid = np.nonzero(np.abs(ux) + np.abs(uz) > 1e-5)[0]
+    if len(laid):
+        a, b = ux[laid], uz[laid]
+        up = np.sqrt(np.maximum(0.0, 1.0 - a * a - b * b))
+        k = 1.0 / (1.0 + up)
+        R = np.stack([np.stack([1 - a * a * k, a, -a * b * k], 1), np.stack([-a, up, -b], 1), np.stack([-a * b * k, b, 1 - b * b * k], 1)], 1)
+        local[laid] = np.einsum("nij,nvj->nvi", R, local[laid])
+    world = local * scale[:, None, None] + figs[:, None, 0:3]
     n, v = world.shape[:2]
     tris = (model.tris[None] + (np.arange(n) * v)[:, None, None]).reshape(-1, 3)
     me = bpy.data.meshes.new(name)
@@ -180,7 +217,7 @@ class ArmyBuilder:
         self.objects = []
 
     def build(self, rows, t, camera_three):
-        """rows: (figures, 12) for all groups in GROUPS order; camera in three.js space."""
+        """rows: (figures, 14) for all groups in GROUPS order; camera in three.js space."""
         self.clear()
         start = 0
         cam = np.asarray(camera_three, dtype=np.float32)

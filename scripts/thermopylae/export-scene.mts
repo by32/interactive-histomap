@@ -16,9 +16,6 @@ import { EXTENT, heightAt, BEACH } from '../../src/thermopylae/terrain.ts'
 import { GROUPS, STAGES, CAMERA_FOV, FIGURE_SCALE, STILL_SECONDS } from '../../src/thermopylae/script.ts'
 import {
   buildTerrain,
-  buildForest,
-  buildCamps,
-  buildWall,
   buildPath,
   buildSprings,
   buildModernFeatures,
@@ -27,6 +24,8 @@ import {
   clonePreset,
   type LightPreset,
 } from '../../src/thermopylae/scene.ts'
+import { buildCamps, buildWall } from '../../src/thermopylae/props.ts'
+import { trees, shrubs, stones, grassAlong, type Scatter } from '../../src/thermopylae/scatter.ts'
 import { Armies } from '../../src/thermopylae/units.ts'
 import { terrainFingerprint, stageFingerprint, filmFingerprint } from '../../src/thermopylae/fingerprint.ts'
 import { UNIT_KEYS, LIGHT_KEYS, FILM_CHAPTERS } from '../../src/thermopylae/film.ts'
@@ -104,15 +103,29 @@ function terrainEntry(modern: boolean) {
     pos: write(`${name}.pos.f32`, pos),
     col: write(`${name}.col.f32`, Float32Array.from(g.attributes.color.array)),
     uv: write(`${name}.uv.f32`, Float32Array.from(g.attributes.uv.array)),
+    cover: write(`${name}.cover.f32`, Float32Array.from(g.attributes.cover.array)),
     fingerprint: terrainFingerprint(modern),
     idx: write(`${name}.idx.u32`, Uint32Array.from(g.index!.array)),
   }
 }
 
 /* ---------- instanced scenery: matrices ---------- */
+/** a repeated model: its shape (three.js-local), where each copy stands and, if they differ, their colours */
 function instances(mesh: THREE.InstancedMesh, name: string) {
-  return { name, count: mesh.count, mat: write(`${name}.mat.f32`, mesh.instanceMatrix.array.slice(0, mesh.count * 16) as Float32Array) }
+  const g = mesh.geometry
+  return {
+    name,
+    count: mesh.count,
+    mat: write(`${name}.mat.f32`, mesh.instanceMatrix.array.slice(0, mesh.count * 16) as Float32Array),
+    pos: write(`${name}.pos.f32`, Float32Array.from(g.attributes.position.array)),
+    idx: g.index ? write(`${name}.idx.u32`, Uint32Array.from(g.index.array)) : undefined,
+    col: g.attributes.color ? write(`${name}.col.f32`, Float32Array.from(g.attributes.color.array)) : undefined,
+    tint: mesh.instanceColor ? write(`${name}.tint.f32`, Float32Array.from(mesh.instanceColor.array)) : undefined,
+  }
 }
+/** copies of the models in scenery.glb: matrices by model name */
+const scattered = (s: Scatter, tag: string) =>
+  Object.entries(s).map(([model, mat]) => ({ model, count: mat.length / 16, mat: write(`${tag}-${model}.mat.f32`, mat) }))
 
 /* ---------- armies ---------- */
 /** per figure: x, y, z, heading, scale, battle.xyzw, motion.xy and the stride
@@ -236,6 +249,7 @@ function ring() {
   return {
     pos: write('ring.pos.f32', pos),
     col: write('ring.col.f32', Float32Array.from(g.attributes.color.array)),
+    cover: write('ring.cover.f32', Float32Array.from(g.attributes.cover.array)),
     idx: write('ring.idx.u32', Uint32Array.from(g.index!.array)),
   }
 }
@@ -267,13 +281,12 @@ function skirt() {
 }
 scene.skirt = skirt()
 
-const forest = buildForest()
 const camps = buildCamps()
-const fires = camps.fires.geometry.getAttribute('position').array as Float32Array
 scene.scenery = {
-  forest: instances(forest, 'forest'),
+  scatter: [...scattered(trees(), 'trees'), ...scattered(shrubs(), 'shrubs'), ...scattered(stones(), 'stones')],
   tents: instances(camps.tents, 'tents'),
-  fires: { count: fires.length / 3, pos: write('fires.pos.f32', Float32Array.from(fires)) },
+  hearths: instances(camps.hearths, 'hearths'),
+  fires: { count: camps.fires.length / 3, pos: write('fires.pos.f32', camps.fires) },
   wall: meshEntries(buildWall(), 'wall'),
   path: meshEntries(buildPath(), 'path'),
   springs: meshEntries(buildSprings(), 'springs'),

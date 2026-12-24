@@ -1,39 +1,6 @@
 import * as THREE from 'three'
-import { heightAt, shoreline, modernShore, EXTENT } from './terrain'
+import { shoreline, modernShore, EXTENT } from './terrain'
 import type { LightPreset } from './scene'
-
-const noise = `
-  float hash31(vec3 p) { return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
-  float stoneNoise(vec3 p) {
-    vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(mix(hash31(i),hash31(i+vec3(1,0,0)),f.x),mix(hash31(i+vec3(0,1,0)),hash31(i+vec3(1,1,0)),f.x),f.y),
-      mix(mix(hash31(i+vec3(0,0,1)),hash31(i+vec3(1,0,1)),f.x),mix(hash31(i+vec3(0,1,1)),hash31(i+vec3(1,1,1)),f.x),f.y),f.z);
-  }
-`
-
-/** World-space limestone strata and granular ground, with derivative bump detail. */
-export function limestoneMaterial(vertexColors = true) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors, color: vertexColors ? 0xffffff : 0x9b9684, roughness: 0.96 })
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGround; varying vec3 vGroundNormal;')
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal);')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGround; varying vec3 vGroundNormal;\n${noise}`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float coarse = stoneNoise(vGround * .055);
-      float grain = stoneNoise(vGround * .7);
-      float strata = pow(.5 + .5*sin(vGround.y * .62 + coarse * 9.0), 7.0);
-      float cliff = 1.0 - smoothstep(.55, .93, abs(normalize(vGroundNormal).y));
-      diffuseColor.rgb *= .78 + coarse * .36 + grain * .18;
-      diffuseColor.rgb *= 1.0 - strata * .23 * cliff;
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      float relief = stoneNoise(vGround * .31) * .32 + stoneNoise(vGround * 1.3) * .09;
-      normal = normalize(normal - vec3(dFdx(relief), dFdy(relief), 0.0) * 1.8);
-    `)
-  }
-  material.customProgramCacheKey = () => 'limestone-strata-v2'
-  return material
-}
 
 /** the sea's tiles a side: 300 m each */
 export const SEA_TILES = 200
@@ -159,22 +126,3 @@ export function focusLight(light: THREE.DirectionalLight, target: THREE.Vector3,
 
 /** metres between a caster and the shadow it may leave out, at most */
 export const SHADOW_GAP=.05
-
-/** Natural scatter at the pass adds near-ground scale without changing geography. */
-export function coastalRocks() {
-  const g=new THREE.IcosahedronGeometry(1,1)
-  const mesh=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({color:0x9b967f,roughness:.95}),1500)
-  let seed=115
-  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-  const dummy=new THREE.Object3D()
-  for(let i=0;i<1500;i++) {
-    const x=-2700+rnd()*5300, z=shoreline(x)+15+rnd()*90
-    const size=.3+rnd()*1.6
-    dummy.position.set(x,heightAt(x,z)-size*.18,z)
-    dummy.rotation.set(rnd(),rnd()*6.28,rnd())
-    dummy.scale.set(size,size*(.4+rnd()*.7),size*(.7+rnd()))
-    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
-  }
-  mesh.castShadow=mesh.receiveShadow=true
-  return mesh
-}
