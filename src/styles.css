@@ -49,6 +49,8 @@ button {
 /* ---------- layout ---------- */
 .app {
   display: grid;
+  /* minmax(0, …): the header's unbreakable text must never set the page width */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--header-h) 1fr;
   height: 100%;
 }
@@ -141,6 +143,8 @@ button {
   font-weight: 600;
   margin: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tagline {
@@ -718,11 +722,21 @@ a.about-btn {
     gap: 8px;
     padding: 0 10px;
   }
+  .brand {
+    flex: none; /* the search box gives way first, not the title */
+  }
   .brand h1 {
     font-size: 16px;
   }
+  .label-long {
+    display: none;
+  }
+  .search-box {
+    flex: 0 1 150px;
+    min-width: 72px;
+  }
   .search-box input {
-    width: 118px;
+    width: 100%;
   }
   .about-btn {
     padding: 4px 7px;

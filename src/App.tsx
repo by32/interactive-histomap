@@ -112,7 +112,7 @@ export default function App() {
         style={
           vertical
             ? { gridTemplateColumns: `${clampW(ribbonW)}px 8px 1fr`, gridTemplateRows: 'minmax(0, 1fr)' }
-            : { gridTemplateColumns: '1fr', gridTemplateRows: `minmax(0, 1fr) 8px ${clampH(ribbonH)}px` }
+            : { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: `minmax(0, 1fr) 8px ${clampH(ribbonH)}px` }
         }
       >
         <RibbonPanel />

@@ -7,7 +7,9 @@ export default function Header() {
   return (
     <header className="header">
       <div className="brand">
-        <h1>The Interactive Histomap</h1>
+        <h1>
+          <span className="label-long">The Interactive </span>Histomap
+        </h1>
         <span className="tagline">twelve thousand years of territorial history</span>
       </div>
       <SearchBox />
@@ -31,7 +33,7 @@ export default function Header() {
         Poster
       </button>
       <button className="about-btn" onClick={() => setAboutOpen(true)}>
-        About & sources
+        About<span className="label-long"> &amp; sources</span>
       </button>
     </header>
   )

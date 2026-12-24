@@ -60,6 +60,15 @@ test('mobile layout: horizontal ribbon below the map', async ({ page }) => {
   const ribbon = (await page.locator('.ribbon-panel').boundingBox())!
   expect(ribbon.y).toBeGreaterThan(map.y) // ribbon sits below the map
   expect(ribbon.width).toBeGreaterThan(ribbon.height) // horizontal orientation
+  expect(ribbon.width).toBeLessThanOrEqual(390) // the whole timeline is on screen
+  // no header, map or ribbon content may push the page wider than the device
+  for (const width of [320, 390, 600, 768]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: `page width at ${width}px` })
+      .toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(2000)
   await page.screenshot({ path: 'test-results/smoke-mobile.png' })
 })
