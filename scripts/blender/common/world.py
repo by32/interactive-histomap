@@ -99,7 +99,7 @@ class World:
         self._set("fog", light["fog"])
         d = Vector(light["sunDir"]).normalized()
         self._set("sun", d)
-        self._set("lit", [v * 0.3 * strength for v in light["sunColor"]])
+        self._set("lit", [v * light["clouds"] for v in light["sunColor"]])
         self._set("glow", 1 - light["fires"] * 0.94)
         self._set("drift", time * self.drift)
         mist = self.scene.world.mist_settings

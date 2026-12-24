@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { soldierGeometry, soldierMaterial, soldierDepthMaterial, FIGURE_SIZE, STRIDE } from './soldier'
 import { battlePose, standsAt, hash } from './battle'
-import { heightAt, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, ANOPAEA_XZ } from './terrain'
+import { heightAt, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, smooth, ANOPAEA_XZ } from './terrain'
 import { GROUPS, type GroupDef, type Placement } from './script'
 import { interval } from './timeline'
 import type { UnitKeyframe } from './film'
@@ -98,8 +98,15 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
         const row = Math.floor(i / p.cols)
         const col = i % p.cols
         // local: lateral (x) across the front, depth (z) behind the front rank
-        const lx = (col - (p.cols - 1) / 2) * s + jitter(s)
-        const lz = -(row - (rows - 1) / 2) * deep + jitter(deep)
+        let lx = (col - (p.cols - 1) / 2) * s + jitter(s)
+        let lz = -(row - (rows - 1) / 2) * deep + jitter(deep)
+        // behind the fighting ranks a mass of men drifts out of line, as no one there has a front to keep
+        const loose = rows > 10 ? 6.5 * smooth(3, 12, row) : 0
+        if (loose) {
+          const [gx, gz] = [lx * 0.05 + seed, lz * 0.05]
+          lx += loose * (fbm(gx + 3.1, gz + 9.2, 2) - 0.5)
+          lz += loose * (fbm(gx + 71.7, gz + 4.4, 2) - 0.5) + (hash(col * 17 + seed) - 0.5) * deep * loose / 6.5
+        }
         let x = p.x + lx * cosH + lz * sinH
         let z = cz - lx * sinH + lz * cosH
         let turn = 0
@@ -207,10 +214,10 @@ function companies(rows: number): Company[] {
   list = []
   const gaps: number[] = []
   for (let first = 0, k = 0; first < rows; k++) {
-    const left = rows - first, ranks = Math.min(left, 8 + Math.floor(hash(k * 13 + 77) ** 1.5 * 30))
-    const whole = left - ranks < 6 ? left : ranks
+    const left = rows - first, ranks = Math.min(left, 13 + Math.floor(hash(k * 13 + 77) ** 1.5 * 34))
+    const whole = left - ranks < 9 ? left : ranks
     list.push({ first, ranks: whole, middle: 0 })
-    gaps.push(0.25 + hash(k * 29 + 5) ** 2 * 2.2)
+    gaps.push(0.2 + hash(k * 29 + 5) ** 3 * 2.4)
     first += whole
   }
   // the room won by closing up the ranks is shared out among the gaps
@@ -226,7 +233,7 @@ function companies(rows: number): Company[] {
 /** The lesser of two, coming round gradually where they cross, so no one is jerked aside. */
 const lesser = (a: number, b: number, soft: number) => Math.min(a, b) - soft * Math.log1p(Math.exp(-Math.abs(a - b) / soft))
 /** how much closer than an even spread the ranks of a company march */
-const CLOSED = 0.76
+const CLOSED = 0.95
 
 /** Men on the road: by companies, closed up within and strung out between, their
  * files neither level nor ruled, the whole wandering a little as crowds do. */
@@ -239,17 +246,23 @@ function coastalAt(p: Extract<Placement, { kind: 'coastal-column' }>, i: number,
   while (told[k].first > row) k--
   const { first, ranks, middle } = told[k]
   const rank = row - first + 0.5 - ranks / 2
-  const jitter = (hash(i + 503) - 0.5) * Math.min(0.65, Math.max(0, 1 - 0.7 / Math.abs(gap * CLOSED)))
-  // some files run on ahead and some hang back, more so toward a company's ends
-  const ragged = (hash(k * 37 + file + 911) - 0.5) * 2.6 * (rank / ranks) * Math.sign(rank)
-  const x = p.head + gap * (middle + (rank + jitter) * CLOSED + ragged * 0.5 * CLOSED)
+  // a company is no oblong: its outer files fall in short, and no two files end level
+  const flank = (file - (p.abreast - 1) / 2) / (p.abreast / 2)
+  const slack = Math.min(1, Math.max(0, (Math.abs(gap * CLOSED) - 0.9) / 1.6))
+  const stretch = 1 - slack * (0.36 * hash(k * 37 + file + (rank < 0 ? 911 : 1733)) + 0.26 * flank * flank)
+  // each a little out of his rank, but never within arm's length of the man ahead
+  const pace = Math.abs(gap * CLOSED * stretch)
+  const jitter = (hash(i + 503) - 0.5) * Math.min(0.65, Math.max(0, 1 - 0.75 / pace))
+  const x = p.head + gap * (middle + (rank + jitter) * stretch * CLOSED)
+  // the wandering goes by where he marches, not by his rank: men abreast bend together
+  const along = middle + rank * stretch
   // where the ground narrows the files close in together, and the whole width stays on it
   const lo = shoreline(x) + 4, hi = cliffFoot(x) - 4
-  const wide = 1.95 + 0.6 * hash(k * 7 + 31) + 0.18 * Math.sin(row * 0.4 + k)
+  const wide = 1.95 + 0.6 * hash(k * 7 + 31) + 0.18 * Math.sin(along * 0.4 + k)
   const apart = lesser(wide, (hi - lo) / (p.abreast + 0.6), 0.12)
   const half = (p.abreast / 2 + 0.3) * apart
-  const wander = 2.2 * Math.sin(row * 0.071 + 1.3) + 5 * (hash(k * 11 + 3) - 0.5)
-  const lane = file - (p.abreast - 1) / 2 + (hash(i + 401) - 0.5) * 0.6
+  const wander = 2.2 * Math.sin(along * 0.071 + 1.3) + 5 * (hash(k * 11 + 3) - 0.5)
+  const lane = file - (p.abreast - 1) / 2 + (hash(i + 401) - 0.5) * Math.min(0.46, Math.max(0, 1 - 0.85 / apart))
   const z = -lesser(-lo - half, -lesser(hi - half, stripZ(x, p.f) + wander, 2.5), 2.5) + lane * apart
   out.set(x, heightAt(x, z), z)
   dir.set(2, 0, stripZ(x + 1, p.f) - stripZ(x - 1, p.f)).normalize()

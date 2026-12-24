@@ -139,7 +139,7 @@ def around(a, best=np.maximum):
 
 
 def haze(image, mist, alpha, depth, sky, light, view):
-    """mist runs 0..1 over MIST_REACH fog lengths (world.py); the sky brings its own haze"""
+    """mist runs 0..1 over MIST_REACH fog lengths (world.py); the sky brings its own haze, and comes already weighed by how much of it shows"""
     from .world import MIST_REACH
 
     reach = (light["fogFar"] - light["fogNear"]) * MIST_REACH
@@ -151,7 +151,7 @@ def haze(image, mist, alpha, depth, sky, light, view):
     seen = np.minimum(seen, around(far) + 1e-3)
     k = 1 - np.exp(-1.55 * MIST_REACH * seen)
     fog = np.asarray(light["fog"], dtype=np.float32)
-    return image * (1 - k)[..., None] + fog * (k * a)[..., None] + sky * (1 - a)[..., None]
+    return image * (1 - k)[..., None] + fog * (k * a)[..., None] + sky
 
 
 BODY = np.array([[0.66, 0.55, 0.40], [0.40, 0.38, 0.36], [0.93, 0.95, 0.96]])
@@ -164,6 +164,10 @@ def puffs(image, depth, rows, view, light, sheets):
     lit = np.asarray(light["sunColor"]) * light["sunIntensity"] * 0.42
     shade = np.asarray(light["hemiSky"]) * light["hemiIntensity"] * 0.42
     fog = np.asarray(light["fog"])
+    # A pixel's depth is a single sample, so a spear a pixel wide would cut dashes
+    # through the dust: ask the neighbours too.
+    wide = np.pad(depth, 1, mode="edge")
+    depths = ((0.36, depth), (0.16, wide[:-2, 1:-1]), (0.16, wide[2:, 1:-1]), (0.16, wide[1:-1, :-2]), (0.16, wide[1:-1, 2:]))
     for x, y, z, size, opacity, turn, kind, seed in rows.astype(np.float64):
         c = view.to_camera((x, y, z))
         c += -c / np.linalg.norm(c) * size * 0.35
@@ -175,8 +179,8 @@ def puffs(image, depth, rows, view, light, sheets):
         if at is None:
             continue
         where, qx, qy = at
-        gap = depth[where] - d
-        if gap.max() <= 0:
+        clear = sum(k * np.clip((there[where] - d) / (0.3 * size), 0, 1) for k, there in depths)
+        if clear.max() <= 0:
             continue
         # back to the puff's own turned square
         co, si = math.cos(turn), math.sin(turn)
@@ -188,7 +192,7 @@ def puffs(image, depth, rows, view, light, sheets):
         across = size / d * view.focal
         sheet = sheets[max(0, min(len(sheets) - 1, int(math.log2(max(1.0, sheets[0].shape[0] / 2 / max(across, 1))))))]
         thick = sample(sheet, (u + cell % 2) * 0.5, (v + cell // 2) * 0.5)
-        a = np.minimum(thick * opacity * 1.9, 0.92) * inside * np.clip(gap / (0.3 * size), 0, 1)
+        a = np.minimum(thick * opacity * 1.9, 0.92) * inside * clear
         up = 0.5 + 0.5 * (ax * sun_view[0] + ay * sun_view[1] + 0.6 * sun_view[2]) / np.sqrt(ax * ax + ay * ay + 0.36)
         ray = np.array((x, y, z)) - view.eye
         through = max(0.0, float(ray @ sun) / np.linalg.norm(ray)) ** 5 * (1 - thick)
@@ -244,6 +248,7 @@ def flames(image, depth, rows, view, time, strength):
         heat = smoothstep(0.0, 0.8, body * (1.2 - v * 0.8))[..., None]
         hot = np.array((1.0, 0.22, 0.03)) * (1 - heat) + np.array((1.0, 0.78, 0.34)) * heat
         colour = hot * body[..., None] * 2.3 + np.array((1.0, 0.42, 0.12)) * halo[..., None] + np.array((1.0, 0.55, 0.2)) * dot[..., None] * 1.25
+        seen = seen * float(smoothstep(0.0, 0.5, tall))
         a = np.clip(body * 0.85 + dot * 0.8, 0, 1) * strength * seen
         image[where] = image[where] * (1 - a[..., None]).astype(np.float32) + (colour * flicker * strength * seen[..., None]).astype(np.float32)
 

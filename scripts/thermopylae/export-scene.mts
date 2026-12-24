@@ -9,7 +9,7 @@
  * Coordinates stay in three.js space (x east, y up, z south; metres); the
  * Python side maps them to Blender's Z-up frame in one place.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as THREE from 'three'
 import { EXTENT, heightAt, shoreline, BEACH } from '../../src/thermopylae/terrain.ts'
@@ -20,6 +20,7 @@ import {
   buildSprings,
   buildModernFeatures,
   LIGHTS,
+  cloudLight,
   filmLight,
   clonePreset,
   type LightPreset,
@@ -229,6 +230,7 @@ const lightJson = (p: LightPreset) => ({
   fogNear: p.fogNear,
   fogFar: p.fogFar,
   fires: p.fires,
+  clouds: cloudLight(p),
 })
 
 const resolve = ([x, z, up]: [number, number, number]) => [x, heightAt(x, z) + up, z]
@@ -282,9 +284,18 @@ function ring() {
   Object.assign(EXTENT, saved)
   const g = mesh.geometry
   const pos = Float32Array.from(g.attributes.position.array)
-  // sink only well inside the detailed extent; within a cell or two of its edge, and
-  // beyond it, the ring keeps its true heights so the two meet without a trench
-  const inside = (x: number, z: number) => x > EXTENT.xMin + 80 && x < EXTENT.xMax - 80 && z > EXTENT.zMin + 80 && z < EXTENT.zMax - 80
+  // The ring's nearest grid lines are drawn onto the edges of the detailed
+  // ground, so the two meet along a line; within it the ring sinks out of sight.
+  const lines = (axis: 0 | 2) => [...new Set(pos.filter((_, i) => i % 3 === axis))]
+  for (const [axis, edges] of [[0, [EXTENT.xMin, EXTENT.xMax]], [2, [EXTENT.zMin, EXTENT.zMax]]] as const) for (const edge of edges) {
+    const from = lines(axis).reduce((a, b) => (Math.abs(b - edge) < Math.abs(a - edge) ? b : a))
+    for (let i = 0; i < pos.length; i += 3) if (pos[i + axis] === from) {
+      pos[i + axis] = Math.fround(edge)
+      pos[i + 1] = heightAt(pos[i], pos[i + 2])
+    }
+  }
+  seam(pos)
+  const inside = (x: number, z: number) => Math.min(x - EXTENT.xMin, EXTENT.xMax - x, z - EXTENT.zMin, EXTENT.zMax - z) > 1
   for (let i = 0; i < pos.length; i += 3) {
     const x = pos[i]
     const z = pos[i + 2]
@@ -298,6 +309,30 @@ function ring() {
     col: write('ring.col.f32', Float32Array.from(g.attributes.color.array)),
     cover: write('ring.cover.f32', Float32Array.from(g.attributes.cover.array)),
     idx: write('ring.idx.u32', Uint32Array.from(g.index!.array)),
+  }
+}
+/** Eases the rim of the detailed ground onto the ring's coarser surface, so the two meet without a step for a low sun to catch. */
+function seam(ring: Float32Array) {
+  const xs = [...new Set(ring.filter((_, i) => i % 3 === 0))].sort((a, b) => a - b), zs = [...new Set(ring.filter((_, i) => i % 3 === 2))].sort((a, b) => a - b)
+  const widest = (list: number[]) => list.reduce((m, v, i) => i ? Math.max(m, v - list[i - 1]) : m, 0)
+  const size = Math.max(widest(xs), widest(zs)), reach = Math.max(80, size * 2.2)
+  const y = new Map<number, number>()
+  const cell = (list: number[], v: number) => { let lo = 0, hi = list.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (list[m] <= v) lo = m; else hi = m } return lo }
+  for (let i = 0; i < ring.length; i += 3) y.set(cell(xs, ring[i]) * 100000 + cell(zs, ring[i + 2]) + (ring[i] === xs[xs.length - 1] ? 100000 : 0) + (ring[i + 2] === zs[zs.length - 1] ? 1 : 0), ring[i + 1])
+  for (const entry of Object.values(scene.terrain as Record<string, { pos: string }>)) {
+    const file = readFileSync(join(OUT, entry.pos))
+    const p = new Float32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength))
+    for (let i = 0; i < p.length; i += 3) {
+      const [px, pz] = [p[i], p[i + 2]]
+      const rim = Math.min(px - EXTENT.xMin, EXTENT.xMax - px, pz - EXTENT.zMin, EXTENT.zMax - pz)
+      if (rim > reach || p[i + 1] < 6) continue
+      const a = cell(xs, px), b = cell(zs, pz), u = (px - xs[a]) / (xs[a + 1] - xs[a]), v = (pz - zs[b]) / (zs[b + 1] - zs[b])
+      const at = (da: number, db: number) => y.get((a + da) * 100000 + b + db)!
+      const coarse = (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v
+      const k = Math.max(0, 1 - rim / reach)
+      p[i + 1] += (coarse - p[i + 1]) * k * k * (3 - 2 * k)
+    }
+    write(entry.pos, p)
   }
 }
 scene.ring = ring()
