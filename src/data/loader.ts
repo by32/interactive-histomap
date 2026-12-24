@@ -4,6 +4,7 @@ import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { Disputes, EntityIndex, Polity, Timeline, TimelineFile } from '../types'
 import { indexAt, makeTimeline, nearest } from '../lib/time'
 import { unpack, type PackedShapes } from './eras'
+import { parsePolities, type PolityRow } from './polities'
 
 const getJson = async <T>(name: string): Promise<T> => {
   const res = await fetch(`${import.meta.env.BASE_URL}data/${name}`)
@@ -25,28 +26,13 @@ function cached<K, V>(load: (key: K) => Promise<V>): (key: K) => Promise<V> {
   }
 }
 
-type PolityRow = [0 | string, string, string, 0 | string, 0 | string, number[], number, number]
-
 export async function loadBoot(): Promise<[Timeline, EntityIndex, Polity[]]> {
   const [timeline, entities, polities] = await Promise.all([
     getJson<TimelineFile>('timeline.json'),
     getJson<EntityIndex>('entities.json'),
     getJson<PolityRow[]>('polities.json'),
   ])
-  return [
-    makeTimeline(timeline),
-    entities,
-    polities.map(([name, label, entity, wiki, part, spans, peak, peakYear]) => ({
-      name: name || label,
-      label,
-      entity,
-      wiki: wiki || undefined,
-      part: part || undefined,
-      spans: Array.from({ length: spans.length / 2 }, (_, i): [number, number] => [spans[i * 2], spans[i * 2 + 1]]),
-      peak,
-      peakYear,
-    })),
-  ]
+  return [makeTimeline(timeline), entities, parsePolities(polities)]
 }
 
 export const loadDisputes = cached((name: 'disputes.json') => getJson<Disputes>(name))
