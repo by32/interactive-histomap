@@ -36,95 +36,108 @@ export default function AboutModal() {
         <h3>How the ribbon is computed</h3>
         <ul>
           <li>
-            Each stream&rsquo;s width is its <strong>share of all land held by organized
-            polities</strong> in that snapshot &mdash; states, empires, khanates, caliphates,
-            confederations. Areas are geodesic, computed from the source borders before any
-            simplification.
+            Each band&rsquo;s width is that state&rsquo;s{' '}
+            <strong>share of all the land held by states</strong> at the time. The map and the
+            ribbon change on 508 dates between 3400&nbsp;BC and 2024, and each change is drawn at
+            the date it is recorded.
           </li>
           <li>
-            Broad <strong>cultural and tribal areas</strong> (hunter-gatherer zones,
-            archaeological cultures, &ldquo;&hellip;tribes&rdquo;, and the named indigenous
-            nations the source draws across the Americas, Australia and Siberia from 1492) still
-            render on the map in parchment tones, but are excluded from the ribbon and its
-            denominator &mdash; otherwise antiquity would be a wall of gray. Which side of that
-            line a society falls on is a judgment call; ours is documented in the
-            repository&rsquo;s curation table and accuracy log.
+            Peoples, cultures and tribal areas are on the map in parchment tones but not in the
+            ribbon. Where that line falls is a judgment call. States that only one source draws
+            are hatched on the map and not counted.
           </li>
           <li>
-            Streams are grouped into <strong>civilization families</strong> echoing the 1931
-            original (one hue per family, shade variants per polity). About 180 polities are
-            named streams &mdash; every polity that ever held &ge;1.5% of state land, plus a
-            curated canon of pivotal smaller states (France, Britain, Japan, the Aztecs&hellip;)
-            that a pure area cut would bury; the rest aggregate into &ldquo;Other states.&rdquo;
+            Bands are grouped into families of related states, one hue each, as in the 1931
+            original. Every state that ever held 1.5% of state land has a band, and so do some
+            pivotal smaller ones (France, Japan, the Aztecs&hellip;). The rest add up to
+            &ldquo;Other states&rdquo;, and search finds them all.
           </li>
           <li>
-            Territorial extent is not power. Ming China mattered more than its area suggests;
-            the Mongol khanates less, per km², than Rome. The original&rsquo;s subjectivity is
-            the thing being replaced &mdash; but no single number captures &ldquo;power.&rdquo;
+            Territory is not power. Ming China mattered more than its area suggests. No single
+            number captures what Sparks was after.
           </li>
         </ul>
 
-        <h3>Accuracy, honestly stated</h3>
+        <h3>How far to trust it</h3>
         <ul>
           <li>
-            Borders come from{' '}
+            <strong>Two sources, cross-checked.</strong> States come from{' '}
+            <a href="https://zenodo.org/records/24518977" target="_blank" rel="noreferrer">
+              Cliopatria
+            </a>
+            , a{' '}
+            <a
+              href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              peer-reviewed
+            </a>{' '}
+            dataset. At 48 dates we compare them with a second,{' '}
             <a
               href="https://github.com/aourednik/historical-basemaps"
               target="_blank"
               rel="noreferrer"
             >
               historical-basemaps
-            </a>{' '}
-            by André Ourednik (GPL-3.0), a scholarly open dataset of world political boundaries
-            at 52 snapshot years from 10,000&nbsp;BC to 2010&nbsp;AD. It is the best openly
-            licensed data of its scope &mdash; and still a set of approximations.
+            </a>
+            , which also supplies the coastline, the peoples, and the maps before 3400&nbsp;BC. The{' '}
+            <em>disputed</em> switch hatches the ribbon where they differ by more than 25%, and
+            each state&rsquo;s details show both figures.
           </li>
           <li>
-            <strong>Dashed borders mean approximate borders.</strong> The dataset rates each
-            border&rsquo;s precision; before about 1650 nearly everything is an approximate zone
-            (loose dashes), while modern borders are treaty-defined (solid lines). Before the
-            modern state, a frontier was usually a gradient, not a line.
+            <strong>Gaps stay visible.</strong> Before 1000&nbsp;BC the record has only 23 dates.
+            Where more than 50 years pass between two maps, the edges that moved are blurred,
+            because the change could have come at any time in between.
           </li>
           <li>
-            Snapshots are unevenly spaced (millennia apart in prehistory, 10&ndash;20 years in
-            the 20th century). The axis defaults to <strong>true linear time</strong> with one
-            marked exception: the deep-time segment before 4000&nbsp;BC &mdash; a forager world
-            with no states to measure &mdash; is compressed behind an axis break so recorded
-            history keeps its proportions. The &ldquo;compressed&rdquo; toggle gives every
-            snapshot equal space instead. Between snapshots the streams are interpolated for
-            legibility &mdash; only the 52 snapshot years are data.
+            <strong>Dashed borders are approximate.</strong> Before about 1650 a frontier was
+            usually a zone, not a line, so all of them are dashed; finer dashes run to 1815, and
+            solid lines after that. This follows the period. The source does not rate each border.
           </li>
           <li>
-            Overlapping claims and suzerain&ndash;vassal relationships are flattened so land is
-            counted once. A handful of clear-cut upstream labeling errors are patched by a
-            documented corrections file; everything we found, checked, fixed, or chose not to
-            fix is logged in the repository&rsquo;s <strong>ERRATA.md</strong>.
+            Land claimed by two states is counted once. We corrected a few clear errors in both
+            sources and left others alone. Every correction, known error and comparison with
+            published estimates is in{' '}
+            <a
+              href="https://github.com/by32/interactive-histomap/blob/HEAD/ERRATA.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              the accuracy log
+            </a>
+            .
           </li>
           <li>
-            The event notes along the ribbon, the battle markers, and the historical-city
-            dots are curated: conventional dates and traditional sites from common reference
-            works, with the full lists and policy in the repository. Each battle appears on
-            the map at the snapshot nearest its year. Thermopylae (480 BC) also opens a
-            narrated 3D walkthrough of the pass — a schematic model, with its own caveats
-            in its legend.
+            Events, battles and cities use conventional dates and traditional sites from common
+            reference works. Thermopylae (480&nbsp;BC) also opens a narrated 3D walkthrough, a
+            schematic model with its own caveats.
           </li>
           <li>
-            Treat all of it as a visual aid for the shape of history, not a citable reference
-            for any particular border.
+            Treat it as a guide to the shape of history, not as a reference for any particular
+            border.
           </li>
         </ul>
 
         <h3>Sources & code</h3>
         <p>
-          Border data:{' '}
+          States:{' '}
+          <a href="https://zenodo.org/records/24518977" target="_blank" rel="noreferrer">
+            Cliopatria v0.2.2
+          </a>
+          , Seshat: Global History Databank (
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            CC BY 4.0
+          </a>
+          ), adapted: corrected, simplified and regrouped. Coastline and peoples:{' '}
           <a
             href="https://github.com/aourednik/historical-basemaps"
             target="_blank"
             rel="noreferrer"
           >
-            aourednik/historical-basemaps
+            historical-basemaps
           </a>{' '}
-          (GPL-3.0). This project&rsquo;s code, curation tables, corrections, and errata:{' '}
+          by André Ourednik (GPL-3.0). This project&rsquo;s code and tables:{' '}
           <a
             href="https://github.com/by32/interactive-histomap"
             target="_blank"

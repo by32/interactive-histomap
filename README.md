@@ -9,28 +9,26 @@ Empires", Rand McNally) — the five-foot chart whose colored bands traced civil
 
 This version keeps the ribbon and adds the map:
 
-- **A world map** (MapLibre GL) of historical polity borders at 52 snapshot years,
-  10,000 BC → 2010 AD (it opens at 2000 BC, like the original; the forager world is a scrub
-  away), with a time slider. Fully self-contained — no tile server, no API keys, no external
-  requests.
-- **A histomap-style ribbon** — vertical on desktop, time flowing top-to-bottom exactly like
-  the original — where each stream's width is that civilization's **share of all land held by
-  organized polities**. Sparks sized his bands by an undefined feeling of "relative power";
-  here the widths are geodesic territorial area computed from open border data. The ribbon
-  doubles as the time scrubber.
-- **Honest uncertainty**: dashed borders mark eras the source rates as approximate (nearly
-  everything before ~1650); the axis defaults to true linear time with a compressed toggle;
-  cultural/tribal zones render on the map but are excluded from the ribbon's denominator —
-  all of it disclosed in the in-app *About* panel and [ERRATA.md](ERRATA.md).
-- Hover and click either view (they stay in sync), search ~2,300 polities and cultures,
-  play through twelve millennia at three speeds, share any moment via the URL hash
-  (`#y=1279&e=mongol-empire`).
-- **Named directly on the map** (self-hosted glyphs), with a toggleable layer of ~105
-  time-tagged **historical cities**, ~135 curated **event notes** along the ribbon's margin —
-  the 1931 original's annotations — including ~40 decisive **battles** that also appear as
-  crossed-swords markers on the map at their moment, an **empire-focus mode** that traces a selected polity's
-  footprint across every era it existed (with an area-over-time sparkline), and a one-click
-  **poster export**: the whole ribbon as a printable wall chart.
+- **A world map** (MapLibre GL) that changes on **508 recorded dates from 3400 BC to 2024**, with
+  four prehistoric maps back to 10,000 BC. It opens at 2000 BC, like the original. There is no
+  tile server, API key or external request.
+- **A histomap-style ribbon**, vertical on desktop with time flowing downwards like the
+  original, where each band's width is that state's **share of all land held by states**. Sparks
+  sized his bands by an undefined feeling of "relative power"; these are measured. Drag it to
+  move through time; scroll, pinch or press +/− to zoom from twelve millennia down to single years.
+- **Two sources, cross-checked.** State areas from [Cliopatria](https://zenodo.org/records/24518977)
+  are compared with [historical-basemaps](https://github.com/aourednik/historical-basemaps) at 48
+  shared dates. The *disputed* switch hatches the ribbon where they differ by more than 25%, and the
+  details panel shows both figures.
+- **Honest uncertainty.** Edges blur where the record has a gap of more than 50 years, pre-modern
+  borders are dashed, and peoples and cultures are on the map but not counted as states. The
+  checks, corrections and known errors are in the in-app *About* panel and [ERRATA.md](ERRATA.md).
+- **Search** every one of the 1,551 states in the source, plus peoples and cultures. Type a year
+  ("480 BC") to go there. Share any moment by its URL (`#y=1279&e=mongol-empire`).
+- **Play** through history at three speeds, **focus** on one state to see its footprint through
+  time, and export the whole ribbon as a printable **poster**.
+- **136 events** along the ribbon's margin, 41 of them battles that also appear on the map, and
+  about 105 **historical cities**.
 
 ## The Thermopylae walkthrough
 
@@ -152,6 +150,7 @@ node scripts/thermopylae/stitch.mjs    # needs ffmpeg
 npm ci
 npm run dev        # dev server
 npm run build      # typecheck + production build to dist/
+npm run test:film  # data, ribbon and film checks, no browser needed
 npm run test       # Playwright smoke tests (builds are served via `vite preview`)
 ```
 
@@ -161,29 +160,32 @@ two-page Vite build: `index.html` (the histomap) and `thermopylae.html` (the wal
 
 ## Data
 
-`public/data/` is generated and committed: 52 TopoJSON snapshots (~3.9 MB total),
-`timeline.json` (per-polity km² series for ~180 named streams) and `entities.json`.
+`public/data/` is generated and committed (about 4 MB): the ribbon's areas (`timeline.json`), every
+state and people (`entities.json`, `polities.json`), state borders in nine files by era
+(`states/`), 52 maps of peoples (`peoples/`), the coastline, and the two sources' figures side by
+side (`disputes.json`).
 
-To regenerate from the upstream dataset:
+To regenerate it:
 
 ```sh
-git clone --depth 1 https://github.com/aourednik/historical-basemaps /tmp/historical-basemaps
-npm run build:data -- --src /tmp/historical-basemaps/geojson
+scripts/fetch-sources.sh .cache/sources     # both sources, pinned and checked; prints the next command
+npm run build:data -- --src .cache/sources/historical-basemaps/geojson --clio .cache/sources/cliopatria.geojson
+node --experimental-strip-types scripts/errata.mjs    # rewrite the tables in ERRATA.md
+npm run test:film                           # includes tests/data.unit.ts
 ```
 
-The pipeline (`scripts/build-data.mjs`):
+The pipeline (`scripts/build-data.mjs`, about a minute):
 
-1. applies the documented upstream corrections in `scripts/corrections.json` (each with a
-   rationale and source),
-2. resolves raw names against `scripts/curation.json` — ~280 curated polities in 21
-   civilization families, with era-scoped aliases for names that mean different things in
-   different centuries ("Mali", "Persia", the two Jin dynasties),
-3. classifies archaeological cultures and tribal zones separately (they render, but don't
-   count as states),
-4. cleans and dissolves geometry (mapshaper), measures geodesic areas **before**
-   simplification (@turf/area), then simplifies aggressively for the web,
-5. fails loudly if any polity big enough to deserve a named stream is missing curation, or
-   if the output exceeds its size budget.
+1. corrects documented errors in both sources (`scripts/corrections.json`, each with its reason and
+   source) and gives land claimed twice to the smaller state,
+2. groups Cliopatria's 1,551 states into 505 (`scripts/cliopatria.json`), named and coloured in 21
+   families by `scripts/curation.json`,
+3. resolves historical-basemaps' labels, separating states from peoples and cultures,
+4. compares both sources' areas at the 48 dates they share. A large conflict must be explained by the
+   data or by a written ruling (`scripts/rulings.json`),
+5. writes borders once each, in files by era, with every shape tagged with the years it held,
+6. fails if a large state is uncurated, a band vanishes without a reason (`scripts/gaps.json`), a
+   conflict has no ruling, or the files exceed their size budget.
 
 Accuracy methodology, the QA checklist, and every known limitation are logged in
 [ERRATA.md](ERRATA.md).
@@ -195,9 +197,13 @@ Settings → Pages → Source: *GitHub Actions*).
 
 ## License & attribution
 
-- Border data: [historical-basemaps](https://github.com/aourednik/historical-basemaps) by
-  **André Ourednik**, GPL-3.0. The committed TopoJSON in `public/data/` is a processed
-  derivative of that dataset.
+- States: [Cliopatria v0.2.2](https://zenodo.org/records/24518977), Seshat: Global History Databank,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Described in Bennett et al.,
+  [*Scientific Data* 12:247 (2025)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/). We
+  corrected, simplified and regrouped it; see [ERRATA.md](ERRATA.md).
+- Coastline, peoples and cultures, and the second opinion on areas:
+  [historical-basemaps](https://github.com/aourednik/historical-basemaps) by **André Ourednik**,
+  GPL-3.0.
 - This project (code, curation tables, generated data): **GPL-3.0** — see [LICENSE](LICENSE).
 - Inspired by *The Histomap*, John B. Sparks, Rand McNally, 1931.
 

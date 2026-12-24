@@ -15,7 +15,7 @@
 //   states/<from>.json   state borders, one file per era (format: scripts/data/eras.mjs)
 //   peoples/<year>.json  peoples, cultures and basemap-only states (same format)
 //   land.json            the coastline (TopoJSON)
-//   disputes.json        both sources' figures at every shared date
+//   disputes.json        both sources' figures at every shared date, and our rulings
 //   places.json          time-tagged historical cities
 //
 // Usage: npm run build:data -- --src <historical-basemaps>/geojson --clio <cliopatria.geojson>
@@ -65,6 +65,9 @@ const FILE_BUDGET_KB = 700
 const TOTAL_BUDGET_MB = 10
 /** two sources agree when their figures are within this ratio */
 const AGREE_RATIO = 1.25
+/** a conflict wider than this, on a state larger than this, has to be explained */
+const RULING_RATIO = 2
+const RULING_KM2 = 500_000
 const LABEL_MIN_KM2 = 30_000
 
 const started = Date.now()
@@ -475,10 +478,27 @@ write('entities.json', entities)
 
 write('polities.json', polityList.map((p) => [p.name === p.label ? 0 : p.name, p.label, p.eid, p.wiki && p.wiki !== p.label ? p.wiki : 0, p.part ?? 0, p.spans.flat(), Math.round(p.peak), p.peakYear]))
 
+// a large conflict that the data itself cannot explain needs a written ruling
+const { rulings } = readJson(ROOT, 'scripts', 'rulings.json')
+const published = readJson(ROOT, 'scripts', 'published-areas.json').areas
+for (const { id } of rulings) if (!entities[id]) failures.push(`rulings.json: no state called ${id}`)
+for (const [id] of published) if (!entities[id]?.spans) failures.push(`published-areas.json: no state called ${id}`)
+for (const c of checks) {
+  const [small, large] = [Math.min(c.a, c.b), Math.max(c.a, c.b)]
+  if (large < RULING_KM2 || large <= small * RULING_RATIO || c.holder) continue
+  if (!rulings.some((r) => r.id === c.id && r.from <= c.year && c.year <= r.to))
+    failures.push(`${c.id} in ${c.year}: ${c.a} against ${c.b} km² needs a ruling in rulings.json`)
+}
 const checkYears = [...new Set(checks.map((c) => c.year))]
 const figures = {}
 for (const c of checks) (figures[c.id] ??= []).push([checkYears.indexOf(c.year), c.a, c.b, ...(c.holder ? [c.holder] : [])])
-write('disputes.json', { years: checkYears, ratio: AGREE_RATIO, figures })
+write('disputes.json', {
+  years: checkYears,
+  ratio: AGREE_RATIO,
+  figures,
+  rulings: rulings.map(({ id, from, to, why, article }) => ({ id, from, to, why, source: `https://en.wikipedia.org/wiki/${encodeURI(article.replaceAll(' ', '_'))}` })),
+  published: Object.fromEntries(published.map(([id, ...rest]) => [id, rest])),
+})
 
 // cities: dataset places with a founding date, plus curated capitals
 const places = readJson(SRC, 'places.geojson').features.flatMap(({ properties: p, geometry }) =>

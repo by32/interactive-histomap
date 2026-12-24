@@ -1,0 +1,154 @@
+// Checks of the generated data against facts and figures from outside it. Used
+// by scripts/errata.mjs to write the tables in ERRATA.md, and by
+// tests/data.unit.ts to fail if any fact stops holding or a table goes stale.
+import fs from 'node:fs'
+import path from 'node:path'
+import { formatYear } from '../../src/lib/format.ts'
+import { areaAt, inSpans, makeTimeline } from '../../src/lib/time.ts'
+
+/** published and drawn areas "agree" within this ratio, as between the two sources */
+const AGREE = 1.25
+const M = (km2) => `${(km2 / 1e6).toFixed(2)}M`
+const ratio = (a, b) => (a && b ? Math.max(a, b) / Math.min(a, b) : Infinity)
+
+/** everything the checks read, from the repository at `root` */
+export function loadData(root) {
+  const json = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
+  return {
+    timeline: makeTimeline(json('public/data/timeline.json')),
+    entities: json('public/data/entities.json'),
+    disputes: json('public/data/disputes.json'),
+    events: json('src/data/events.json'),
+    published: json('scripts/published-areas.json').areas,
+    corrections: json('scripts/corrections.json'),
+  }
+}
+
+/** ERRATA.md with each generated block replaced */
+export function withBlocks(text, blocks) {
+  for (const [name, body] of Object.entries(blocks)) {
+    const at = new RegExp(`(<!-- begin:${name} -->\\n)[\\s\\S]*?(<!-- end:${name} -->)`)
+    if (!at.test(text)) throw new Error(`ERRATA.md has no block "${name}"`)
+    text = text.replace(at, (_, open, close) => `${open}${body}\n${close}`)
+  }
+  return text
+}
+
+/** Events whose state the source records slightly later. Anything else must be on the map in its year. */
+export const LATE_EVENTS = {
+  egypt: 'Cliopatria first draws Egypt in 3000 BC.',
+  akkad: 'Cliopatria first draws the Akkadian Empire in 2300 BC.',
+  rome: 'The traditional date; Cliopatria first draws Rome in 750 BC.',
+  maurya: 'Cliopatria first draws the Maurya Empire in 318 BC.',
+  song: 'Cliopatria first draws Song China in 961.',
+  aztec: 'Cliopatria first draws the Aztecs in 1326.',
+  'china-modern': "Cliopatria's Republic of China runs to the end of 1949, the People's Republic from 1950.",
+}
+
+export function facts(t, entities) {
+  const at = (id, y) => areaAt(t, id, y)
+  const ranked = (y) => Object.keys(t.series).filter((id) => id !== '_other').sort((a, b) => at(b, y) - at(a, y))
+  const near = (claim, id, y, expected, source, tolerance = AGREE) => ({
+    claim,
+    ok: ratio(at(id, y), expected) <= tolerance,
+    detail: `${M(at(id, y))} km² against ${M(expected)} (${source})`,
+  })
+  const british = Object.keys(t.series).filter((id) => entities[id]?.f === 'britain').reduce((sum, id) => sum + at(id, 1920), 0)
+  const modern = [['russia-modern', 17.1], ['canada', 9.98], ['usa', 9.83], ['china-modern', 9.6], ['brazil', 8.51], ['australia', 7.74], ['india-modern', 3.29]]
+  return [
+    near('500 BC: the Achaemenid Empire near its peak', 'achaemenid', -500, 5.5e6, 'Taagepera 1979'),
+    near("323 BC: Alexander's empire from Greece to the Indus", 'macedon', -323, 5.2e6, 'Taagepera 1979'),
+    {
+      claim: 'AD 100: Rome and Han China are the two largest states',
+      ok: ranked(100).slice(0, 2).sort().join() === 'han,rome',
+      detail: ranked(100).slice(0, 3).map((id) => `${entities[id].n} ${M(at(id, 100))}`).join(', '),
+    },
+    near('AD 117: Rome at its greatest extent under Trajan', 'rome', 117, 5e6, 'Taagepera 1979'),
+    near('1270: the Mongol Empire, the largest connected land empire', 'mongol-empire', 1270, 24e6, 'Taagepera 1997'),
+    {
+      claim: '1500: the Ottomans, Ming, Inca and Aztecs are all on the map',
+      ok: ['ottoman', 'ming', 'inca', 'aztec'].every((id) => at(id, 1500) > 0),
+      detail: ['ottoman', 'ming', 'inca', 'aztec'].map((id) => `${entities[id].n} ${M(at(id, 1500))}`).join(', '),
+    },
+    {
+      // 1790 itself is 1.3x apart: Cliopatria draws Tibet as a separate state until 1793
+      claim: 'About 1800: Qing China at its greatest extent, once Tibet is counted with it',
+      ok: ratio(at('qing', 1800), 14.7e6) <= AGREE && at('qing', 1790) + at('tibet', 1790) > 12.5e6,
+      detail: `${M(at('qing', 1800))} km² in 1800, against 14.70M for 1790 (Taagepera 1997); in 1790 we show ${M(at('qing', 1790))} with Tibet's ${M(at('tibet', 1790))} drawn separately`,
+    },
+    near('1810: the Spanish Empire on the eve of independence', 'spain', 1810, 13.7e6, 'Taagepera 1997'),
+    {
+      claim: '1812 and 1815: France shrinks back after Napoleon',
+      ok: at('france', 1812) > at('france', 1815) * 1.15,
+      detail: `${M(at('france', 1812))} to ${M(at('france', 1815))} km²`,
+    },
+    near('1895: the Russian Empire at its greatest extent', 'russian-empire', 1895, 22.8e6, 'Taagepera 1997'),
+    {
+      claim: '1920: the British Empire at its greatest extent, all its parts added up',
+      ok: ratio(british, 35.5e6) <= AGREE,
+      detail: `${M(british)} km² against 35.50M (Taagepera 1997)`,
+    },
+    {
+      claim: '1938: Austria is inside Germany after the Anschluss',
+      ok: at('austria', 1937) > 0 && at('austria', 1938) === 0 && at('germany', 1938) > at('germany', 1937),
+      detail: `Germany ${M(at('germany', 1937))} in 1937, ${M(at('germany', 1938))} in 1938`,
+    },
+    {
+      claim: '1991 and 1992: Russia follows the Soviet Union',
+      ok: at('ussr', 1991) > 0 && at('ussr', 1992) === 0 && at('russia-modern', 1992) > 16e6,
+      detail: `USSR ${M(at('ussr', 1991))}, then Russia ${M(at('russia-modern', 1992))}`,
+    },
+    {
+      claim: "2024: the seven largest countries match their official areas within 5%",
+      ok: modern.every(([id, km2]) => ratio(at(id, 2024), km2 * 1e6) <= 1.05),
+      detail: modern.map(([id, km2]) => `${entities[id].n} ${M(at(id, 2024))}/${km2}M`).join(', '),
+    },
+  ]
+}
+
+/** our area in the published year, and our own peak, beside each published peak */
+export const againstPublished = (t, entities, published) =>
+  published.map(([id, km2, year, source]) => {
+    const ours = areaAt(t, id, year)
+    const { peak, peakYear } = entities[id]
+    return { id, name: entities[id].n, km2, year, source, ours, peak, peakYear, inYear: ratio(ours, km2) <= AGREE, atPeak: ratio(peak, km2) <= AGREE }
+  })
+
+export function sourceAgreement({ figures, ratio: limit }) {
+  const all = Object.values(figures).flat()
+  const both = all.filter((f) => f[1] && f[2])
+  const large = all.filter((f) => Math.max(f[1], f[2]) >= 5e5)
+  return {
+    all: all.length,
+    both: both.length,
+    agree: both.filter((f) => ratio(f[1], f[2]) <= limit).length,
+    large: large.length,
+    conflicts: large.filter((f) => ratio(f[1], f[2]) > 2).length,
+  }
+}
+
+export const lateEvents = (events, entities) => events.filter((e) => e.e && !inSpans(entities[e.e]?.spans, e.y))
+
+const span = ({ from, to }) => (from === to ? formatYear(from) : `${formatYear(from)} to ${formatYear(to)}`)
+
+const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n')
+
+/** the generated blocks of ERRATA.md, by marker name */
+export function errataBlocks({ timeline, entities, disputes, published, events, corrections }) {
+  const peaks = againstPublished(timeline, entities, published)
+  const s = sourceAgreement(disputes)
+  const off = (r) => (r.inYear ? 'agrees' : r.atPeak ? 'peak agrees, in another year' : r.peak > r.km2 ? 'ours is larger' : '**ours is smaller**')
+  return {
+    facts: table(['Check', 'Result', 'Detail'], facts(timeline, entities).map((f) => [f.claim, f.ok ? 'pass' : '**FAIL**', f.detail])),
+    published:
+      `Of ${peaks.length} published peak areas, ours is within 25% in the same year for ${peaks.filter((p) => p.inYear).length}, and our own peak is within 25% for ${peaks.filter((p) => p.atPeak).length}.\n\n` +
+      table(
+        ['State', 'Published peak', 'Ours that year', 'Our peak', 'Verdict'],
+        peaks.map((p) => [p.name, `${M(p.km2)}, ${formatYear(p.year)} (${p.source})`, p.ours ? M(p.ours) : 'not recorded', `${M(p.peak)}, ${formatYear(p.peakYear)}`, off(p)]),
+      ),
+    agreement: `${s.all.toLocaleString('en-US')} area figures were compared at ${disputes.years.length} shared dates. Both sources have the state in ${s.both.toLocaleString('en-US')} of them, and ${s.agree.toLocaleString('en-US')} of those (${Math.round((100 * s.agree) / s.both)}%) agree within 25%. Of the ${s.large.toLocaleString('en-US')} figures of 500,000 km² or more, ${s.conflicts} conflict by more than 2× or appear in one source only.`,
+    rulings: table(['State', 'Dates', 'Ruling', 'Source'], disputes.rulings.map((r) => [entities[r.id].n, span(r), r.why, `[${decodeURIComponent(r.source.split('/wiki/')[1]).replaceAll('_', ' ')}](${r.source})`])),
+    events: table(['Event', 'State', 'Why'], lateEvents(events, entities).map((e) => [`${formatYear(e.y)}: ${e.t}`, entities[e.e].n, LATE_EVENTS[e.e] ?? '**MISSING**'])),
+    corrections: corrections.cliopatria.map((c, i) => `${i + 1}. **${c.name}, ${span(c)}.** ${c.note} (Source: ${c.source}.)`).join('\n'),
+  }
+}
