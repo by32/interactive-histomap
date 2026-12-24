@@ -175,16 +175,17 @@ const cover = { rock: 0, dirt: 0 }
 function plantTile(out: Placer, tx: number, tz: number) {
   const rnd = mulberry(Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663))
   let n = 0
-  for (let k = 0; k < 62; k++) {
+  for (let k = 0; k < 90; k++) {
     const x = (tx + rnd()) * GRASS_TILE, z = (tz + rnd()) * GRASS_TILE
     const pick = rnd(), turn = rnd() * Math.PI * 2, size = rnd(), kind = rnd()
     const y = heightAt(x, z)
     if (y < 1.7 || y > 700) continue
     coverAt(x, z, y, slopeAt(x, z, 3), cover)
     // clumped, thinning out into earth and rock
-    const grow = (1 - cover.dirt) * (1 - cover.rock) * smooth(0.28, 0.62, fbm(x * 0.13, z * 0.13, 2))
+    const grow = (1 - 0.9 * cover.dirt) * (1 - cover.rock) * smooth(0.3, 0.6, fbm(x * 0.13, z * 0.13, 2))
     if (pick > grow) continue
-    const s = 0.55 + size * size * 0.75
+    // the men are drawn larger than life, and the grass with them
+    const s = 0.8 + size * size * 0.95
     out.put(kind < 0.8 ? 'grass1' : 'grass2', x, y - 0.03, z, turn, s, s * (0.75 + kind * 0.5), s)
     n++
   }

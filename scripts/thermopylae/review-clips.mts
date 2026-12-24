@@ -26,7 +26,7 @@ const ffmpeg = process.env.FFMPEG ?? 'ffmpeg'
 
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader'] })
-const page = await browser.newPage({ viewport: { width, height } })
+const page = await browser.newPage({ viewport: { width, height }, /* what a desktop sees: a small screen gets lighter scenery */ screen: { width: 1920, height: 1080 } })
 // Screenshots wait on a compositor the busy page rarely frees (half a minute
 // each in software WebGL): keep the drawing buffer and read the canvas instead
 await page.addInitScript(() => {

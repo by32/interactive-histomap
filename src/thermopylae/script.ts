@@ -70,6 +70,8 @@ export type Placement =
       heading: number
       cols: number
       spacing?: number
+      /** metres from one rank to the next, when it differs from `spacing` */
+      depth?: number
       /** the way the men face, when they turn about in their places (a feigned retreat) */
       face?: number
     })
@@ -104,6 +106,8 @@ export interface Stage {
   units: Record<string, Placement>
   /** light up the Anopaea path */
   path?: boolean
+  /** the moment of the film this step's men are caught in, seconds: who fights, who has fallen */
+  moment?: number
 }
 
 const WEST = -Math.PI / 2 // facing −x
@@ -118,6 +122,20 @@ const block = (x: number, heading: number, cols: number, spacing = 2.4): Placeme
   cols,
   spacing,
 })
+/** files abreast in the Persian columns of attack: as many as the ground lets through */
+export const PERSIAN_FILES: Record<string, number> = { medes: 20, immortals: 20, host: 42 }
+/** a formation set by where its front rank stands, not its centre */
+export function line(id: string, front: number, heading: number, cols: number, spacing: number, depth: number, f = MID, face?: number): Placement {
+  const rows = Math.ceil(GROUPS.find((g) => g.id === id)!.count / cols)
+  return { kind: 'block', x: front - Math.sign(Math.sin(heading)) * (rows - 1) / 2 * depth, f, heading, cols, spacing, depth, face }
+}
+/** Hoplites in close order: shield by shield, the ranks a spear's reach apart. */
+export const phalanx = (id: string, front: number, cols: number, f = MID, face?: number) => line(id, front, WEST, cols, 1.85, 2.15, f, face)
+/** Persian foot, looser and very much deeper. */
+export const column = (id: string, front: number, f = MID) => line(id, front, EAST, PERSIAN_FILES[id], 2.2, 2.25, f)
+/** metres from where two fronts meet to either front rank: spears cross, men do not */
+export const REACH = 1.95
+
 const scatter = (x: number, f: number, rx: number, rz: number): Placement => ({ kind: 'scatter', x, f, rx, rz })
 const HIDDEN: Placement = { kind: 'hidden' }
 
@@ -125,7 +143,7 @@ const PHOCIAN_POST: Placement = { kind: 'scatter', x: 300, z: 1420, rx: 90, rz: 
 const PHOCIAN_REFUGE: Placement = { kind: 'scatter', x: 420, z: 1560, rx: 60, rz: 45 }
 
 const greeksAtWall: Record<string, Placement> = {
-  spartans: block(-40, WEST, 8),
+  spartans: phalanx('spartans', -46, 12),
   thespians: block(130, WEST, 10),
   thebans: block(200, WEST, 8, 2.6),
   allies: scatter(620, MID, 280, 120),
@@ -139,6 +157,17 @@ const CAMP = {
   immortals: scatter(-2980, 0.62, 260, 200),
 }
 const persianCamp: Record<string, Placement> = { ...CAMP }
+
+/** Kolonos: the survivors packed on the mound, facing out, and the army closed round them. */
+export const LAST_STAND: Record<string, Placement> = {
+  spartans: { kind: 'ring', x: 350, z: -125, rMin: 0, rMax: 12, facing: 'out' },
+  thespians: { kind: 'ring', x: 350, z: -125, rMin: 13, rMax: 25, facing: 'out' },
+  // apart from both the defenders and the Immortals' arc: they have surrendered
+  thebans: { kind: 'block', x: 560, z: -190, heading: EAST, cols: 8 },
+  host: { kind: 'ring', x: 350, z: -125, rMin: 62, rMax: 250, startAngle: Math.PI * .52, endAngle: Math.PI * 1.48 },
+  medes: block(-340, EAST, 30),
+  immortals: { kind: 'ring', x: 350, z: -125, rMin: 62, rMax: 185, startAngle: -Math.PI * .48, endAngle: Math.PI * .48 },
+}
 
 export const STAGES: Stage[] = [
   {
@@ -179,14 +208,15 @@ export const STAGES: Stage[] = [
       'On the fifth day Xerxes attacks. The Medes and Cissians come first and, in Herodotus’ word, are <em>butchered</em>: on a front a few dozen men wide, numbers count for nothing, and Greek spears out-reach Persian ones. The allied contingents fight in rotation, city by city, and the Spartans stage feigned retreats that draw the Persians on to their spears. When told that Persian arrows would hide the sun, the Spartan Dieneces answered that they would fight in the shade.',
     camera: { pos: [-470, -560, 120], target: [-160, -250, 5] },
     light: 'day',
+    moment: 28,
     units: {
-      spartans: block(-110, WEST, 8),
-      thespians: block(20, WEST, 10),
-      thebans: block(170, WEST, 8, 2.6),
+      spartans: phalanx('spartans', -121 + REACH, 20),
+      thespians: phalanx('thespians', -103, 20),
+      thebans: block(40, WEST, 8, 2.6),
       allies: scatter(560, MID, 260, 110),
       phocians: PHOCIAN_POST,
       host: scatter(-2750, 0.3, 550, 480),
-      medes: block(-205, EAST, 40, 2.6),
+      medes: column('medes', -121 - REACH),
       immortals: scatter(-1300, MID, 230, 120),
     },
   },
@@ -198,15 +228,16 @@ export const STAGES: Stage[] = [
       'Xerxes sends in the Immortals: Hydarnes’ 10,000, the royal guard, so called because a fallen man was replaced at once. In the gate their shorter spears and restricted frontage put them at a disadvantage, and the phalanx holds. Watching from a throne set on the slope, the king is said to have leapt to his feet three times in fear for his army.',
     camera: { pos: [-380, -440, 38], target: [-170, -280, 6] },
     light: 'day',
+    moment: 45.5,
     units: {
-      spartans: block(-120, WEST, 8),
+      spartans: phalanx('spartans', -113.5 + REACH, 20),
       thespians: block(10, WEST, 10),
       thebans: block(160, WEST, 8, 2.6),
       allies: scatter(560, MID, 260, 110),
       phocians: PHOCIAN_POST,
       host: scatter(-2750, 0.3, 550, 480),
       medes: scatter(-1200, MID, 300, 130),
-      immortals: block(-215, EAST, 40, 2.6),
+      immortals: column('immortals', -113.5 - REACH),
     },
   },
   {
@@ -217,14 +248,15 @@ export const STAGES: Stage[] = [
       'The Persians try once more, hoping wounds and exhaustion will tell. They do not: the wall, the rotation of fresh contingents and the discipline of the phalanx hold. Xerxes is, Herodotus says, <em>at a loss</em> — until a Malian from Trachis, Ephialtes son of Eurydemus, asks to see him. He knows a path over the mountain, and he wants to be paid for it.',
     camera: { pos: [-140, 20, 160], target: [-220, -260, 5] },
     light: 'day',
+    moment: 57,
     units: {
       spartans: block(100, WEST, 8),
-      thespians: block(-120, WEST, 10),
+      thespians: phalanx('thespians', -121 + REACH, 20),
       thebans: block(10, WEST, 8, 2.6),
       allies: scatter(560, MID, 260, 110),
       phocians: PHOCIAN_POST,
-      host: block(-700, EAST, 70, 2.8),
-      medes: block(-240, EAST, 40, 2.6),
+      host: block(-760, EAST, 70, 2.8),
+      medes: column('medes', -121 - REACH),
       immortals: scatter(-1300, MID, 230, 120),
     },
   },
@@ -289,15 +321,11 @@ export const STAGES: Stage[] = [
       'Knowing the end, the Greeks advance past the wall into the wider ground and fight Xerxes’ frontal assault until their spears splinter. Persian officers drive their men on with whips; many are trampled, or forced into the sea. Leonidas falls. The Greeks recover his body and, Herodotus says, drive back the attackers four times. When the Immortals appear at their backs the survivors retreat to this mound and fight with swords, then hands and teeth, until the Persians, Herodotus writes, <em>buried them under missiles</em>. The Thebans surrender. Xerxes has Leonidas’ head cut off and his body impaled.',
     camera: { pos: [230, -430, 70], target: [350, -140, 12] },
     light: 'day',
+    moment: 166,
     units: {
-      spartans: { kind: 'ring', x: 350, z: -125, rMin: 0, rMax: 26, facing: 'out' },
-      thespians: { kind: 'ring', x: 350, z: -125, rMin: 18, rMax: 40, facing: 'out' },
-      thebans: { kind: 'scatter', x: 480, z: -190, rx: 40, rz: 22 },
+      ...LAST_STAND,
       allies: HIDDEN,
       phocians: PHOCIAN_REFUGE,
-      host: block(120, EAST, 60),
-      medes: block(-200, EAST, 40, 2.6),
-      immortals: { kind: 'ring', x: 350, f: MID, rMin: 60, rMax: 170 },
     },
   },
   {
@@ -308,9 +336,10 @@ export const STAGES: Stage[] = [
       'The pass is open. The fleet withdraws from Artemisium; Athens is evacuated and burned; the war is decided at Salamis that September and at Plataea the following summer. On this mound the Amphictyons later set up Simonides’ epitaph: <em>Stranger, tell the Spartans that here we lie, obedient to their words.</em> In 1939 Spyridon Marinatos found Persian bronze arrowheads scattered over Kolonos — the spot where the missiles fell.',
     camera: { pos: [400, -150, 22], target: [-1700, -900, 60] },
     light: 'dusk',
+    moment: 180,
     units: {
-      spartans: HIDDEN,
-      thespians: HIDDEN,
+      spartans: LAST_STAND.spartans,
+      thespians: LAST_STAND.thespians,
       thebans: HIDDEN,
       allies: HIDDEN,
       phocians: HIDDEN,

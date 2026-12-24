@@ -163,6 +163,7 @@ const RIG_GLSL = `
       attribute vec4 battle;
       varying float vMetal;
       varying vec3 vTint;
+      varying float vTorch;
       uniform float marchTime;
       // added to every man's stride phase: a clock where the phase is not the ground covered
       uniform float strideClock;
@@ -237,6 +238,8 @@ const RIG_GLSL = `
         n.y = n.y * c - nalong * s;
         p.y += fall * .3 - sin(fall * 3.14159) * .3 * smoothstep(0.0, 1.0, rest);
         p.xz -= d * fall * 1.1;
+        // no two men the same height
+        p *= .95 + .1 * fract(h.x * 7.0 + h.y * 3.0);
       }`
 /** The colour pass and shadow pass use exactly the same joint deformation. */
 function rigShader(vertex: string, shadow = false) {
@@ -251,7 +254,11 @@ function rigShader(vertex: string, shadow = false) {
       // each soldier's own dye and complexion: a stable hash of his seed
       float tone = .76 + .46 * fract(motion.x * .7548777);
       float warm = (fract(motion.x * .5698403) - .5) * .2;
-      vTint = tone * vec3(1.0 + warm, 1.0, 1.0 - warm);`)
+      vTint = tone * vec3(1.0 + warm, 1.0, 1.0 - warm);
+      ${shadow ? '' : `// on the mountain at night every man walks within a pace or two of a torch
+      vec3 flame = normalize(vec3(sin(motion.x * 3.1), .55, cos(motion.x * 3.1)));
+      vTorch = smoothstep(45.0, 90.0, instanceMatrix[3].y) * (.12 + .88 * max(0.0, dot(normalize(objectNormal), flame)))
+        * mix(.35, 1.0, smoothstep(.2, 2.4, posed.y)) * (.8 + .2 * sin(marchTime * 9.0 + motion.x) * sin(marchTime * 5.3 + motion.x * 2.0));`}`)
     return vertex
 }
 
@@ -261,24 +268,27 @@ export const STRIDE = 2.4
 export function soldierDepthMaterial(time: {value:number}, stride: {value:number}) {
   const material=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})
   material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,RIG,{marchTime:time,strideClock:stride});shader.vertexShader=rigShader(shader.vertexShader,true)}
-  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v6'
+  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v7'
   return material
 }
 
 /** Walking, combat poses and the different reflectance of bronze and cloth. */
-export function soldierMaterial(time: { value: number }, stride: { value: number }) {
+export function soldierMaterial(time: { value: number }, stride: { value: number }, torchLight: { value: number }) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, metalness: 0.1 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, RIG, { marchTime: time, strideClock: stride })
+    Object.assign(shader.uniforms, RIG, { marchTime: time, strideClock: stride, torchLight })
     shader.vertexShader = rigShader(shader.vertexShader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMetal;\nvarying vec3 vTint;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMetal;\nvarying vec3 vTint;\nvarying float vTorch;\nuniform float torchLight;')
     // dyes and skin vary from man to man; bronze a little less
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), vTint, 1.0 - .7 * vMetal);')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.89, .5, vMetal);')
+    // a distant man's triangles are smaller than a pixel, and what is interpolated
+    // over them strays far outside its range: hold it there, or he sparks and blacks out
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat metalHere = clamp(vMetal, 0.0, 1.0);\ndiffuseColor.rgb = clamp(diffuseColor.rgb * mix(vec3(1.0), vTint, 1.0 - .7 * metalHere), 0.0, 1.0);')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.89, .5, metalHere);')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, .5, .19) * clamp(vTorch, 0.0, 1.0) * torchLight * 1.1;')
     // a glint off a spearhead the size of a pixel must not bloom into a flare
-    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = min(gl_FragColor.rgb, vec3(2.0));')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vMetal;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nfloat sum = gl_FragColor.r + gl_FragColor.g + gl_FragColor.b;\ngl_FragColor.rgb = sum >= 0.0 && sum < 1e3 ? clamp(gl_FragColor.rgb, 0.0, 2.0) : vec3(.12, .1, .08);')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalHere;')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v7'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v10'
   return material
 }

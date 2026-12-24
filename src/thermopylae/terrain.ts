@@ -155,7 +155,9 @@ const BED = 27
 function crags(x: number, z: number, d: number, h: number): number {
   const w = smooth(6, 45, d) * (1 - smooth(380, 820, d)) * smooth(45, 130, pathDistance(x, z, 130))
   if (w <= 0) return 0
-  const bed = (h + 0.035 * x + 22 * (fbm(x * 0.0045, z * 0.0045 + 3.7, 3) - 0.5)) / BED
+  const level = (h + 0.035 * x + 30 * (fbm(x * 0.0045, z * 0.0045 + 3.7, 3) - 0.5)) / BED
+  // beds of uneven thickness, never evenly ruled (the wobble stays below the slope of `level`)
+  const bed = level + 0.3 * Math.sin(level * 1.7 + 0.6) + 0.1 * Math.sin(level * 4.1 + x * 0.004)
   const f = bed - Math.floor(bed)
   // which beds stand out varies along the face
   const bold = 0.35 + 0.65 * smooth(0.35, 0.65, fbm(x * 0.006 + 9.1, Math.floor(bed) * 3.3, 2))
