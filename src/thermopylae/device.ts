@@ -8,15 +8,17 @@ export function smallDevice(): boolean {
 }
 
 /** Long work in short parts, so the picture keeps moving meanwhile: `yield` wherever it could pause. */
-export async function unhurried<T>(work: Generator<void, T>, slice = 6): Promise<T> {
-  let since = performance.now()
+export async function unhurried<T>(work: Generator<void, T>): Promise<T> {
+  let since = performance.now(), slice = 6
   for (;;) {
     const step = work.next()
     if (step.done) return step.value
-    if (performance.now() - since > slice) {
-      await new Promise((go) => setTimeout(go))
-      since = performance.now()
-    }
+    const now = performance.now()
+    if (now - since < slice) continue
+    await new Promise((go) => setTimeout(go))
+    since = performance.now()
+    // where a frame takes long, one does not wait on it for every few milliseconds of work
+    slice = Math.max(6, (since - now) / 2)
   }
 }
 /** the same work all at once */
