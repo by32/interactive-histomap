@@ -1,5 +1,5 @@
 {
-  "_about": "Why a ribbon band stops and starts again, for gaps where no other state holds most of the land (where one does, the app names it from the data). scripts/build-data.mjs fails on any gap without a reason. Years are the first and last missing year.",
+  "_about": "Why a ribbon band stops and starts again. For every gap scripts/build-data.mjs works out, date by date, which state held most of the band's own land (the land it held both before and after), and the app names it for the year on screen. The gaps here need a sentence of their own: nobody held the land, or the holder alone would mislead. The build fails on a gap with no holder and no sentence. Years are the first and last missing year.",
   "gaps": {
     "han": [
       {
@@ -55,6 +55,62 @@
         "from": 1945,
         "to": 1948,
         "why": "Germany was under Allied occupation; the two German states were founded in 1949."
+      }
+    ],
+    "austria": [
+      {
+        "from": 1938,
+        "to": 1945,
+        "why": "Nazi Germany annexed Austria in March 1938 (the Anschluss). The Allies restored it in 1945 and occupied it until 1955."
+      }
+    ],
+    "prussia": [
+      {
+        "from": 1809,
+        "to": 1813,
+        "why": "Prussia lost about half its land at Tilsit in 1807 but was still a state. Cliopatria files it under the Confederation of the Rhine, which it never joined."
+      }
+    ],
+    "byzantium": [
+      {
+        "from": 1227,
+        "to": 1278,
+        "why": "Crusaders had taken Constantinople in 1204. The Byzantine court ruled from Nicaea, which has its own band, and retook the city in 1261; Cliopatria changes the name back in 1279."
+      }
+    ],
+    "south-africa": [
+      {
+        "from": 1911,
+        "to": 1931,
+        "why": "The Union of South Africa was formed in 1910. Cliopatria counts it under British Africa until 1931."
+      }
+    ],
+    "british-africa": [
+      {
+        "from": 1797,
+        "to": 1872,
+        "why": "Britain's one large colony in Africa was the Cape, which is counted in the South Africa band."
+      }
+    ],
+    "novgorod": [
+      {
+        "from": 1241,
+        "to": 1284,
+        "why": "Novgorod kept its own government and paid tribute to the Mongols. Cliopatria leaves its land unclaimed in these years."
+      }
+    ],
+    "elam": [
+      {
+        "from": -2700,
+        "to": -2201,
+        "why": "Cliopatria records no state here between the earliest period of Elam and 2200 BC, although the kings of Awan ruled in part of that time."
+      }
+    ],
+    "kanauj": [
+      {
+        "from": 656,
+        "to": 731,
+        "why": "Harsha's empire broke up after he died in 647. No state is recorded at Kannauj until the Varman dynasty."
       }
     ]
   }

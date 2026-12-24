@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
-import { formatArea, formatShare, formatYear } from '../lib/format'
+import { formatArea, formatShare, formatSpan, formatYear } from '../lib/format'
 import { areaAt, inSpans, shareAt } from '../lib/time'
 
 /** a cluster lists this many events before saying how many more there are */
@@ -17,6 +17,8 @@ export default function Tooltip() {
   const hoveredCity = useStore((s) => s.hoveredCity)
   const hoveredEvents = useStore((s) => s.hoveredEvents)
   const hoveredPolity = useStore((s) => s.hoveredPolity)
+  const hoveredOn = useStore((s) => s.hoveredOn)
+  const peoplesNow = useStore((s) => s.peoplesNow)
   const polities = useStore((s) => s.polities)
   const entities = useStore((s) => s.entities)
   const timeline = useStore((s) => s.timeline)
@@ -107,7 +109,10 @@ export default function Tooltip() {
           {formatArea(km2)} · {formatShare(shareAt(timeline, hoveredId, year))}
         </div>
       )}
-      {!km2 && info.k === 's' && hoveredId !== '_other' && (
+      {!km2 && hoveredOn === 'ribbon' && info.spans && info.spans.length > 0 && (
+        <div className="tooltip-sub">{formatSpan([info.spans[0][0], info.spans[info.spans.length - 1][1]])}</div>
+      )}
+      {!km2 && hoveredOn === 'map' && info.k === 's' && peoplesNow?.km2.has(hoveredId) && (
         <div className="tooltip-sub">only on historical-basemaps, not counted</div>
       )}
     </div>

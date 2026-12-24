@@ -98,3 +98,71 @@ test('mobile layout: horizontal ribbon below the map', async ({ page }) => {
   await page.waitForTimeout(2000)
   await page.screenshot({ path: 'test-results/smoke-mobile.png' })
 })
+
+test('the ribbon tooltip, details and search say what is true for the year', async ({ page }) => {
+  // 2000 BC: Rome's band is on the ribbon, but not on the map
+  await page.goto('#y=-2000')
+  const rome = page.locator('.stream-label[data-label="rome"]')
+  await expect(rome).toBeAttached({ timeout: 20_000 })
+  const at = (await rome.boundingBox())!
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+  const tooltip = page.locator('.tooltip')
+  await expect(tooltip).toContainText('Rome')
+  await expect(tooltip).toContainText('750 BC')
+  await expect(tooltip).not.toContainText('not counted')
+
+  // between Egypt's two stretches of rule, the panel names who held it that year
+  await page.goto('#y=1500&e=egypt')
+  await page.reload()
+  await expect(page.locator('.year-label')).toHaveText('1500')
+  await expect(page.locator('.info-panel')).toContainText('In 1500 most of its land is counted under Mamluk Sultanate')
+
+  // a published figure keeps its own author and year
+  await page.goto('#y=1270&e=mongol-empire')
+  await page.reload()
+  await expect(page.locator('.info-panel')).toContainText('in 1270 (Turchin et al. 2006)')
+  await expect(page.locator('.info-panel')).toContainText('in 1309 (Taagepera 1997)')
+
+  // a name the first version could find, and one it could not
+  for (const [query, name, heading] of [
+    ['hawaii', /Hawa/, /Hawa/],
+    ['east germany', /^East Germany$/, /German/],
+  ] as const) {
+    await page.fill('.search-box input', query)
+    await expect(page.locator('.search-results .name').first()).toHaveText(name)
+    await page.locator('.search-results button').first().click()
+    await expect(page.locator('.info-panel h2')).toHaveText(heading)
+  }
+})
+
+test('a click on the size chart wins over playback', async ({ page }) => {
+  await page.goto('#y=1000&e=byzantium')
+  const chart = page.locator('.sparkline')
+  await expect(chart).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  const box = (await chart.boundingBox())!
+  // while a step is loading its map, go to the end of the record, in the 1400s
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.click(box.x + box.width * 0.97, box.y + box.height / 2)
+    const clicked = Number(await page.locator('.year-label').textContent())
+    expect(clicked).toBeGreaterThan(1350)
+    await page.waitForTimeout(1200)
+    expect(Number(await page.locator('.year-label').textContent())).toBeGreaterThanOrEqual(clicked)
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height / 2)
+    await page.waitForTimeout(700)
+  }
+})
+
+test('on a phone, tapping an event shows its note', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('#y=1500')
+  // the note belongs to the dot itself: a lone event, not a cluster to zoom into
+  const dot = page.locator('.event-markers .event-dot').first()
+  await expect(dot).toBeAttached({ timeout: 20_000 })
+  const at = (await dot.boundingBox())!
+  await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+  await expect(page.locator('.tooltip-event')).toBeVisible()
+  await expect(page.locator('.tooltip-event')).toHaveCount(0, { timeout: 5_000 })
+  await context.close()
+})

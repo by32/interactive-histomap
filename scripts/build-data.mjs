@@ -92,7 +92,8 @@ for (const [id, e] of Object.entries(curation.entities))
 const classify = basemapClassifier(curation)
 const basemap = new Map() // eid -> {id, label, kind, perYear: Map(year -> km²)}
 const dissolvedByYear = new Map()
-const redirects = {} // ids from old shared links -> today's id
+const redirects = {} // ids from old shared links -> today's id, or [[from year, id], …] if it changes
+const said = new Map() // basemap state -> its names in the source -> {km2, year} of the largest
 for (const year of YEARS) {
   const raw = readJson(SRC, year < 0 ? `world_bc${-year}.geojson` : `world_${year}.geojson`)
   for (const c of corrections) {
@@ -112,8 +113,15 @@ for (const year of YEARS) {
   const features = []
   for (const f of raw.features) {
     if (!f.geometry) continue
-    const { eid, nm, kind, legacy } = classify(f.properties ?? {}, year, f.geometry)
-    if (legacy && legacy !== eid) redirects[legacy] = eid
+    const { eid, nm, kind, legacy, said: name } = classify(f.properties ?? {}, year, f.geometry)
+    if (legacy) {
+      const to = (redirects[legacy] ??= [])
+      if (to.at(-1)?.[1] !== eid) to.push([year, eid])
+      const names = said.get(eid) ?? new Map()
+      said.set(eid, names)
+      const km2 = area(f) / 1e6
+      if (km2 > (names.get(name)?.km2 ?? 0)) names.set(name, { km2, year })
+    }
     features.push({ type: 'Feature', properties: { eid, nm, kind }, geometry: f.geometry })
   }
   const out = await msRun('-i in.json -clean -dissolve2 eid copy-fields=nm,kind -o out.json format=geojson', {
@@ -216,7 +224,7 @@ const topHolder = (geometry, owner, names) => {
 }
 const checks = [] // {year, id, a: Cliopatria km², b: basemap km², holder: who has the land in the other source}
 const visible = new Map() // year -> states drawn from historical-basemaps alone
-const covered = new Map() // basemap state -> how often each Cliopatria state holds its land
+const covered = new Map() // basemap state -> [[from year, Cliopatria state that holds its land], …]
 for (const year of YEARS) {
   const active = rows.filter((r) => r.from <= year && r.to >= year)
   const basemapStates = dissolvedByYear.get(year).features.filter((f) => f.properties.kind === 's' && f.properties.eid !== '_minor')
@@ -247,8 +255,9 @@ for (const year of YEARS) {
     if (vacant >= 0.5) drawn.add(eid)
     holders.set(eid, holder)
     if (holder) {
-      const seen = covered.get(eid) ?? new Map()
-      covered.set(eid, seen.set(holder, (seen.get(holder) ?? 0) + 1))
+      const seen = covered.get(eid) ?? []
+      covered.set(eid, seen)
+      if (seen.at(-1)?.[1] !== holder) seen.push([year, holder])
     }
   }
   visible.set(year, drawn)
@@ -263,6 +272,12 @@ for (const year of YEARS) {
     }
     checks.push({ year, id, a, b, holder: a && b ? null : holder })
   }
+}
+// a state whose land is split among several is drawn too, or nothing would show it
+for (const b of basemap.values()) {
+  if (b.kind !== 's' || b.id === '_minor' || states.has(b.id) || covered.has(b.id) || curation.entities[b.id]?.within) continue
+  const years = [...b.perYear.keys()]
+  if (!years.some((y) => visible.get(y).has(b.id))) for (const y of years) visible.get(y).add(b.id)
 }
 log(`cross-checked ${checks.length} area figures`)
 
@@ -294,39 +309,55 @@ const colorOf = (id, kind, family) =>
   : pick(curation.neutrals, id))
 
 // ---- gaps: a band that stops and starts again must say why ---------------
-const holderAt = (mark, cells, year) => {
-  const land = new Map()
-  for (const r of rows)
-    if (r.from <= year && r.to >= year)
-      eachCell(r.geometry, (c, row) => {
-        if (mark[c]) land.set(r.eid, (land.get(r.eid) ?? 0) + cellArea[row])
-      })
-  const [holder, km2] = [...land].sort((a, b) => b[1] - a[1])[0] ?? [null, 0]
-  return cells && km2 / cells >= 0.4 ? holder : null
+const rowsOf = Map.groupBy(rows, (r) => r.eid)
+/** the land `s` held at its largest within a century of `year`, looking one way in time */
+const homeland = (s, year, step) => {
+  const near = dates.flatMap((d, i) => (s.km2[i] && (step < 0 ? d < year && d >= year - 100 : d >= year && d <= year + 100) ? [i] : []))
+  const best = dates[near.sort((a, b) => s.km2[b] - s.km2[a] || Math.abs(dates[a] - year) - Math.abs(dates[b] - year))[0]]
+  const cells = new Set()
+  for (const r of rowsOf.get(s.id)) if (r.from <= best && r.to >= best) eachCell(r.geometry, (c) => cells.add(c))
+  return cells
 }
+const measure = (cells) => cells.values().reduce((sum, c) => sum + cellArea[Math.floor(c / 3600)], 0)
 const gapsOf = (s) =>
   s.spans.slice(1).map(([resume], i) => {
     const from = nextYear(s.spans[i][1])
     const to = resume === 1 ? -1 : resume - 1
-    const mark = new Uint8Array(GRID_SIZE)
-    let cells = 0
-    for (const r of rows)
-      if (r.eid === s.id && r.to === s.spans[i][1])
-        eachCell(r.geometry, (c, row) => {
-          mark[c] = 1
-          cells += cellArea[row]
-        })
-    // whoever takes the land when the band stops, or failing that, halfway through
-    const during = dates.filter((d) => d >= from && d <= to)
-    const holder = holderAt(mark, cells, from) ?? holderAt(mark, cells, during[during.length >> 1] ?? from)
+    // its own land is what it held both before and after, unless it came back
+    // elsewhere or only as a sliver
+    const [before, after] = [homeland(s, from, -1), homeland(s, resume, 1)]
+    const both = before.intersection(after)
+    const enough = Math.max(Math.min(measure(before), measure(after)) / 4, measure(before) / 20)
+    const land = measure(both) >= enough ? both : before
     const note = gapNotes.gaps[s.id]?.find((g) => g.from === from && g.to === to)
-    return { from, to, holder, note: note?.why ?? null }
+    return { from, to, land: Int32Array.from(land), total: measure(land), held: [], note: note?.why ?? null }
   })
 const streamGaps = new Map()
 for (const s of streams) if (s.spans.length > 1) streamGaps.set(s.id, gapsOf(s))
+// who held most of that land on each date: a state, 'divided' among several, or 'none'
+{
+  const ids = [...states.keys()]
+  const number = new Map(ids.map((id, i) => [id, i + 1]))
+  const all = [...streamGaps.values()].flat()
+  for (const d of dates) {
+    const open = all.filter((g) => g.from <= d && d <= g.to)
+    if (!open.length) continue
+    const owner = new Uint16Array(GRID_SIZE)
+    for (const r of rows) if (r.from <= d && r.to >= d) eachCell(r.geometry, (c) => (owner[c] = number.get(r.eid)))
+    for (const g of open) {
+      const km2 = new Float64Array(ids.length + 1)
+      for (const c of g.land) km2[owner[c]] += cellArea[Math.floor(c / 3600)]
+      const nobody = km2[0]
+      km2[0] = 0
+      const most = Math.max(...km2)
+      const by = most > g.total / 2 ? ids[km2.indexOf(most) - 1] : nobody < g.total / 2 ? 'divided' : 'none'
+      if (g.held.at(-1)?.[1] !== by) g.held.push([d, by])
+    }
+  }
+}
 for (const [id, gaps] of streamGaps)
   for (const g of gaps)
-    if (!g.holder && !g.note) failures.push(`${id} vanishes ${g.from}..${g.to}: explain it in gaps.json`)
+    if (!g.note && g.held.every(([, by]) => by === 'none')) failures.push(`${id} vanishes ${g.from}..${g.to}: explain it in gaps.json`)
 for (const [id, list] of Object.entries(gapNotes.gaps))
   for (const g of list)
     if (!streamGaps.get(id)?.some((x) => x.from === g.from && x.to === g.to)) failures.push(`gaps.json: ${id} ${g.from}..${g.to} is not a gap`)
@@ -416,9 +447,16 @@ const other = new Float64Array(dates.length)
 for (const s of states.values()) if (!streamIds.has(s.id)) s.km2.forEach((v, d) => (other[d] += v))
 const byId = [...states.values()].sort((a, b) => a.id.localeCompare(b.id))
 
+/** one id, or [[from year, id], …] when it changes over time */
+const oneOrMore = (byYear) => (byYear?.length > 1 ? byYear : byYear?.[0][1])
+
 // old shared links: names the basemap spelled out that now live inside a state
-Object.assign(redirects, { 'z-bahamas': 'caribbean', 'egypt-khedivate': 'egypt' })
-for (const [from, to] of Object.entries(redirects)) if (states.has(from) || !(states.has(to) || basemap.has(to))) delete redirects[from]
+Object.assign(redirects, { 'z-bahamas': [[0, 'caribbean']], 'egypt-khedivate': [[0, 'egypt']] })
+for (const [from, to] of Object.entries(redirects)) {
+  const known = to.filter(([, id]) => id !== from && (states.has(id) || basemap.has(id)))
+  if (states.has(from) || !known.length) delete redirects[from]
+  else redirects[from] = oneOrMore(known)
+}
 
 write('timeline.json', {
   dates,
@@ -430,11 +468,10 @@ write('timeline.json', {
   streams: [...streams.map((s) => s.id), '_other'],
   series: { ...Object.fromEntries(byId.map((s) => [s.id, runs(s.km2)])), _other: runs(other) },
   eras: eras.map(({ from, to }) => [from, to]),
-  gaps: Object.fromEntries([...streamGaps].map(([id, list]) => [id, list.map((g) => [g.from, g.to, g.holder, g.note])])),
+  gaps: Object.fromEntries([...streamGaps].map(([id, list]) => [id, list.map((g) => [g.from, g.to, g.held, ...(g.note ? [g.note] : [])])])),
   redirects,
 })
 
-const mostOften = (seen) => [...(seen ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0]
 const entities = {}
 const describe = (id, kind, label, family) => ({
   n: label,
@@ -467,9 +504,18 @@ for (const b of [...basemap.values()].sort((x, y) => x.id.localeCompare(y.id))) 
     ...describe(b.id, b.kind, cur?.label ?? b.label, cur?.family),
     ...(cur?.wiki ? { w: cur.wiki } : {}),
     // never drawn in its own right: links to it open the state that holds its land
-    ...(years.length ? { maps: years } : { in: cur?.within ?? mostOften(covered.get(b.id)) }),
+    ...(years.length ? { maps: years } : { in: cur?.within ?? oneOrMore(covered.get(b.id)) }),
     peak: Math.round(Math.max(...b.perYear.values())),
+    // where searching for it goes: the year it was largest
+    ...(years.length || b.kind === 'c' ? {} : { peakYear: [...b.perYear].sort((x, y) => y[1] - x[1])[0][0] }),
   }
+}
+// names the second source uses for a state, so search still finds them
+const plain = (s) => s.normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '').toLowerCase()
+const listed = new Set([...Object.values(entities).flatMap((e) => [e.n, e.s ?? '']), ...polityList.flatMap((p) => [p.name, p.label])].map(plain))
+for (const [id, names] of said) {
+  const also = [...names].filter(([name]) => entities[id] && !listed.has(plain(name))).map(([name, { year }]) => [name, year])
+  if (also.length) entities[id].also = also
 }
 entities._other = { n: 'Other states', s: 'Other states', k: 's', c: '#b9a88a', spans: [], peak: 0 }
 for (const [id, e] of Object.entries(curation.entities))
@@ -482,7 +528,8 @@ write('polities.json', polityList.map((p) => [p.name === p.label ? 0 : p.name, p
 const { rulings } = readJson(ROOT, 'scripts', 'rulings.json')
 const published = readJson(ROOT, 'scripts', 'published-areas.json').areas
 for (const { id } of rulings) if (!entities[id]) failures.push(`rulings.json: no state called ${id}`)
-for (const [id] of published) if (!entities[id]?.spans) failures.push(`published-areas.json: no state called ${id}`)
+for (const { id, of } of published)
+  if (!entities[id]?.spans || (of && !polityList.some((p) => p.eid === id && p.name === of))) failures.push(`published-areas.json: no state called ${of ?? id}`)
 for (const c of checks) {
   const [small, large] = [Math.min(c.a, c.b), Math.max(c.a, c.b)]
   if (large < RULING_KM2 || large <= small * RULING_RATIO || c.holder) continue
@@ -497,7 +544,11 @@ write('disputes.json', {
   ratio: AGREE_RATIO,
   figures,
   rulings: rulings.map(({ id, from, to, why, article }) => ({ id, from, to, why, source: `https://en.wikipedia.org/wiki/${encodeURI(article.replaceAll(' ', '_'))}` })),
-  published: Object.fromEntries(published.map(([id, ...rest]) => [id, rest])),
+  published: Object.fromEntries(
+    Map.groupBy(published, (p) => p.id)
+      .entries()
+      .map(([id, list]) => [id, list.flatMap(({ of, estimates }) => estimates.map((e) => (of ? [...e, table.labels[of] ?? of] : e)))]),
+  ),
 })
 
 // cities: dataset places with a founding date, plus curated capitals

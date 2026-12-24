@@ -46,13 +46,15 @@ function centroidOf(geometry) {
 
 /**
  * Classifier for historical-basemaps features.
- * kind: 's' curated/uncurated state, 'c' culture or zone, 'u' unclaimed
+ * kind: 's' curated/uncurated state, 'c' culture or zone, 'u' unclaimed. States also
+ * carry `said`, the name the source uses for them (spelling corrected).
  */
 export function basemapClassifier(curation) {
   const resolveAlias = aliasIndex(
     Object.entries(curation.entities).map(([id, e]) => [id, e.aliases]),
     'curation.json aliases',
   )
+  const stateLabels = new Map(Object.entries(curation.stateLabels ?? {}).map(([from, to]) => [key(from), to]))
   const aggregates = new Set((curation.aggregates ?? []).map(key))
   const cultureLabels = new Map(
     Object.entries(curation.cultureLabels ?? {}).map(([from, to]) => [key(from), to]),
@@ -89,10 +91,11 @@ export function basemapClassifier(curation) {
     const subj = norm(props.SUBJECTO)
     const rawName = norm(props.NAME) || (/[a-z]/i.test(subj) ? subj : '')
     if (!rawName) return { eid: '_unclaimed', nm: 'Unclaimed / uninhabited', kind: 'u' }
-    const curatedId = resolveAlias(rawName, year)
-    if (curatedId)
-      return { eid: curatedId, nm: curation.entities[curatedId].label, kind: 's', legacy: 'x-' + slug(rawName) }
     const k = key(rawName)
+    const said = stateLabels.get(k) ?? rawName
+    const legacy = 'x-' + slug(rawName)
+    const curatedId = resolveAlias(rawName, year) ?? resolveAlias(said, year)
+    if (curatedId) return { eid: curatedId, nm: curation.entities[curatedId].label, kind: 's', legacy, said }
     if (aggregates.has(k)) return { eid: '_minor', nm: 'Minor states', kind: 's' }
     // cultural zones: correct upstream typos for display (variants merge into one zone)
     const cultureName = cultureLabels.get(k) ?? rawName
@@ -100,6 +103,6 @@ export function basemapClassifier(curation) {
       return { eid: 'z-' + slug(cultureName), nm: cultureName, kind: 'c' }
     if (inIndigenousZone(rawName, year, centroidOf(geometry)))
       return { eid: 'z-' + slug(rawName), nm: rawName, kind: 'c' }
-    return { eid: 'x-' + slug(rawName), nm: rawName, kind: 's' }
+    return { eid: 'x-' + slug(said), nm: said, kind: 's', legacy, said }
   }
 }

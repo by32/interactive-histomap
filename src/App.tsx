@@ -82,8 +82,9 @@ export default function App() {
         setPlaying(false)
         setYear(delta < 0 ? prevYear(year) : nextYear(year))
       } else if (delta) step(delta as 1 | -1)
-      else if (e.key === '+' || e.key === '=') zoomBy(2)
-      else if (e.key === '-') zoomBy(0.5)
+      // while the map has focus these keys zoom the map instead
+      else if ((e.key === '+' || e.key === '=') && !target.closest('.map-view')) zoomBy(2)
+      else if (e.key === '-' && !target.closest('.map-view')) zoomBy(0.5)
       else if (e.key === ' ') {
         e.preventDefault()
         togglePlay()

@@ -10,7 +10,7 @@ import type {
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useStore } from '../store'
-import { loadLand, loadPeoples, loadStates, peoplesYear, prefetchAround } from '../data/loader'
+import { dataUrl, loadLand, loadPeoples, loadStates, peoplesYear, prefetchAround } from '../data/loader'
 import { formatYear } from '../lib/format'
 import { inSpans, recordSpan } from '../lib/time'
 import type { HistoricalEvent } from '../types'
@@ -189,6 +189,7 @@ export default function MapView() {
       pitchWithRotate: false,
     })
     map.touchZoomRotate.disableRotation()
+    map.keyboard.disableRotation() // Shift+arrows step single years
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     map.addControl(
       new AttributionControl({
@@ -253,6 +254,13 @@ export default function MapView() {
         filter: ['==', ['get', 'id'], ''],
         paint: { 'line-color': INK, 'line-width': 2.2 },
       })
+      map.addLayer({
+        id: 'peoples-selected',
+        type: 'line',
+        source: 'peoples',
+        filter: ['==', ['get', 'id'], ''],
+        paint: { 'line-color': INK, 'line-width': 2.2 },
+      })
       map.addLayer({ id: 'sea', type: 'fill', source: 'sea', paint: { 'fill-color': OCEAN } })
       map.addSource('graticule', { type: 'geojson', data: graticule() })
       map.addLayer({
@@ -286,7 +294,8 @@ export default function MapView() {
         id: 'labels-cultures',
         type: 'symbol',
         source: 'people-labels',
-        filter: ['>=', ['get', 'a'], 400000],
+        // states are named from the size the pipeline places labels for; peoples only when large
+        filter: ['>=', ['get', 'a'], ['case', ['==', ['get', 'k'], 's'], 0, 400000]],
         layout: {
           'text-field': ['get', 'n'],
           'text-font': ['Noto Sans Regular'],
@@ -397,8 +406,10 @@ export default function MapView() {
         raf = requestAnimationFrame(() => {
           raf = 0
           const hit = shapeAt(e)
-          useStore.getState().setHovered(hit?.id ?? null, hit?.p ?? null)
-          map.getCanvas().style.cursor = hit ? 'pointer' : ''
+          const s = useStore.getState()
+          s.setHovered(hit?.id ?? null, hit?.p ?? null)
+          // a city or battle at sea is clickable with no state under it
+          map.getCanvas().style.cursor = hit || s.hoveredCity || s.hoveredEvents.length ? 'pointer' : ''
         })
       })
       map.on('mouseout', () => {
@@ -415,10 +426,8 @@ export default function MapView() {
           // a battle with a walkthrough opens it alongside
           if (battle.w) window.open(`${import.meta.env.BASE_URL}${battle.w}`, '_blank', 'noreferrer')
           // no hover on touch devices: show the note briefly on tap
-          if (window.matchMedia('(hover: none)').matches) {
-            useStore.getState().setHoveredEvents(battleHits.map((f) => ({ ...(f.properties as HistoricalEvent), w: undefined })))
-            window.setTimeout(() => useStore.getState().setHoveredEvents([]), 3000)
-          }
+          if (window.matchMedia('(hover: none)').matches)
+            useStore.getState().noteEvents(battleHits.map((f) => f.properties as HistoricalEvent))
           return
         }
         const cityHits = map.queryRenderedFeatures(e.point, { layers: ['cities-dot'] })
@@ -468,15 +477,17 @@ export default function MapView() {
     const map = mapRef.current
     if (!map || !ready || !timeline || !entities || mapYear === null || basemapYear === null) return
     let cancelled = false
-    Promise.all([loadStates(timeline, mapYear), loadPeoples(basemapYear)])
+    // without the peoples underneath, the states are still worth drawing
+    Promise.all([loadStates(timeline, mapYear), loadPeoples(basemapYear).catch(() => [])])
       .then(([states, peoples]) => {
         if (cancelled || !mapRef.current) return
         const colour = (id: string) => entities[id]?.c ?? UNCLAIMED
-        const label = (at: Position, n: string, a: number) => shape({ n, a }, { type: 'Point', coordinates: at })
+        const label = (at: Position, n: string, a: number, k: string) =>
+          shape({ n, a, k }, { type: 'Point', coordinates: at })
         const props = (i: number) => ({ id: polities[i].entity, p: i, c: colour(polities[i].entity) })
         ;(map.getSource('polities') as GeoJSONSource).setData(collect(states.map((s) => shape(props(s.polity), s.geometry()))))
         ;(map.getSource('polity-labels') as GeoJSONSource).setData(
-          collect(states.flatMap((s) => (s.label ? [label(s.label, polities[s.polity].label, s.km2)] : []))),
+          collect(states.flatMap((s) => (s.label ? [label(s.label, polities[s.polity].label, s.km2, 's')] : []))),
         )
         // a basemap state steps aside whenever the primary source records it
         const here = peoples.filter((p) => entities[p.id] && !inSpans(entities[p.id].spans, mapYear))
@@ -488,7 +499,7 @@ export default function MapView() {
           collect(here.map((p) => shape({ id: p.id, k: entities[p.id].k, c: colour(p.id) }, p.geometry()))),
         )
         ;(map.getSource('people-labels') as GeoJSONSource).setData(
-          collect(here.flatMap((p) => (p.label ? [label(p.label, entities[p.id].s ?? entities[p.id].n, p.km2)] : []))),
+          collect(here.flatMap((p) => (p.label ? [label(p.label, entities[p.id].s ?? entities[p.id].n, p.km2, entities[p.id].k)] : []))),
         )
         useStore.getState().setPeoplesNow({ year: basemapYear, km2: new Map(here.map((p) => [p.id, p.km2])) })
       })
@@ -527,7 +538,8 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    map.setFilter('polities-selected', ['==', ['get', 'id'], selectedId ?? ''])
+    for (const layer of ['polities-selected', 'peoples-selected'])
+      map.setFilter(layer, ['==', ['get', 'id'], selectedId ?? ''])
     map.setPaintProperty('polities-fill', 'fill-opacity', opacity(selectedId, 0.92))
     map.setPaintProperty('polities-bleed', 'line-opacity', opacity(selectedId, 0.92))
     map.setPaintProperty('basemap-fill', 'fill-opacity', opacity(selectedId, 0.5))
@@ -538,7 +550,7 @@ export default function MapView() {
   const placesRef = useRef<Place[] | null>(null)
   const [placesLoaded, setPlacesLoaded] = useState(false)
   useEffect(() => {
-    fetch(`${import.meta.env.BASE_URL}data/places.json`)
+    fetch(dataUrl('places.json'))
       .then((r) => r.json())
       .then((places: Place[]) => {
         placesRef.current = places

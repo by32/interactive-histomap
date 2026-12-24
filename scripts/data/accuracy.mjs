@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { formatYear } from '../../src/lib/format.ts'
+import { parsePolities } from '../../src/data/polities.ts'
 import { areaAt, inSpans, makeTimeline } from '../../src/lib/time.ts'
 
 /** published and drawn areas "agree" within this ratio, as between the two sources */
@@ -14,9 +15,13 @@ const ratio = (a, b) => (a && b ? Math.max(a, b) / Math.min(a, b) : Infinity)
 /** everything the checks read, from the repository at `root` */
 export function loadData(root) {
   const json = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
+  const timeline = makeTimeline(json('public/data/timeline.json'))
   return {
-    timeline: makeTimeline(json('public/data/timeline.json')),
+    timeline,
     entities: json('public/data/entities.json'),
+    polities: parsePolities(json('public/data/polities.json')),
+    /** the files of state borders; a border in force across two eras is in both */
+    eras: timeline.eras.map(([from, to]) => ({ from, to, rows: json(`public/data/states/${from}.json`).rows })),
     disputes: json('public/data/disputes.json'),
     events: json('src/data/events.json'),
     published: json('scripts/published-areas.json').areas,
@@ -64,7 +69,7 @@ export function facts(t, entities) {
       detail: ranked(100).slice(0, 3).map((id) => `${entities[id].n} ${M(at(id, 100))}`).join(', '),
     },
     near('AD 117: Rome at its greatest extent under Trajan', 'rome', 117, 5e6, 'Taagepera 1979'),
-    near('1270: the Mongol Empire, the largest connected land empire', 'mongol-empire', 1270, 24e6, 'Taagepera 1997'),
+    near('1270: the Mongol Empire, the largest connected land empire', 'mongol-empire', 1270, 24e6, 'Turchin et al. 2006'),
     {
       claim: '1500: the Ottomans, Ming, Inca and Aztecs are all on the map',
       ok: ['ottoman', 'ming', 'inca', 'aztec'].every((id) => at(id, 1500) > 0),
@@ -106,12 +111,35 @@ export function facts(t, entities) {
   ]
 }
 
-/** our area in the published year, and our own peak, beside each published peak */
-export const againstPublished = (t, entities, published) =>
-  published.map(([id, km2, year, source]) => {
-    const ours = areaAt(t, id, year)
-    const { peak, peakYear } = entities[id]
-    return { id, name: entities[id].n, km2, year, source, ours, peak, peakYear, inYear: ratio(ours, km2) <= AGREE, atPeak: ratio(peak, km2) <= AGREE }
+/**
+ * Our area in each published year, and our own peak, beside every published peak.
+ * An estimate of one state (`of`) is compared with that state alone, not with the
+ * whole band it belongs to.
+ */
+export const againstPublished = ({ timeline, entities, polities, eras, published }) =>
+  published.map(({ id, of, estimates }) => {
+    const one = of ? polities.findIndex((p) => p.entity === id && p.name === of) : -1
+    const { peak, peakYear } = of ? polities[one] : entities[id]
+    const area = (year) => {
+      if (!of) return areaAt(timeline, id, year)
+      const { rows } = eras.find((e) => e.from <= year && year <= e.to) ?? { rows: [] }
+      return rows.reduce((sum, [p, from, to, km2]) => (p === one && from <= year && year <= to ? sum + km2 : sum), 0)
+    }
+    const rows = estimates.map(([km2, year, source]) => {
+      const ours = area(year)
+      return { km2, year, source, ours, agrees: ratio(ours, km2) <= AGREE }
+    })
+    const inYear = rows.some((r) => r.agrees)
+    const atPeak = rows.some((r) => ratio(peak, r.km2) <= AGREE)
+    const smaller = rows.filter((r) => r.ours < r.km2).length
+    const verdict =
+      rows.every((r) => r.agrees) ? 'agrees'
+      : inYear ? `agrees with ${rows.filter((r) => r.agrees).map((r) => r.source).join(', ')}`
+      : atPeak ? 'peak agrees, in another year'
+      : smaller === rows.length ? (rows.every((r) => peak > r.km2) ? 'ours is smaller that year, larger at its peak' : '**ours is smaller**')
+      : smaller ? 'ours is between the two'
+      : 'ours is larger'
+    return { id, name: of ?? entities[id].n, rows, peak, peakYear, inYear, atPeak, verdict }
   })
 
 export function sourceAgreement({ figures, ratio: limit }) {
@@ -134,17 +162,23 @@ const span = ({ from, to }) => (from === to ? formatYear(from) : `${formatYear(f
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n')
 
 /** the generated blocks of ERRATA.md, by marker name */
-export function errataBlocks({ timeline, entities, disputes, published, events, corrections }) {
-  const peaks = againstPublished(timeline, entities, published)
+export function errataBlocks(data) {
+  const { timeline, entities, disputes, events, corrections } = data
+  const peaks = againstPublished(data)
   const s = sourceAgreement(disputes)
-  const off = (r) => (r.inYear ? 'agrees' : r.atPeak ? 'peak agrees, in another year' : r.peak > r.km2 ? 'ours is larger' : '**ours is smaller**')
   return {
     facts: table(['Check', 'Result', 'Detail'], facts(timeline, entities).map((f) => [f.claim, f.ok ? 'pass' : '**FAIL**', f.detail])),
     published:
-      `Of ${peaks.length} published peak areas, ours is within 25% in the same year for ${peaks.filter((p) => p.inYear).length}, and our own peak is within 25% for ${peaks.filter((p) => p.atPeak).length}.\n\n` +
+      `Published peak areas for ${peaks.length} states. Ours is within 25% of a published figure in the same year for ${peaks.filter((p) => p.inYear).length}, and our own peak, whenever it falls, is within 25% for ${peaks.filter((p) => p.atPeak).length}.\n\n` +
       table(
         ['State', 'Published peak', 'Ours that year', 'Our peak', 'Verdict'],
-        peaks.map((p) => [p.name, `${M(p.km2)}, ${formatYear(p.year)} (${p.source})`, p.ours ? M(p.ours) : 'not recorded', `${M(p.peak)}, ${formatYear(p.peakYear)}`, off(p)]),
+        peaks.map((p) => [
+          p.name,
+          p.rows.map((r) => `${M(r.km2)}, ${formatYear(r.year)} (${r.source})`).join('<br>'),
+          p.rows.map((r) => (r.ours ? M(r.ours) : 'not recorded')).join('<br>'),
+          `${M(p.peak)}, ${formatYear(p.peakYear)}`,
+          p.verdict,
+        ]),
       ),
     agreement: `${s.all.toLocaleString('en-US')} area figures were compared at ${disputes.years.length} shared dates. Both sources have the state in ${s.both.toLocaleString('en-US')} of them, and ${s.agree.toLocaleString('en-US')} of those (${Math.round((100 * s.agree) / s.both)}%) agree within 25%. Of the ${s.large.toLocaleString('en-US')} figures of 500,000 km² or more, ${s.conflicts} conflict by more than 2× or appear in one source only.`,
     rulings: table(['State', 'Dates', 'Ruling', 'Source'], disputes.rulings.map((r) => [entities[r.id].n, span(r), r.why, `[${decodeURIComponent(r.source.split('/wiki/')[1]).replaceAll('_', ' ')}](${r.source})`])),

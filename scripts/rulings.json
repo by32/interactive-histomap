@@ -21,7 +21,7 @@
       "id": "afghanistan",
       "from": 1815,
       "to": 1815,
-      "why": "historical-basemaps gives Punjab, Sind and Kashmir to the Marathas. Cliopatria leaves them with the Durranis, who lost Kashmir in 1819.",
+      "why": "historical-basemaps gives Punjab, Sind and Kashmir to the Marathas. Cliopatria gives central Punjab to the Sikhs and leaves Multan, Sind and Kashmir with the Durranis, who lost Kashmir in 1819.",
       "article": "Durrani Empire",
       "quote": "lost its control over Kashmir to the Sikh Empire in the Battle of Shopian in 1819"
     },
@@ -138,6 +138,22 @@
       "quote": "succeeded in reunifying the territories of the Pagan Kingdom"
     },
     {
+      "id": "buwayhid",
+      "from": 1000,
+      "to": 1000,
+      "why": "historical-basemaps draws the Buyids more than twice as large. The published peak, 1.6M km² in 980, lies between the two, so our band may be too narrow.",
+      "article": "Buyid dynasty",
+      "quote": "mainly ruled over Iraq and central and southern Iran from 934 to 1062"
+    },
+    {
+      "id": "buwayhid",
+      "from": 1200,
+      "to": 1200,
+      "why": "historical-basemaps still shows the Buyids in 1200. They had lost Baghdad to the Seljuks in 1055 and were gone by 1062. Ours is right.",
+      "article": "Buyid dynasty",
+      "quote": "In 1055, Tughril conquered Baghdad, the seat of the caliphate, and ousted the last of the Buyid rulers"
+    },
+    {
       "id": "carthage",
       "from": -500,
       "to": -300,
@@ -213,7 +229,7 @@
       "id": "denmark",
       "from": 1783,
       "to": 1945,
-      "why": "historical-basemaps counts all of Greenland as Danish. Cliopatria counts the settled coast as “Greenland” and the rest as unclaimed until 1931. Denmark's claim was real, but most of the island is ice.",
+      "why": "historical-basemaps counts all of Greenland as Danish. Cliopatria shows Greenland as its own band: only the settled coast until 1935, the whole island from 1936, and part of Denmark from 1946. Denmark's claim was real, but most of the island is ice.",
       "article": "Danish colonization of the Americas",
       "quote": "Denmark–Norway continued to maintain its claim to lordship of Greenland"
     },
@@ -264,14 +280,6 @@
       "why": "historical-basemaps leaves most of this land unclaimed. Germany had held its African colonies since the 1880s, though control on the ground was partial. Ours follows the claims.",
       "article": "South West Africa",
       "quote": "known as German South West Africa from 1884 to 1915"
-    },
-    {
-      "id": "german-states",
-      "from": 1815,
-      "to": 1815,
-      "why": "Cliopatria adds up the whole Confederation, including Prussia's share; historical-basemaps draws Prussia separately.",
-      "article": "German Confederation",
-      "quote": "39 predominantly German-speaking sovereign states"
     },
     {
       "id": "germanic-kingdoms",
@@ -356,8 +364,16 @@
     {
       "id": "hindu-kingdoms",
       "from": 600,
-      "to": 1100,
+      "to": 800,
       "why": "historical-basemaps uses one label for many small kingdoms, and in some years stretches it into Southeast Asia. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow.",
+      "article": "Middle kingdoms of India",
+      "quote": "political entities in the Indian subcontinent from 230 BCE to 1206 CE"
+    },
+    {
+      "id": "hindu-kingdoms",
+      "from": 1100,
+      "to": 1100,
+      "why": "historical-basemaps uses one label for many small kingdoms. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow.",
       "article": "Middle kingdoms of India",
       "quote": "political entities in the Indian subcontinent from 230 BCE to 1206 CE"
     },
@@ -469,7 +485,7 @@
       "id": "khazars",
       "from": 700,
       "to": 900,
-      "why": "The sources agree on the core north of the Caucasus. historical-basemaps draws it smaller in 700, then two to three times larger. Taagepera's estimate (1M km² in 850) lies between them, nearer ours.",
+      "why": "The sources agree on the core north of the Caucasus. historical-basemaps draws it smaller than ours in 700, then two to three times larger. Published estimates differ as much: 3M km² in 850 (Turchin et al.) and 1M in 900 (Taagepera). Ours is below both, so our band may be too narrow.",
       "article": "Khazars",
       "quote": "stretched across the Pontic-Caspian steppe from the Dnieper in the west to the Aral Sea in the east"
     },
@@ -492,16 +508,40 @@
     {
       "id": "kipchak",
       "from": 800,
+      "to": 800,
+      "why": "historical-basemaps leaves this part of the steppe unclaimed in 800. The Kipchaks were nomads, so our edge is not firm.",
+      "article": "Kipchaks",
+      "quote": "Turkic nomads and then confederation that existed in the Middle Ages inhabiting parts of the Eurasian Steppe"
+    },
+    {
+      "id": "kipchak",
+      "from": 900,
+      "to": 900,
+      "why": "historical-basemaps gives this land to the Oghuz Turks. Both were nomads, so neither edge is firm.",
+      "article": "Kipchaks",
+      "quote": "Turkic nomads and then confederation that existed in the Middle Ages inhabiting parts of the Eurasian Steppe"
+    },
+    {
+      "id": "kipchak",
+      "from": 1000,
       "to": 1100,
-      "why": "historical-basemaps leaves the steppe unclaimed in 800, then draws a much larger area than Cliopatria. These were nomads, so neither edge is firm.",
+      "why": "historical-basemaps draws a much larger area than Cliopatria. These were nomads, so neither edge is firm.",
       "article": "Kipchaks",
       "quote": "Turkic nomads and then confederation that existed in the Middle Ages inhabiting parts of the Eurasian Steppe"
     },
     {
       "id": "kongo",
       "from": 1530,
-      "to": 1650,
+      "to": 1530,
       "why": "Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda and Luba, founded about 1665 and 1585. Ours is right.",
+      "article": "Kingdom of Kongo",
+      "quote": "in a core region of some 130,000 square kilometers"
+    },
+    {
+      "id": "kongo",
+      "from": 1600,
+      "to": 1650,
+      "why": "Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda, founded about 1665, and Luba, founded about 1585. Ours is right to leave Lunda out, but it leaves Luba out too.",
       "article": "Kingdom of Kongo",
       "quote": "in a core region of some 130,000 square kilometers"
     },
@@ -541,7 +581,7 @@
       "id": "kushan",
       "from": 100,
       "to": 200,
-      "why": "historical-basemaps splits the land among Scythians, Indo-Parthians and others, and has no Kushan Empire in 200. Taagepera's estimate (2M km² in 200) matches ours.",
+      "why": "historical-basemaps splits the land among Scythians, Indo-Parthians and others, and has no Kushan Empire in 200. For that year Turchin et al. give 2M km², which ours matches, and Taagepera gives 2.5M.",
       "article": "Kushan Empire",
       "quote": "encompass much of what is now Uzbekistan, Afghanistan, Pakistan, and Northern India"
     },
@@ -764,8 +804,16 @@
     {
       "id": "rajput",
       "from": 1000,
+      "to": 1000,
+      "why": "historical-basemaps puts one label on many dynasties. Cliopatria adds up the Rajput dynasties it can name. Ours is more exact.",
+      "article": "Middle kingdoms of India",
+      "quote": "refer to the various dynasties of the many kingdoms in the region"
+    },
+    {
+      "id": "rajput",
+      "from": 1200,
       "to": 1200,
-      "why": "historical-basemaps puts one label on many dynasties and stretches it over most of India in 1200. Cliopatria adds up the Rajput dynasties it can name. Ours is more exact.",
+      "why": "historical-basemaps puts one label on many dynasties and stretches it over most of India. Cliopatria adds up the Rajput dynasties it can name. Ours is more exact.",
       "article": "Middle kingdoms of India",
       "quote": "refer to the various dynasties of the many kingdoms in the region"
     },
@@ -804,6 +852,14 @@
     {
       "id": "saudi",
       "from": 1783,
+      "to": 1783,
+      "why": "historical-basemaps already shades most of the Arabian interior as one Saudi state. Cliopatria starts with the land around Diriyah and reaches a similar size by 1800.",
+      "article": "Unification of Saudi Arabia",
+      "quote": "In 1902, Abdulaziz Al Saud recaptured Riyadh"
+    },
+    {
+      "id": "saudi",
+      "from": 1880,
       "to": 1914,
       "why": "historical-basemaps shades the Arabian interior as one Saudi state, much of it held by no state in Cliopatria. The Saudis lost Riyadh to the Rashidis in 1891 and retook it in 1902.",
       "article": "Unification of Saudi Arabia",
@@ -901,7 +957,7 @@
       "id": "south-africa",
       "from": 1900,
       "to": 1900,
-      "why": "The Cape was a British colony. Cliopatria counts it under British Africa until 1910; historical-basemaps labels it apart. The land is the same.",
+      "why": "The Cape was a British colony. Cliopatria counts it under British Africa until 1931, although the Union of South Africa was formed in 1910; in 1900 it counts only Natal here. historical-basemaps labels the Cape apart.",
       "article": "Cape Colony",
       "quote": "when it united with three other colonies to form the Union of South Africa"
     },

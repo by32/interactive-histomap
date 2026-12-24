@@ -14,6 +14,8 @@ interface HistomapState {
   hoveredId: string | null
   /** the exact state under the pointer, when the map knows it */
   hoveredPolity: number | null
+  /** a ribbon band can be hovered in a year other than the one on the map */
+  hoveredOn: 'map' | 'ribbon'
   selectedId: string | null
   selectedPolity: number | null
   /** km² of the peoples and basemap-only states now on the map */
@@ -39,7 +41,7 @@ interface HistomapState {
   setYear: (year: number) => void
   /** go to the previous or next year in which the map changes */
   step: (delta: 1 | -1) => void
-  setHovered: (id: string | null, polity?: number | null) => void
+  setHovered: (id: string | null, polity?: number | null, on?: 'map' | 'ribbon') => void
   setSelected: (id: string | null, polity?: number | null) => void
   setPlaying: (playing: boolean) => void
   togglePlay: () => void
@@ -52,10 +54,15 @@ interface HistomapState {
   setShowDisputes: (show: boolean) => void
   setHoveredCity: (city: HistomapState['hoveredCity']) => void
   setHoveredEvents: (events: HistoricalEvent[]) => void
+  /** show events for a few seconds after a tap: touch screens never hover */
+  noteEvents: (events: HistoricalEvent[]) => void
   setFocusOn: (on: boolean) => void
 }
 
 const NONE: HistoricalEvent[] = []
+/** how long a tapped event's note stays up, ms */
+const NOTE_MS = 3000
+let noteTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useStore = create<HistomapState>((set, get) => ({
   timeline: null,
@@ -64,6 +71,7 @@ export const useStore = create<HistomapState>((set, get) => ({
   year: -2000,
   hoveredId: null,
   hoveredPolity: null,
+  hoveredOn: 'map',
   selectedId: null,
   selectedPolity: null,
   peoplesNow: null,
@@ -88,9 +96,10 @@ export const useStore = create<HistomapState>((set, get) => ({
     const { timeline, year } = get()
     if (timeline) set({ year: stepStop(timeline, year, delta), playing: false })
   },
-  setHovered: (hoveredId, hoveredPolity = null) => {
+  setHovered: (hoveredId, hoveredPolity = null, hoveredOn = 'map') => {
     const s = get()
-    if (s.hoveredId !== hoveredId || s.hoveredPolity !== hoveredPolity) set({ hoveredId, hoveredPolity })
+    if (s.hoveredId !== hoveredId || s.hoveredPolity !== hoveredPolity || s.hoveredOn !== hoveredOn)
+      set({ hoveredId, hoveredPolity, hoveredOn })
   },
   setSelected: (selectedId, selectedPolity = null) => set({ selectedId, selectedPolity, focusOn: false }),
   setPlaying: (playing) => set({ playing }),
@@ -111,6 +120,12 @@ export const useStore = create<HistomapState>((set, get) => ({
   setHoveredCity: (hoveredCity) => set({ hoveredCity }),
   setHoveredEvents: (events) => {
     if (events.length || get().hoveredEvents.length) set({ hoveredEvents: events.length ? events : NONE })
+  },
+  noteEvents: (events) => {
+    clearTimeout(noteTimer)
+    // nothing here is clickable, so leave out the "click for the walkthrough" line
+    get().setHoveredEvents(events.map((ev) => ({ ...ev, w: undefined })))
+    noteTimer = setTimeout(() => get().setHoveredEvents([]), NOTE_MS)
   },
   setFocusOn: (focusOn) => set({ focusOn }),
 }))

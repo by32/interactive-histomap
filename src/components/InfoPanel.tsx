@@ -95,8 +95,13 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
 function absence(timeline: Timeline, entities: EntityIndex, id: string, year: number): string {
   const gap = timeline.gaps[id]?.find(([from, to]) => from <= year && year <= to)
   if (!gap) return 'not on the map this year'
-  const [from, to, holder, why] = gap
-  return `not recorded ${formatSpan([from, to])}. ${why ?? (holder ? `${nameOf(entities, holder)} held the land.` : '')}`
+  const [from, to, held, why] = gap
+  const by = held.findLast(([date]) => date <= year)?.[1] ?? 'none'
+  const then =
+    by === 'none' ? 'no state is recorded on most of its land'
+    : by === 'divided' ? 'its land is divided among several states'
+    : `most of its land is counted under ${nameOf(entities, by)}`
+  return `not recorded ${formatSpan([from, to])}. ${why ?? `In ${formatYear(year)} ${then}.`}`
 }
 
 export default function InfoPanel() {
@@ -121,11 +126,15 @@ export default function InfoPanel() {
   const family = info.f ? timeline.families.find((f) => f.id === info.f) : undefined
   const recorded = inSpans(info.spans, year)
   const onBasemap = recorded ? undefined : peoplesNow?.km2.get(selectedId)
-  const polity = selectedPolity === null ? undefined : polities[selectedPolity]
+  // the state that was clicked, or once the year has moved past it, the one that
+  // stands for the band now, if there is only one
+  const clicked = selectedPolity === null ? undefined : polities[selectedPolity]
+  const now = polities.filter((p) => p.entity === selectedId && inSpans(p.spans, year))
+  const polity = clicked && (inSpans(clicked.spans, year) ? clicked : now.length === 1 ? now[0] : undefined)
   const member = polity && polity.name !== info.n ? polity : undefined
   const life = info.spans?.length ? formatSpan([info.spans[0][0], info.spans[info.spans.length - 1][1]]) : null
   const published = disputes?.published?.[selectedId]
-  const article = member ? wikipediaUrl(member.wiki ?? member.name, member.name) : wikipediaUrl(info.w, info.n)
+  const article = member ? wikipediaUrl(member.wiki ?? member.label, member.name) : wikipediaUrl(info.w, info.n)
 
   return (
     <section className="info-panel" aria-label={`Details for ${info.n}`}>
@@ -188,8 +197,13 @@ export default function InfoPanel() {
         {published && (
           <>
             <dt>Published peak</dt>
-            <dd title={published[2]}>
-              {formatArea(published[0])} in {formatYear(published[1])} ({published[2]})
+            <dd>
+              {published.map(([km2, y, source, of]) => (
+                <div key={`${of} ${source}`}>
+                  {of && of !== info.n && `${of}: `}
+                  {formatArea(km2)} in {formatYear(y)} ({source})
+                </div>
+              ))}
             </dd>
           </>
         )}

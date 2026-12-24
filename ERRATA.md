@@ -29,7 +29,7 @@ The tables between `begin` and `end` markers are generated from the data by `scr
 | 323 BC: Alexander's empire from Greece to the Indus | pass | 5.09M km² against 5.20M (Taagepera 1979) |
 | AD 100: Rome and Han China are the two largest states | pass | Han China 4.58M, Rome 4.26M, Parthian Empire 2.70M |
 | AD 117: Rome at its greatest extent under Trajan | pass | 5.26M km² against 5.00M (Taagepera 1979) |
-| 1270: the Mongol Empire, the largest connected land empire | pass | 25.80M km² against 24.00M (Taagepera 1997) |
+| 1270: the Mongol Empire, the largest connected land empire | pass | 25.80M km² against 24.00M (Turchin et al. 2006) |
 | 1500: the Ottomans, Ming, Inca and Aztecs are all on the map | pass | Ottoman Empire 0.93M, Ming China 4.34M, Inca Empire 2.09M, Aztec Empire 0.18M |
 | About 1800: Qing China at its greatest extent, once Tibet is counted with it | pass | 12.52M km² in 1800, against 14.70M for 1790 (Taagepera 1997); in 1790 we show 11.33M with Tibet's 1.25M drawn separately |
 | 1810: the Spanish Empire on the eve of independence | pass | 11.59M km² against 13.70M (Taagepera 1997) |
@@ -43,13 +43,14 @@ The tables between `begin` and `end` markers are generated from the data by `scr
 
 The same tests check that, on each of the 508 dates, the ribbon adds up to 100% and no land is
 drawn twice (beyond slivers from rounding); that every state is drawn in every year it is
-recorded; that every band that stops and starts again has a stated reason; and that every link
-shared from the earlier, one-source version still opens.
+recorded; that every band that stops and starts again has a stated reason, and that the state
+named there really held most of the land; and that every link shared from the earlier, one-source
+version still opens the right state, and every name it could find is still found.
 
 ## The two sources compared
 
 <!-- begin:agreement -->
-4,623 area figures were compared at 48 shared dates. Both sources have the state in 2,005 of them, and 1,189 of those (59%) agree within 25%. Of the 1,080 figures of 500,000 km² or more, 331 conflict by more than 2× or appear in one source only.
+4,494 area figures were compared at 48 shared dates. Both sources have the state in 2,040 of them, and 1,203 of those (59%) agree within 25%. Of the 1,080 figures of 500,000 km² or more, 331 conflict by more than 2× or appear in one source only.
 <!-- end:agreement -->
 
 The ribbon always uses Cliopatria. Where the sources differ by more than 25%, the ribbon can be
@@ -66,7 +67,7 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 |---|---|---|---|
 | Abbasid Caliphate | AD 900 | historical-basemaps shows the caliphate whole. Cliopatria takes out Egypt and the eastern dynasties, which by then ruled themselves. Ours fits the period. | [Abbasid Caliphate](https://en.wikipedia.org/wiki/Abbasid_Caliphate) |
 | Ifat & Adal | 1200 | historical-basemaps shows Adal about two centuries early. Cliopatria starts it in 1415, after the Sultanate of Ifat. | [Sultanate of Ifat](https://en.wikipedia.org/wiki/Sultanate_of_Ifat) |
-| Afghanistan | 1815 | historical-basemaps gives Punjab, Sind and Kashmir to the Marathas. Cliopatria leaves them with the Durranis, who lost Kashmir in 1819. | [Durrani Empire](https://en.wikipedia.org/wiki/Durrani_Empire) |
+| Afghanistan | 1815 | historical-basemaps gives Punjab, Sind and Kashmir to the Marathas. Cliopatria gives central Punjab to the Sikhs and leaves Multan, Sind and Kashmir with the Durranis, who lost Kashmir in 1819. | [Durrani Empire](https://en.wikipedia.org/wiki/Durrani_Empire) |
 | Aksum & Ethiopia | AD 500 to AD 700 | Cliopatria keeps Aksum to its highland core. Published estimates are far larger (1.25M km² in 350), so our band is probably too narrow in 500. | [Kingdom of Aksum](https://en.wikipedia.org/wiki/Kingdom_of_Aksum) |
 | Aksum & Ethiopia | 1650 to 1700 | Cliopatria gives Ethiopia land that historical-basemaps divides between the Oromo and Awsa. Ethiopia had lost much of its south to the Oromo by then, so our band is probably too wide. | [Ethiopian Empire](https://en.wikipedia.org/wiki/Ethiopian_Empire) |
 | Aksum & Ethiopia | 1900 | historical-basemaps leaves most of what Menelik II conquered unclaimed. Ours is right. | [Ethiopian Empire](https://en.wikipedia.org/wiki/Ethiopian_Empire) |
@@ -81,6 +82,8 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | British Africa | 1900 | historical-basemaps leaves nearly half of this land unclaimed and labels Egypt and the Cape apart. Britain claimed or occupied nearly all of it by then, though control on the ground was partial. Ours follows the claims. | [Scramble for Africa](https://en.wikipedia.org/wiki/Scramble_for_Africa) |
 | British India | 1783 to 1800 | The East India Company ruled Bengal, which historical-basemaps still draws under its nawab or as Indian states. Ours is right. | [Bengal Subah](https://en.wikipedia.org/wiki/Bengal_Subah) |
 | Burma | 1530 | We add up the Shan States, Mrauk U, Hanthawaddy and Toungoo. historical-basemaps labels them separately. The land is much the same; Burma was not yet one kingdom. | [Toungoo dynasty](https://en.wikipedia.org/wiki/Toungoo_dynasty) |
+| Buyid Emirates | 1000 | historical-basemaps draws the Buyids more than twice as large. The published peak, 1.6M km² in 980, lies between the two, so our band may be too narrow. | [Buyid dynasty](https://en.wikipedia.org/wiki/Buyid_dynasty) |
+| Buyid Emirates | 1200 | historical-basemaps still shows the Buyids in 1200. They had lost Baghdad to the Seljuks in 1055 and were gone by 1062. Ours is right. | [Buyid dynasty](https://en.wikipedia.org/wiki/Buyid_dynasty) |
 | Carthage | 500 BC to 300 BC | historical-basemaps shades the North African interior, about three-quarters of it held by no state in Cliopatria. Carthage held mainly the coast, and Taagepera's estimate (0.3M km² in 220 BC) is closer to ours. | [Ancient Carthage](https://en.wikipedia.org/wiki/Ancient_Carthage) |
 | Central Asian Khanates | 1530 to 1815 | historical-basemaps uses “central Asian khanates” as a catch-all, in 1600 for most land from the Aral Sea to eastern Siberia. Cliopatria draws Bukhara, Khiva and Kokand themselves. Ours is right. | [Khanate of Bukhara](https://en.wikipedia.org/wiki/Khanate_of_Bukhara) |
 | Chagatai Khanate | 1492 to 1530 | In 1492 and 1500 historical-basemaps gives the Chagatai much of Mongolia, which Cliopatria gives to the Northern Yuan; in 1530 it has dropped them. Cliopatria draws the eastern khanate, Moghulistan, throughout. | [Moghulistan](https://en.wikipedia.org/wiki/Moghulistan) |
@@ -90,14 +93,13 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Delhi Sultanate | 1300 | historical-basemaps adds land that no state holds in Cliopatria. The sultanate was growing fast, and Taagepera's estimate for 1312 is 3.2M km², so our band is probably too narrow. | [Delhi Sultanate](https://en.wikipedia.org/wiki/Delhi_Sultanate) |
 | Delhi Sultanate | 1400 | historical-basemaps keeps the sultanate at its size before Timur's raid. Bengal, the Deccan and others had broken away. Ours is right. | [Delhi Sultanate](https://en.wikipedia.org/wiki/Delhi_Sultanate) |
 | Delhi Sultanate | 1492 | historical-basemaps adds land that no state holds in Cliopatria. Both draw the Lodi sultanate far smaller than its peak. | [Delhi Sultanate](https://en.wikipedia.org/wiki/Delhi_Sultanate) |
-| Denmark | 1783 to 1945 | historical-basemaps counts all of Greenland as Danish. Cliopatria counts the settled coast as “Greenland” and the rest as unclaimed until 1931. Denmark's claim was real, but most of the island is ice. | [Danish colonization of the Americas](https://en.wikipedia.org/wiki/Danish_colonization_of_the_Americas) |
+| Denmark | 1783 to 1945 | historical-basemaps counts all of Greenland as Danish. Cliopatria shows Greenland as its own band: only the settled coast until 1935, the whole island from 1936, and part of Denmark from 1946. Denmark's claim was real, but most of the island is ice. | [Danish colonization of the Americas](https://en.wikipedia.org/wiki/Danish_colonization_of_the_Americas) |
 | Dutch East Indies | 1650 to 1815 | historical-basemaps colours most of the archipelago Dutch from 1650. The Company held ports, Java and the Moluccas; full control came much later. Cliopatria starts the colony in 1800. | [Dutch East Indies](https://en.wikipedia.org/wiki/Dutch_East_Indies) |
 | Egypt | 1500 BC | Cliopatria counts the lands the New Kingdom conquered. historical-basemaps draws Nubia and the Levant as separate states. Ours fits the period. | [Ancient Egypt](https://en.wikipedia.org/wiki/Ancient_Egypt) |
 | Fatimid Caliphate | 1100 | historical-basemaps still counts land the Fatimids had lost or never closely held, half of it held by no state in Cliopatria. | [Fatimid Caliphate](https://en.wikipedia.org/wiki/Fatimid_Caliphate) |
 | French Africa | 1900 | historical-basemaps leaves half of this land unclaimed and labels other parts, such as Algeria and Madagascar, apart. France claimed nearly all of it by then, though control on the ground was partial. Ours follows the claims. | [Scramble for Africa](https://en.wikipedia.org/wiki/Scramble_for_Africa) |
 | French Indochina | 1938 | historical-basemaps draws Laos and Cambodia apart. Both were part of French Indochina. Ours is right. | [French Indochina](https://en.wikipedia.org/wiki/French_Indochina) |
 | German Colonies | 1900 | historical-basemaps leaves most of this land unclaimed. Germany had held its African colonies since the 1880s, though control on the ground was partial. Ours follows the claims. | [South West Africa](https://en.wikipedia.org/wiki/South_West_Africa) |
-| German States (1806–1870) | 1815 | Cliopatria adds up the whole Confederation, including Prussia's share; historical-basemaps draws Prussia separately. | [German Confederation](https://en.wikipedia.org/wiki/German_Confederation) |
 | Germanic Kingdoms | AD 300 | Cliopatria draws the Goths north of the Black Sea and Danube as a state. historical-basemaps leaves the land unclaimed. | [Migration Period](https://en.wikipedia.org/wiki/Migration_Period) |
 | Germanic Kingdoms | AD 700 | historical-basemaps already gives Spain to the Umayyads in 700. They conquered it in 711. Ours is right. | [Visigothic Kingdom](https://en.wikipedia.org/wiki/Visigothic_Kingdom) |
 | Göktürk Khaganates | AD 700 | Cliopatria labels this shape Türgesh but draws it in Mongolia, where the Second Turkic Khaganate ruled from 682. historical-basemaps adds the steppe to the west. The land is right, the label is not, and the band may be too narrow. | [Second Turkic Khaganate](https://en.wikipedia.org/wiki/Second_Turkic_Khaganate) |
@@ -108,7 +110,8 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Haudenosaunee (Iroquois) | 1700 | Cliopatria draws the reach of the League at its peak. historical-basemaps draws peoples there, which we do not count as states. Much of the land was hunting ground, not governed. | [Iroquois](https://en.wikipedia.org/wiki/Iroquois) |
 | Hindu Kingdoms | 500 BC to 300 BC | historical-basemaps uses one label for the many small kingdoms of India. Cliopatria draws only the larger ones, such as Magadha, and leaves the rest unclaimed. The larger figure is not one state, but our ribbon does leave these kingdoms out. | [Magadha](https://en.wikipedia.org/wiki/Magadha) |
 | Hindu Kingdoms | 1 BC to AD 100 | historical-basemaps puts one label on northern India and the far south. Cliopatria draws the southern kingdoms alone and leaves most of the north unclaimed. Our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
-| Hindu Kingdoms | AD 600 to 1100 | historical-basemaps uses one label for many small kingdoms, and in some years stretches it into Southeast Asia. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
+| Hindu Kingdoms | AD 600 to AD 800 | historical-basemaps uses one label for many small kingdoms, and in some years stretches it into Southeast Asia. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
+| Hindu Kingdoms | 1100 | historical-basemaps uses one label for many small kingdoms. Cliopatria draws only the states it can name. The larger figure is not one state, but our band is too narrow. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
 | Hindu Kingdoms | 1200 | Cliopatria names the Yadavas, Kakatiyas, Eastern Gangas and Hoysalas. historical-basemaps gives nearly all their land to “Rajput Kingdoms”. Ours is more exact. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
 | Hindu Kingdoms | 1500 to 1650 | historical-basemaps labels this land only “Islamic states” or “Islamic and Hindu states”. Cliopatria names some of them, such as the Mughals and the Deccan sultanates, and leaves the rest unclaimed. The larger figure is not one state. | [Delhi Sultanate](https://en.wikipedia.org/wiki/Delhi_Sultanate) |
 | Holy Roman Empire | 1700 | historical-basemaps includes Austrian and Prussian land inside the Empire. We show Austria and Prussia as their own bands and count only the smaller states here. | [Holy Roman Empire](https://en.wikipedia.org/wiki/Holy_Roman_Empire) |
@@ -122,16 +125,19 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Kanauj (Harsha) | AD 700 | historical-basemaps keeps a Kanauj state after Harsha, who died in 647. Cliopatria leaves the land unclaimed until the Varman kings of Kannauj in 732. Our ribbon has a gap here. | [Harsha](https://en.wikipedia.org/wiki/Harsha) |
 | Kara-Khanid Khanate | 1000 | historical-basemaps leaves the land unclaimed. The Karakhanids took Transoxiana in 999. Ours is right. | [Kara-Khanid Khanate](https://en.wikipedia.org/wiki/Kara-Khanid_Khanate) |
 | Kazan Khanate | 1530 | historical-basemaps stretches Kazan past the Urals, half of it over land Cliopatria gives to Sibir. Ours is the better guide. | [Khanate of Kazan](https://en.wikipedia.org/wiki/Khanate_of_Kazan) |
-| Khazar Khaganate | AD 700 to AD 900 | The sources agree on the core north of the Caucasus. historical-basemaps draws it smaller in 700, then two to three times larger. Taagepera's estimate (1M km² in 850) lies between them, nearer ours. | [Khazars](https://en.wikipedia.org/wiki/Khazars) |
+| Khazar Khaganate | AD 700 to AD 900 | The sources agree on the core north of the Caucasus. historical-basemaps draws it smaller than ours in 700, then two to three times larger. Published estimates differ as much: 3M km² in 850 (Turchin et al.) and 1M in 900 (Taagepera). Ours is below both, so our band may be too narrow. | [Khazars](https://en.wikipedia.org/wiki/Khazars) |
 | Khmer Empire | AD 900 | historical-basemaps adds more of today's Thailand and Laos. Cliopatria leaves that to other states or to nobody. The empire's outer lands were vassals, so its edge is uncertain. | [Khmer Empire](https://en.wikipedia.org/wiki/Khmer_Empire) |
 | Kievan Rus | 1100 | Cliopatria counts the principalities separately by then, as “Rus’ Principalities”, and leaves only Kiev's own land here. The two bands together match historical-basemaps. | [Kievan Rus'](https://en.wikipedia.org/wiki/Kievan_Rus') |
-| Cuman-Kipchak Confederation | AD 800 to 1100 | historical-basemaps leaves the steppe unclaimed in 800, then draws a much larger area than Cliopatria. These were nomads, so neither edge is firm. | [Kipchaks](https://en.wikipedia.org/wiki/Kipchaks) |
-| Kongo & Central Africa | 1530 to 1650 | Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda and Luba, founded about 1665 and 1585. Ours is right. | [Kingdom of Kongo](https://en.wikipedia.org/wiki/Kingdom_of_Kongo) |
+| Cuman-Kipchak Confederation | AD 800 | historical-basemaps leaves this part of the steppe unclaimed in 800. The Kipchaks were nomads, so our edge is not firm. | [Kipchaks](https://en.wikipedia.org/wiki/Kipchaks) |
+| Cuman-Kipchak Confederation | AD 900 | historical-basemaps gives this land to the Oghuz Turks. Both were nomads, so neither edge is firm. | [Kipchaks](https://en.wikipedia.org/wiki/Kipchaks) |
+| Cuman-Kipchak Confederation | 1000 to 1100 | historical-basemaps draws a much larger area than Cliopatria. These were nomads, so neither edge is firm. | [Kipchaks](https://en.wikipedia.org/wiki/Kipchaks) |
+| Kongo & Central Africa | 1530 | Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda and Luba, founded about 1665 and 1585. Ours is right. | [Kingdom of Kongo](https://en.wikipedia.org/wiki/Kingdom_of_Kongo) |
+| Kongo & Central Africa | 1600 to 1650 | Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda, founded about 1665, and Luba, founded about 1585. Ours is right to leave Lunda out, but it leaves Luba out too. | [Kingdom of Kongo](https://en.wikipedia.org/wiki/Kingdom_of_Kongo) |
 | Kongo & Central Africa | 1700 to 1800 | historical-basemaps draws Lunda and Luba. Cliopatria draws a much smaller Lunda from 1709 and leaves Luba out. Our band is too narrow. | [Kingdom of Luba](https://en.wikipedia.org/wiki/Kingdom_of_Luba) |
 | Korea | 400 BC | historical-basemaps draws Gojoseon. Cliopatria starts Korea in 197 BC, so an early state is missing from the ribbon. | [History of Korea](https://en.wikipedia.org/wiki/History_of_Korea) |
 | Kush & Nubia | AD 700 to AD 900 | historical-basemaps extends Nubia across desert that no state holds in Cliopatria, which keeps to the Nile kingdoms of Makuria and Alodia. | [Kingdom of Kush](https://en.wikipedia.org/wiki/Kingdom_of_Kush) |
 | Kushan Empire | 100 BC | historical-basemaps shows the Kushan Empire more than a century early. Cliopatria starts it in 30. | [Kushan Empire](https://en.wikipedia.org/wiki/Kushan_Empire) |
-| Kushan Empire | AD 100 to AD 200 | historical-basemaps splits the land among Scythians, Indo-Parthians and others, and has no Kushan Empire in 200. Taagepera's estimate (2M km² in 200) matches ours. | [Kushan Empire](https://en.wikipedia.org/wiki/Kushan_Empire) |
+| Kushan Empire | AD 100 to AD 200 | historical-basemaps splits the land among Scythians, Indo-Parthians and others, and has no Kushan Empire in 200. For that year Turchin et al. give 2M km², which ours matches, and Taagepera gives 2.5M. | [Kushan Empire](https://en.wikipedia.org/wiki/Kushan_Empire) |
 | Kushano-Sasanian Kingdom | AD 300 | historical-basemaps leaves most of this land unclaimed and gives the rest to the Indo-Parthians. Ours is right that a state ruled there. | [Kushano-Sasanian Kingdom](https://en.wikipedia.org/wiki/Kushano-Sasanian_Kingdom) |
 | Lakhmids & Ghassanids | AD 600 | We count the two Arab kingdoms on the desert edge together: the Ghassanids, allied to Byzantium, and the Lakhmids, allied to Persia. historical-basemaps leaves most of the land unclaimed. Desert edges are uncertain. | [Sasanian Empire](https://en.wikipedia.org/wiki/Sasanian_Empire) |
 | Liao (Khitan) | AD 900 | historical-basemaps shows the Liao a few years early. The Khitan state was proclaimed in 907 or 916. | [Liao dynasty](https://en.wikipedia.org/wiki/Liao_dynasty) |
@@ -159,12 +165,14 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Portugal | 1880 | historical-basemaps counts inland Angola and Mozambique; Portugal then held mainly the coasts. Ours is the better guide. | [Portuguese Angola](https://en.wikipedia.org/wiki/Portuguese_Angola) |
 | Portugal | 1900 | Cliopatria counts Angola and Mozambique in the borders agreed with other powers. historical-basemaps leaves most of them unclaimed or labels them apart. Control on the ground was still partial. | [Portuguese Mozambique](https://en.wikipedia.org/wiki/Portuguese_Mozambique) |
 | Qin China | 323 BC | Nearly all the extra land in historical-basemaps belongs to no state in Cliopatria. Qin was growing fast, so the truth probably lies between. | [Qin dynasty](https://en.wikipedia.org/wiki/Qin_dynasty) |
-| Rajput Kingdoms | 1000 to 1200 | historical-basemaps puts one label on many dynasties and stretches it over most of India in 1200. Cliopatria adds up the Rajput dynasties it can name. Ours is more exact. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
+| Rajput Kingdoms | 1000 | historical-basemaps puts one label on many dynasties. Cliopatria adds up the Rajput dynasties it can name. Ours is more exact. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
+| Rajput Kingdoms | 1200 | historical-basemaps puts one label on many dynasties and stretches it over most of India. Cliopatria adds up the Rajput dynasties it can name. Ours is more exact. | [Middle kingdoms of India](https://en.wikipedia.org/wiki/Middle_kingdoms_of_India) |
 | Rajput Kingdoms | 1500 | Cliopatria leaves Rajasthan unclaimed, although Mewar was a power there. Our ribbon has a gap here. | [Delhi Sultanate](https://en.wikipedia.org/wiki/Delhi_Sultanate) |
 | Rouran Khaganate | AD 400 | The Rouran were united in 402, which is when Cliopatria starts them. historical-basemaps shows them two years early. | [Rouran Khaganate](https://en.wikipedia.org/wiki/Rouran_Khaganate) |
 | Rus' Principalities | 1100 to 1200 | Cliopatria adds up all the principalities. historical-basemaps keeps one Kievan Rus in 1100 and labels several principalities separately in 1200. The land is much the same. | [Kievan Rus'](https://en.wikipedia.org/wiki/Kievan_Rus') |
 | Rus' Principalities | 1279 | The principalities had fallen to the Mongols. Cliopatria counts them inside the Mongol Empire; historical-basemaps draws them as states. | [Principality of Ryazan](https://en.wikipedia.org/wiki/Principality_of_Ryazan) |
-| Saudi Arabia | 1783 to 1914 | historical-basemaps shades the Arabian interior as one Saudi state, much of it held by no state in Cliopatria. The Saudis lost Riyadh to the Rashidis in 1891 and retook it in 1902. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
+| Saudi Arabia | 1783 | historical-basemaps already shades most of the Arabian interior as one Saudi state. Cliopatria starts with the land around Diriyah and reaches a similar size by 1800. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
+| Saudi Arabia | 1880 to 1914 | historical-basemaps shades the Arabian interior as one Saudi state, much of it held by no state in Cliopatria. The Saudis lost Riyadh to the Rashidis in 1891 and retook it in 1902. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
 | Saudi Arabia | 1930 | historical-basemaps still gives the north to other emirates. Ibn Saud had taken all of it by 1926. Ours is right. | [Unification of Saudi Arabia](https://en.wikipedia.org/wiki/Unification_of_Saudi_Arabia) |
 | Scythians & Sakas | 500 BC | Cliopatria draws the Scythian kingdom north of the Black Sea. historical-basemaps leaves the same land unclaimed. | [Scythians](https://en.wikipedia.org/wiki/Scythians) |
 | Scythians & Sakas | 200 BC to AD 200 | historical-basemaps uses “Scythian” for steppe peoples in general and later for north-west India, which Cliopatria gives to the Kushans, the Western Satraps and others. The larger figure is a people's name, not one state. | [Scythians](https://en.wikipedia.org/wiki/Scythians) |
@@ -176,7 +184,7 @@ sentence relied on in each, copied word for word. Most were read in the Wikipedi
 | Khanate of Sibir | 1492 to 1530 | Cliopatria stretches the khanate north to the Arctic coast. historical-basemaps leaves that forest to its own peoples. The khans held it loosely if at all, so our band is probably too wide. | [Khanate of Sibir](https://en.wikipedia.org/wiki/Khanate_of_Sibir) |
 | Sikh Empire | 1800 | historical-basemaps shows the empire at a size it reached later. In 1800 Ranjit Singh had held Lahore for a year. Ours is right. | [Sikh Empire](https://en.wikipedia.org/wiki/Sikh_Empire) |
 | Songhai Empire | 1600 | historical-basemaps still shows the empire nine years after Morocco broke it. Cliopatria keeps only a remnant. Ours is right. | [Songhai Empire](https://en.wikipedia.org/wiki/Songhai_Empire) |
-| South Africa | 1900 | The Cape was a British colony. Cliopatria counts it under British Africa until 1910; historical-basemaps labels it apart. The land is the same. | [Cape Colony](https://en.wikipedia.org/wiki/Cape_Colony) |
+| South Africa | 1900 | The Cape was a British colony. Cliopatria counts it under British Africa until 1931, although the Union of South Africa was formed in 1910; in 1900 it counts only Natal here. historical-basemaps labels the Cape apart. | [Cape Colony](https://en.wikipedia.org/wiki/Cape_Colony) |
 | South Arabian Kingdoms | 200 BC | historical-basemaps shades much more of southern Arabia. Cliopatria keeps to the kingdoms themselves. | [Ancient history of Yemen](https://en.wikipedia.org/wiki/Ancient_history_of_Yemen) |
 | Spain | 1600 | historical-basemaps draws Mexico and Spain, but still shows an Inca state in Peru, which Spain had conquered. Cliopatria counts all of Spanish America, some of it thinly held. Ours is the better guide. | [Spanish Empire](https://en.wikipedia.org/wiki/Spanish_Empire) |
 | Srivijaya & Majapahit | AD 700 | historical-basemaps calls most of this land “minor states under Indian influence”. Srivijaya was rising at the time. Ours is the better guide. | [Srivijaya](https://en.wikipedia.org/wiki/Srivijaya) |
@@ -212,11 +220,11 @@ Wikipedia's [List of largest empires](https://en.wikipedia.org/wiki/List_of_larg
 independently of both our sources. Where ours is much smaller, the band is probably too narrow.
 
 <!-- begin:published -->
-Of 89 published peak areas, ours is within 25% in the same year for 41, and our own peak is within 25% for 53.
+Published peak areas for 90 states. Ours is within 25% of a published figure in the same year for 42, and our own peak, whenever it falls, is within 25% for 50.
 
 | State | Published peak | Ours that year | Our peak | Verdict |
 |---|---|---|---|---|
-| Mongol Empire | 24.00M, 1270 (Taagepera 1997, Turchin et al. 2006) | 25.80M | 27.43M, 1279 | agrees |
+| Mongol Empire | 24.00M, 1270 (Turchin et al. 2006)<br>24.00M, 1309 (Taagepera 1997) | 25.80M<br>not recorded | 27.43M, 1279 | agrees with Turchin et al. 2006 |
 | Russian Empire | 22.80M, 1895 (Taagepera 1997, Turchin et al. 2006) | 22.34M | 23.07M, 1900 | agrees |
 | Qing China | 14.70M, 1790 (Taagepera 1997, Turchin et al. 2006) | 11.33M | 12.52M, 1805 | peak agrees, in another year |
 | Spain | 13.70M, 1810 (Taagepera 1997) | 11.59M | 11.80M, 1806 | agrees |
@@ -226,77 +234,78 @@ Of 89 published peak areas, ours is within 25% in the same year for 41, and our 
 | Xiongnu Empire | 9.00M, 176 BC (Taagepera 1979, Turchin et al. 2006) | 4.11M | 5.62M, 144 BC | **ours is smaller** |
 | Ming China | 6.50M, 1450 (Taagepera 1997, Turchin et al. 2006) | 4.96M | 6.27M, 1422 | peak agrees, in another year |
 | Rashidun Caliphate | 6.40M, AD 655 (Taagepera 1997) | 7.09M | 7.09M, AD 647 | agrees |
-| Göktürk Khaganates | 6.00M, AD 557 (Taagepera 1979, Turchin et al. 2006) | 4.98M | 6.89M, AD 629 | agrees |
+| Göktürk Khaganate | 6.00M, AD 557 (Taagepera 1979, Turchin et al. 2006) | 4.98M | 6.42M, AD 561 | agrees |
 | Golden Horde | 6.00M, 1310 (Taagepera 1997, Turchin et al. 2006) | 4.93M | 4.93M, 1294 | agrees |
 | Han China | 6.50M, AD 100 (Taagepera 1979) | 4.58M | 4.58M, AD 91 | **ours is smaller** |
 | Achaemenid Empire | 5.50M, 500 BC (Taagepera 1979, Turchin et al. 2006) | 5.55M | 5.62M, 480 BC | agrees |
-| Tang China | 5.40M, AD 715 (Taagepera 1997, Turchin et al. 2006) | 4.03M | 8.73M, AD 661 | ours is larger |
+| Tang China | 5.40M, AD 715 (Taagepera 1997, Turchin et al. 2006) | 4.03M | 8.73M, AD 661 | ours is smaller that year, larger at its peak |
 | Macedon | 5.20M, 323 BC (Taagepera 1979, Turchin et al. 2006) | 5.09M | 5.09M, 323 BC | agrees |
 | Ottoman Empire | 5.20M, 1683 (Taagepera 1997, Turchin et al. 2006) | 3.59M | 4.26M, 1595 | peak agrees, in another year |
 | Northern Yuan & Mongol Khanates | 5.00M, 1368 (Taagepera 1997) | not recorded | 5.08M, 1552 | peak agrees, in another year |
 | Rome | 5.00M, AD 117 (Taagepera 1979, Turchin et al. 2006) | 5.26M | 5.26M, AD 117 | agrees |
 | Xin Dynasty | 4.70M, AD 10 (Taagepera 1979) | 4.47M | 4.47M, AD 6 | agrees |
-| Tibet | 4.60M, AD 800 (Taagepera 1997, Turchin et al. 2006) | 3.86M | 3.86M, AD 825 | agrees |
+| Tibetan Empire | 4.60M, AD 800 (Taagepera 1997, Turchin et al. 2006) | 3.86M | 3.86M, AD 825 | agrees |
 | Timurid Empire | 4.40M, 1405 (Taagepera 1997, Turchin et al. 2006) | 5.14M | 5.14M, 1402 | agrees |
 | Fatimid Caliphate | 4.10M, AD 969 (Taagepera 1997, Turchin et al. 2006) | 0.52M | 1.95M, AD 980 | **ours is smaller** |
-| Huns | 4.00M, AD 441 (Taagepera 1979, Turchin et al. 2006) | 2.18M | 3.30M, AD 490 | peak agrees, in another year |
+| Hunnic Empire | 4.00M, AD 441 (Taagepera 1979, Turchin et al. 2006) | 1.22M | 1.89M, AD 451 | **ours is smaller** |
 | Mughal Empire | 4.00M, 1690 (Taagepera 1997, Turchin et al. 2006) | 3.41M | 3.77M, 1700 | agrees |
-| Seljuk Empire | 3.90M, 1080 (Taagepera 1997, Turchin et al. 2006) | 3.13M | 4.14M, 1085 | agrees |
+| Great Seljuk Empire | 3.90M, 1080 (Taagepera 1997, Turchin et al. 2006) | 3.13M | 4.14M, 1085 | agrees |
 | Seleucid Empire | 3.90M, 301 BC (Taagepera 1979, Turchin et al. 2006) | 2.98M | 2.98M, 301 BC | **ours is smaller** |
 | Ilkhanate | 3.75M, 1310 (Taagepera 1997, Turchin et al. 2006) | 3.71M | 3.94M, 1294 | agrees |
-| Chagatai Khanate | 3.50M, 1310 (Taagepera 1997, Turchin et al. 2006) | 2.46M | 2.46M, 1294 | **ours is smaller** |
+| Chagatai Khanate | 3.50M, 1310 (Taagepera 1997)<br>3.50M, 1350 (Turchin et al. 2006) | 2.46M<br>2.45M | 2.46M, 1294 | **ours is smaller** |
 | Sasanian Empire | 3.50M, AD 550 (Taagepera 1979, Turchin et al. 2006) | 3.19M | 5.00M, AD 623 | agrees |
 | Ghaznavid Empire | 3.40M, 1029 (Taagepera 1997, Turchin et al. 2006) | 2.99M | 2.99M, 1028 | agrees |
-| Maurya Empire | 3.40M, 261 BC (Taagepera 1979, Turchin et al. 2006) | 3.82M | 3.95M, 256 BC | agrees |
+| Maurya Empire | 3.40M, 261 BC (Taagepera 1979)<br>5.00M, 250 BC (Turchin et al. 2006) | 3.82M<br>3.95M | 3.95M, 256 BC | agrees with Taagepera 1979 |
 | Delhi Sultanate | 3.20M, 1312 (Taagepera 1997, Turchin et al. 2006) | 1.01M | 2.45M, 1333 | **ours is smaller** |
-| Song China | 3.10M, AD 980 (Taagepera 1997, Turchin et al. 2006) | 2.77M | 2.80M, 1056 | agrees |
+| Northern Song | 3.10M, AD 980 (Taagepera 1997, Turchin et al. 2006) | 2.77M | 2.80M, 1056 | agrees |
 | Uyghur Khaganate | 3.10M, AD 800 (Taagepera 1997, Turchin et al. 2006) | 3.03M | 3.89M, AD 763 | agrees |
 | Jin China | 3.10M, AD 280 (Taagepera 1979) | 2.97M | 4.37M, AD 283 | agrees |
 | Sui China | 3.00M, AD 589 (Taagepera 1979) | 2.02M | 3.43M, AD 612 | peak agrees, in another year |
 | Samanid Empire | 2.85M, AD 928 (Taagepera 1997, Turchin et al. 2006) | 3.06M | 3.10M, AD 911 | agrees |
 | Median Empire | 2.80M, 585 BC (Taagepera 1979, Turchin et al. 2006) | 2.24M | 2.24M, 600 BC | agrees |
 | Rouran Khaganate | 2.80M, AD 405 (Taagepera 1979, Turchin et al. 2006) | 3.87M | 3.87M, AD 407 | ours is larger |
-| Byzantine Empire | 2.70M, AD 555 (Taagepera 1979, Turchin et al. 2006) | 2.56M | 2.60M, AD 561 | agrees |
+| Byzantine Empire | 2.80M, AD 450 (Taagepera 1979)<br>2.70M, AD 555 (Turchin et al. 2006) | 1.95M<br>2.56M | 2.60M, AD 561 | agrees with Turchin et al. 2006 |
 | Liao (Khitan) | 2.60M, AD 947 (Taagepera 1997, Turchin et al. 2006) | 1.92M | 1.92M, AD 936 | **ours is smaller** |
-| Greco-Bactria | 2.50M, 184 BC (Taagepera 1979) | 0.68M | 1.36M, 170 BC | **ours is smaller** |
+| Greco-Bactrian Kingdom | 2.50M, 184 BC (Taagepera 1979) | 0.68M | 1.36M, 170 BC | **ours is smaller** |
 | Maratha Confederacy | 2.50M, 1760 (Turchin et al. 2006) | 1.03M | 1.29M, 1772 | **ours is smaller** |
 | Jin (Jurchen) | 2.30M, 1126 (Taagepera 1997, Turchin et al. 2006) | 1.37M | 2.12M, 1206 | peak agrees, in another year |
-| Khwarazmian Empire | 2.30M, 1210 (Taagepera 1997, Turchin et al. 2006) | 3.52M | 4.02M, 1216 | ours is larger |
+| Khwarazmian Empire | 2.30M, 1210 (Turchin et al. 2006)<br>3.60M, 1218 (Taagepera 1997) | 3.52M<br>4.02M | 4.02M, 1216 | agrees with Taagepera 1997 |
 | Qin China | 2.30M, 220 BC (Taagepera 1979) | 1.52M | 2.13M, 210 BC | peak agrees, in another year |
 | Kievan Rus | 2.10M, 1000 (Taagepera 1997, Turchin et al. 2006) | 1.17M | 1.20M, 1034 | **ours is smaller** |
-| Mamluk Sultanate | 2.10M, 1300 (Taagepera 1997, Turchin et al. 2006) | 1.47M | 1.85M, 1516 | peak agrees, in another year |
-| Almoravids & Almohads | 2.00M, 1200 (Taagepera 1997, Turchin et al. 2006) | 0.93M | 1.92M, 1111 | peak agrees, in another year |
+| Mamluk Sultanate | 2.10M, 1300 (Taagepera 1997)<br>2.10M, 1400 (Turchin et al. 2006) | 1.47M<br>1.48M | 1.85M, 1516 | peak agrees, in another year |
+| Almohad Caliphate | 2.30M, 1150 (Taagepera 1997)<br>2.00M, 1200 (Turchin et al. 2006) | 0.52M<br>0.93M | 0.95M, 1206 | **ours is smaller** |
+| Almoravid Dynasty | 1.00M, 1120 (Turchin et al. 2006) | 1.92M | 1.92M, 1111 | ours is larger |
 | Inca Empire | 2.00M, 1527 (Taagepera 1997, Turchin et al. 2006) | 2.09M | 2.09M, 1497 | agrees |
-| Kushan Empire | 2.00M, AD 200 (Taagepera 1979, Turchin et al. 2006) | 1.94M | 2.27M, AD 127 | agrees |
+| Kushan Empire | 2.00M, AD 200 (Turchin et al. 2006)<br>2.50M, AD 200 (Taagepera 1979) | 1.94M<br>1.94M | 2.27M, AD 127 | agrees with Turchin et al. 2006 |
 | Western Roman Empire | 2.00M, AD 395 (Taagepera 1979) | 2.13M | 2.13M, AD 396 | agrees |
-| Ayyubid Sultanate | 1.70M, 1190 (Taagepera 1997, Turchin et al. 2006) | 1.83M | 2.03M, 1192 | agrees |
-| Gupta Empire | 1.70M, AD 440 (Taagepera 1979, Turchin et al. 2006) | 2.50M | 2.50M, AD 410 | ours is larger |
+| Ayyubid Sultanate | 2.00M, 1190 (Turchin et al. 2006)<br>1.70M, 1200 (Taagepera 1997) | 1.83M<br>2.03M | 2.03M, 1192 | agrees |
+| Gupta Empire | 3.50M, AD 400 (Turchin et al. 2006)<br>1.70M, AD 440 (Taagepera 1979) | 1.99M<br>2.50M | 2.50M, AD 410 | ours is between the two |
 | Buyid Emirates | 1.60M, AD 980 (Taagepera 1997, Turchin et al. 2006) | 1.31M | 1.31M, AD 980 | agrees |
 | Assyria | 1.40M, 670 BC (Taagepera 1978, Turchin et al. 2006) | 1.40M | 1.44M, 630 BC | agrees |
-| Aksum & Ethiopia | 1.25M, AD 350 (Turchin et al. 2006) | 0.10M | 1.26M, 1956 | peak agrees, in another year |
+| Kingdom of Axum | 1.25M, AD 350 (Turchin et al. 2006) | 0.10M | 0.39M, AD 534 | **ours is smaller** |
 | Shang China | 1.25M, 1122 BC (Taagepera 1978, Turchin et al. 2006) | 0.15M | 0.15M, 1500 BC | **ours is smaller** |
 | Frankish Empire | 1.20M, AD 814 (Taagepera 1997, Turchin et al. 2006) | 1.30M | 1.32M, AD 806 | agrees |
-| Srivijaya & Majapahit | 1.20M, 1200 (Turchin et al. 2006) | 0.59M | 1.06M, 1363 | peak agrees, in another year |
+| Srivijaya | 1.20M, 1200 (Turchin et al. 2006) | 0.46M | 0.54M, AD 718 | **ours is smaller** |
 | Mali Empire | 1.10M, 1380 (Taagepera 1997, Turchin et al. 2006) | 0.97M | 1.11M, 1415 | agrees |
-| Poland & Lithuania | 1.10M, 1650 (Taagepera 1997, Turchin et al. 2006) | 0.89M | 1.05M, 1482 | agrees |
-| Kanauj (Harsha) | 1.00M, AD 648 (Taagepera 1997, Turchin et al. 2006) | 0.16M | 1.06M, AD 626 | peak agrees, in another year |
+| Poland & Lithuania | 1.10M, 1480 (Turchin et al. 2006)<br>1.10M, 1650 (Taagepera 1997) | 1.05M<br>0.89M | 1.05M, 1482 | agrees |
+| Harsha's Empire | 1.00M, AD 648 (Taagepera 1997, Turchin et al. 2006) | 0.16M | 1.06M, AD 626 | peak agrees, in another year |
 | Gurjara-Pratihara | 1.00M, AD 860 (Taagepera 1997) | 0.64M | 0.92M, AD 783 | peak agrees, in another year |
 | Holy Roman Empire | 1.00M, 1050 (Taagepera 1997) | 0.89M | 0.91M, 1169 | agrees |
-| Khazar Khaganate | 1.00M, AD 850 (Taagepera 1997, Turchin et al. 2006) | 0.75M | 0.80M, AD 763 | peak agrees, in another year |
+| Khazar Khaganate | 3.00M, AD 850 (Turchin et al. 2006)<br>1.00M, AD 900 (Taagepera 1997) | 0.75M<br>0.75M | 0.80M, AD 763 | peak agrees, in another year |
 | Khmer Empire | 1.00M, 1290 (Taagepera 1997, Turchin et al. 2006) | 0.52M | 0.95M, 1206 | peak agrees, in another year |
-| Ptolemaic Egypt | 1.00M, 301 BC (Taagepera 1979) | 0.73M | 1.27M, 31 BC | ours is larger |
-| Qara Khitai | 1.00M, 1210 (Taagepera 1997, Turchin et al. 2006) | 2.06M | 2.57M, 1147 | ours is larger |
-| Egypt | 1.00M, 1450 BC (Taagepera 1978, Turchin et al. 2006) | 0.70M | 3.00M, 1877 | ours is larger |
+| Ptolemaic Egypt | 1.00M, 301 BC (Taagepera 1979) | 0.73M | 1.27M, 31 BC | ours is smaller that year, larger at its peak |
+| Qara Khitai | 1.00M, 1130 (Taagepera 1997)<br>1.50M, 1210 (Turchin et al. 2006) | 0.38M<br>2.06M | 2.57M, 1147 | ours is between the two |
+| New Kingdom of Egypt | 1.00M, 1450 BC (Taagepera 1978)<br>1.00M, 1300 BC (Turchin et al. 2006) | 0.70M<br>0.70M | 0.71M, 1400 BC | **ours is smaller** |
 | Western Xia | 1.00M, 1100 (Turchin et al. 2006) | 0.47M | 0.47M, 1139 | **ours is smaller** |
 | Akkadian Empire | 0.80M, 2250 BC (Taagepera 1978) | 0.53M | 0.53M, 2250 BC | **ours is smaller** |
 | Avar Khaganate | 0.80M, AD 600 (Taagepera 1979) | 0.96M | 1.02M, AD 617 | agrees |
 | Songhai Empire | 0.80M, 1550 (Taagepera 1997) | 0.63M | 0.67M, 1564 | peak agrees, in another year |
-| Al-Andalus (Córdoba, Taifas & Granada) | 0.60M, 1000 (Taagepera 1997) | 0.56M | 0.56M, AD 990 | agrees |
-| Zhou China | 0.55M, 1100 BC (Taagepera 1978) | not recorded | 1.00M, 291 BC | ours is larger |
-| Babylonia | 0.50M, 562 BC (Taagepera 1978) | 0.70M | 0.70M, 600 BC | ours is larger |
+| Caliphate of Córdoba | 0.60M, 1000 (Taagepera 1997) | 0.56M | 0.56M, AD 990 | agrees |
+| Zhou Dynasty | 0.55M, 1100 BC (Taagepera 1978) | not recorded | 0.70M, 1000 BC | ours is smaller that year, larger at its peak |
+| Neo-Babylonian Empire | 0.50M, 562 BC (Taagepera 1978) | 0.70M | 0.70M, 600 BC | ours is larger |
 | Satavahana Empire | 0.50M, AD 150 (Taagepera 1979) | 0.60M | 0.89M, AD 106 | agrees |
-| Western Satraps | 0.50M, AD 100 (Taagepera 1979) | 0.33M | 0.84M, AD 270 | ours is larger |
-| Magadha & Nanda | 0.50M, 510 BC (Taagepera 1979) | 0.01M | 1.56M, 333 BC | ours is larger |
+| Western Satraps | 0.50M, AD 100 (Taagepera 1979) | 0.33M | 0.84M, AD 270 | ours is smaller that year, larger at its peak |
+| Magadha & Nanda | 0.50M, 510 BC (Taagepera 1979) | 0.01M | 1.56M, 333 BC | ours is smaller that year, larger at its peak |
 | Hittite Empire | 0.45M, 1250 BC (Taagepera 1978) | 0.32M | 0.32M, 1300 BC | **ours is smaller** |
 | Xia China | 0.45M, 1800 BC (Taagepera 1978) | 0.09M | 0.09M, 1600 BC | **ours is smaller** |
 | Carthage | 0.30M, 220 BC (Taagepera 1979) | 0.35M | 0.45M, 218 BC | agrees |
@@ -322,6 +331,10 @@ In `scripts/corrections.json`, applied before anything is measured:
 8. **Mexico, 1913 to 1919.** Mexico has no row for 1913–1919, so 2M km² falls out of the record for seven years. The Mexican state existed throughout the revolution; the 1912 borders, identical to those of 1920, are carried across. (Source: Cliopatria's own 1912 and 1920 rows; Wikipedia, 'Mexican Revolution'.)
 9. **Ptolemaic Kingdom, 331 BC to 324 BC.** Alexander's conquests of 331–324 BC (up to 4.8M km², Egypt to the Indus) are labelled 'Ptolemaic Kingdom'. Ptolemy only received Egypt as satrap after Alexander died in 323 BC; the land is Alexander's, and Cliopatria itself files it under the Macedonian Empire from 323. (Source: Cliopatria's own 323 BC row; Wikipedia, 'Ptolemaic Kingdom' and 'Wars of Alexander the Great'.)
 10. **United States of America, 1941 to 1945.** Greenland (2.2M km²) is drawn as United States territory in 1941–1945. American bases were built there under an agreement that recognised Danish sovereignty. (Source: Agreement relating to the Defense of Greenland, Washington, 9 April 1941.)
+11. **Union of Soviet Socialist Republics, 1945 to 1952.** Poland (314,617 km²) is drawn as Soviet territory until 1953. It was a Soviet satellite with Soviet troops, but a separate state with its own government, recognised by the United States and Britain on 5 July 1945 and an original member of the United Nations. Cliopatria's own 1953 borders are carried back. (Source: Potsdam Agreement (2 August 1945); Cliopatria's own 1953 row.)
+12. **United States of America, 1946 to 1952.** Japan (410,950 km²) is drawn as United States territory until 1953. The Allied occupation governed through Japan's own government and never annexed the country; it ended on 28 April 1952. Cliopatria's own 1953 borders are carried back. (Source: Treaty of Peace with Japan, San Francisco, 8 September 1951, article 1; Cliopatria's own 1953 row.)
+13. **German Confederation, 1820 to 1865.** These rows (281,569–295,446 km²) hold Berlin, Königsberg, Posen, Breslau and Cologne: they are the Kingdom of Prussia, while Bavaria, Hanover, Saxony and the other members of the Confederation have rows of their own. Left as they are, Prussia is missing from 1815 to 1865. (Source: Cliopatria's own rows for the other member states; Wikipedia, 'Kingdom of Prussia'.)
+14. **German Confederation, 1815 to 1819.** The other part of the same mislabelling: the 1815–1819 row (343,946 km²) joins Prussia to some of the smaller states. The part inside the 1820 borders is Prussia. (Source: Cliopatria's own 1820 row; Congress of Vienna, Final Act (9 June 1815), articles 23–25.)
 <!-- end:corrections -->
 
 ## Corrections to historical-basemaps
@@ -381,8 +394,8 @@ before 3400 BC, and the second opinion; none of them reaches the ribbon any more
   and `SUBJECTO: "1"` covering the unorganized interior of Asia. `SUBJECTO` is used as a
   fallback name only when it contains at least one letter; this polygon is therefore
   classified as unclaimed land, which is what its geography indicates.
-- **Upstream misspellings** are mapped to canonical polities via aliases, and cultural-zone
-  typos to corrected display names via `cultureLabels` in `scripts/curation.json` (geometry
+- **Upstream misspellings** are mapped to canonical polities via aliases. Other states' typos are
+  corrected for display via `stateLabels`, and cultural zones' via `cultureLabels`, in `scripts/curation.json` (geometry
   untouched): "Khoiasan" (Khoisan), "Anglo-Egyption Sudan", "Poland-Llituania", "Zhow
   states", "Celltic Hallsatt culture", "Cimerians", "Peshemegs" (Pechenegs),
   "Satavahanihara", "Makkura" (Makuria), "Quazaq Khanate", "Turcik tribes", "Castille",
@@ -438,19 +451,33 @@ the conventional date, so the event's own state is not yet on the map:
 **Wrong or missing in Cliopatria:**
 
 - **The Inca in 1492.** 0.54M km², against about 2M conventionally. The jump to 2.09M is recorded
-  in 1500, although most of the conquests were made before 1493. historical-basemaps is no better
+  in 1497, although most of the conquests were made before 1493. historical-basemaps is no better
   (0.9M after our correction).
-- **Korea, 1279–1362.** Goryeo is counted inside the Mongol Empire. It was a vassal kingdom that kept its own
-  king. Both sources draw it this way.
-- **Iceland, 1942–1945**, is drawn as United States territory, and **Iraq, 1943–1946**, as British. Both
-  were occupied, not annexed.
+- **Korea, 1260–1362.** Goryeo is counted inside the Mongol Empire, then Yuan China. It was a vassal kingdom
+  that kept its own king. Until 1278 only the island of Tamna (Jeju) is left in the Korean band. Both
+  sources draw it this way.
+- **Constantinople, 1261–1278**, stays with the Latin Empire. The Byzantines retook it in 1261.
+- **Prussia, 1807–1814 and 1866–1867.** Its heartland is filed under France in 1807–1808 and then, until 1814,
+  under the Confederation of the Rhine, which Prussia never joined. For 1866–1867 one row called the
+  German Confederation joins it to Hanover, Saxony and Hesse. We correct 1815–1865 above; in these
+  years Cliopatria has no border that would separate Prussia from its neighbours.
+- **Land under military occupation, 1940–1952**, is mostly drawn as the occupier's, although little of it
+  was annexed. Germany holds Norway, Denmark, the Low Countries, France, Poland, Yugoslavia and Greece
+  for most of 1940–1944. Britain holds Iceland in 1940–1941, Iran in 1942–1945 and Iraq in 1943–1946.
+  The United States holds Iceland in 1942–1945, southern Germany in 1945–1949 and South Korea in
+  1946–1947. The Soviet Union holds Czechoslovakia, Hungary, Romania, Bulgaria and eastern Austria in
+  1945–1946, eastern Germany in 1945–1948 and North Korea in 1946–1947. We correct Poland and Japan,
+  which would otherwise be missing until 1953. The peaks of the Soviet Union (24.2M km² in 1946) and
+  the United States (10.0M in 1946) include occupied land.
+- **Berlin, 1945–1990**, is drawn as two occupied sectors, the west as French and the east as Soviet, so the
+  city belongs to neither German state on the map. Both sectors together are under 1,000 km².
 - **The Khanate of Sibir in 1475** reaches 4.4M km², north to the Arctic coast. The
   khanate was a loose set of dominions under a khan's nominal authority, so this is probably far
   too wide.
 - **Xinjiang, 1864–1876**, belongs to nobody: the state of Yaqub Beg is missing. Parts of western
   China likewise drop out for single years in the warlord era.
 - **States that are probably drawn too small** are the ones marked so in the table of published
-  estimates, above all the Xiongnu, Aksum, Shang China, the Fatimids and the Delhi Sultanate.
+  estimates, above all the Xiongnu, Aksum, Shang China, the Fatimids, the Almohads and the Huns.
 
 **Limits of the method:**
 
@@ -475,7 +502,7 @@ the conventional date, so the event's own state is not yet on the map:
   ones (France, Britain, Japan, the Aztecs…). The rest add up to "Other states". Every state can be
   found by search and has its own page, whether or not it has a band.
 - **Territory is not power**, and a share of state land is not a share of people or wealth.
-- **Names and groupings** are ours. Cliopatria's 1,551 states are grouped into 505 by
+- **Names and groupings** are ours. Cliopatria's 1,551 states are grouped into 506 by
   `scripts/cliopatria.json`; for example, Castile, Aragon and Spain share a band. The details panel
   names the state actually shown. Balhae (698–926) is counted with Korea.
 - **Events, battles and cities are curated.** The 136 events (41 of them battles) and 106 cities use

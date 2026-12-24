@@ -1,6 +1,7 @@
 // Finding a state, people or culture by name.
 import { formatSpan } from './format'
-import type { EntityIndex, EntityKind, Polity } from '../types'
+import { inSpans } from './time'
+import type { ByYear, EntityIndex, EntityKind, Polity } from '../types'
 
 export interface Match {
   key: string
@@ -17,26 +18,61 @@ export interface Match {
   hint: string
 }
 
-/** everything that is ever drawn: entities, then the individual states inside them */
+/** the id in force in `year` */
+export const idIn = (ids: ByYear, year: number): string =>
+  typeof ids === 'string' ? ids : (ids.findLast(([from]) => from <= year) ?? ids[0])[1]
+
+/** what stands for `id` on the map: some names are never drawn themselves, only the state that held their land that year */
+export function drawnAs(id: string, entities: EntityIndex, year: number): string | null {
+  for (let hops = 0; id && hops < 5; hops++) {
+    const info: EntityIndex[string] | undefined = entities[id]
+    if (!info) return null
+    if (info.spans?.length || info.maps?.length || !info.in) return id
+    id = idIn(info.in, year)
+  }
+  return null
+}
+
+/** every name on the map, then the individual states inside each band, then names that are part of another state */
 function everything(entities: EntityIndex, polities: Polity[]): Match[] {
   const out: Match[] = []
   for (const [id, e] of Object.entries(entities)) {
     if (id === '_other') continue
-    const spans = e.spans
-    const maps = e.maps
-    if (!spans?.length && !maps?.length) continue // never drawn: its land is under another name
-    const middle = maps?.[maps.length >> 1]
-    out.push({
-      key: id,
-      id,
-      polity: null,
-      name: e.n,
-      color: e.c,
-      kind: e.k,
-      peak: e.peak,
-      year: spans?.length ? (e.peakYear ?? spans[0][0]) : middle!,
-      hint: spans?.length ? formatSpan([spans[0][0], spans[spans.length - 1][1]]) : e.k === 'c' ? 'people or culture' : 'one source only',
-    })
+    // names found only as part of another state, or that the second source uses for it
+    const elsewhere = [...(e.also ?? [])]
+    if (e.spans?.length || e.maps?.length) {
+      const { spans, maps } = e
+      out.push({
+        key: id,
+        id,
+        polity: null,
+        name: e.n,
+        label: e.s === e.n ? undefined : e.s,
+        color: e.c,
+        kind: e.k,
+        peak: e.peak,
+        year: spans?.length ? (e.peakYear ?? spans[0][0]) : maps![maps!.length >> 1],
+        hint: spans?.length ? formatSpan([spans[0][0], spans[spans.length - 1][1]]) : e.k === 'c' ? 'people or culture' : 'one source only',
+      })
+    } else elsewhere.push([e.n, e.peakYear ?? 0])
+    for (const [name, year] of elsewhere) {
+      const at = drawnAs(id, entities, year)
+      if (!at) continue
+      const { n, c, spans, peakYear } = entities[at]
+      out.push({
+        key: `${id} ${name}`,
+        id: at,
+        polity: null,
+        name,
+        label: name === e.n && e.s !== name ? e.s : undefined,
+        color: c,
+        kind: e.k,
+        peak: e.peak,
+        // the year the source shows it, if the state that stands for it is there too
+        year: peakYear === undefined || inSpans(spans, year) ? year : peakYear,
+        hint: `see ${n}`,
+      })
+    }
   }
   polities.forEach((p, i) => {
     const e = entities[p.entity]
@@ -57,8 +93,10 @@ function everything(entities: EntityIndex, polities: Polity[]): Match[] {
   return out
 }
 
-/** ignore case and accents, so "sao tome" finds São Tomé */
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const PLAIN: Record<string, string> = { đ: 'd', ł: 'l', ø: 'o', ı: 'i', æ: 'ae', ß: 'ss' }
+/** ignore case, accents and punctuation, so "sao tome" finds São Tomé and "hawaii" Hawaï'i */
+export const fold = (s: string) =>
+  s.normalize('NFD').replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').toLowerCase().replace(/[đłøıæß]/g, (c) => PLAIN[c])
 
 export type SearchIndex = (Match & { folded: string[] })[]
 
@@ -70,12 +108,18 @@ export function buildSearch(entities: EntityIndex, polities: Polity[]): SearchIn
 export function search(index: SearchIndex, query: string): Match[] {
   const q = fold(query.trim())
   if (q.length < 2) return []
-  // exact names, then whole-word starts, then the rest; states before peoples, then by size
+  const words = q.split(' ').filter((w) => w !== 'of' && w !== 'the')
+  const loose = (n: string) => words.length > 0 && words.every((w) => n.includes(w))
+  // exact names, then whole-word starts, then the rest, then the same words in
+  // another order ("Empire of Nicaea"); states before peoples, then by size
   const rank = ({ folded }: SearchIndex[number]) =>
-    folded.includes(q) ? 0 : folded.some((n) => n.startsWith(q) || n.includes(` ${q}`)) ? 1 : 2
+    folded.includes(q) ? 0
+    : folded.some((n) => n.startsWith(q) || n.includes(` ${q}`)) ? 1
+    : folded.some((n) => n.includes(q)) ? 2
+    : 3
   return index
-    .filter((m) => m.folded.some((n) => n.includes(q)))
+    .filter((m) => m.folded.some((n) => n.includes(q) || loose(n)))
     .sort((a, b) => rank(a) - rank(b) || (a.kind === b.kind ? b.peak - a.peak : a.kind === 's' ? -1 : 1))
     .slice(0, 10)
-    .map((m) => (m.label && !m.folded[0].includes(q) ? { ...m, name: m.label } : m))
+    .map((m) => (m.label && m.folded[1].includes(q) && !m.folded[0].includes(q) ? { ...m, name: m.label } : m))
 }

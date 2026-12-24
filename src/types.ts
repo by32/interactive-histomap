@@ -5,8 +5,15 @@ export interface Family {
   order: number
 }
 
-/** [first missing year, last missing year, who held the land, written reason] */
-export type Gap = [from: number, to: number, holder: string | null, why: string | null]
+/**
+ * Years in which a band is missing between two stretches of its record. `held`
+ * says who had most of its own land from each date on: a state id, 'divided'
+ * among several, or 'none'. `why` is a written reason, where that is not enough.
+ */
+export type Gap = [from: number, to: number, held: [from: number, by: string][], why?: string]
+
+/** a state id, or one from each year on when it changes over time */
+export type ByYear = string | [from: number, id: string][]
 
 /** public/data/timeline.json */
 export interface TimelineFile {
@@ -27,8 +34,8 @@ export interface TimelineFile {
   /** the years each file of state borders covers */
   eras: [from: number, to: number][]
   gaps: Record<string, Gap[]>
-  /** ids from old shared links -> today's id */
-  redirects: Record<string, string>
+  /** ids from old shared links -> today's id, or one id from each year on */
+  redirects: Record<string, ByYear>
 }
 
 export interface Timeline extends TimelineFile {
@@ -54,11 +61,13 @@ export interface EntityInfo {
   spans?: [number, number][]
   /** years whose basemap draws it, for peoples and basemap-only states */
   maps?: number[]
-  /** never drawn itself: the state that holds its land */
-  in?: string
+  /** never drawn itself: the state that holds its land, or one from each year on */
+  in?: ByYear
   /** peak area, km² */
   peak: number
   peakYear?: number
+  /** other names it has in the second source, with the year each was largest */
+  also?: [name: string, year: number][]
 }
 
 export type EntityIndex = Record<string, EntityInfo>
@@ -68,6 +77,7 @@ export interface Polity {
   name: string
   label: string
   entity: string
+  /** article title, when it is not simply the label */
   wiki?: string
   /** the union it belonged to, if any */
   part?: string
@@ -91,8 +101,8 @@ export interface Disputes {
   ratio: number
   figures: Record<string, Figure[]>
   rulings: Ruling[]
-  /** peak areas published by other researchers: [km², year, source] */
-  published: Record<string, [number, number, string]>
+  /** peak areas published by other researchers; `of` names the one state meant, if not all of it */
+  published: Record<string, [km2: number, year: number, source: string, of?: string][]>
 }
 
 export interface HistoricalEvent {

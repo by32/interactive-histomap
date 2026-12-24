@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
@@ -37,9 +38,21 @@ function maplibreWorkerAssets(): Plugin {
   }
 }
 
+/** changes whenever anything in public/data does */
+function dataVersion(): string {
+  const root = path.resolve(import.meta.dirname, 'public/data')
+  const hash = createHash('sha256')
+  for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
+    const full = path.join(root, file)
+    if (fs.statSync(full).isFile()) hash.update(file).update(fs.readFileSync(full))
+  }
+  return hash.digest('hex').slice(0, 10)
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/interactive-histomap/',
+  define: { __DATA_VERSION__: JSON.stringify(dataVersion()) },
   plugins: [react(), maplibreWorkerAssets()],
   build: {
     // MapLibre is ~1 MB minified and needed on first paint; splitting it buys nothing

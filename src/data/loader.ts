@@ -6,8 +6,11 @@ import { indexAt, makeTimeline, nearest } from '../lib/time'
 import { unpack, type PackedShapes } from './eras'
 import { parsePolities, type PolityRow } from './polities'
 
+/** the build stamps every address, so a browser never mixes one release's data with another's */
+export const dataUrl = (name: string) => `${import.meta.env.BASE_URL}data/${name}?v=${__DATA_VERSION__}`
+
 const getJson = async <T>(name: string): Promise<T> => {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/${name}`)
+  const res = await fetch(dataUrl(name))
   if (!res.ok) throw new Error(`Failed to load ${name}: HTTP ${res.status}`)
   return res.json() as Promise<T>
 }
@@ -90,8 +93,20 @@ export const loadPeoples = cached(async (mapYear: number): Promise<PeopleShape[]
   }))
 })
 
+/** a file the whole map depends on is worth a few tries on a poor connection */
+async function getPatiently<T>(name: string): Promise<T> {
+  for (const wait of [500, 2000, 6000]) {
+    try {
+      return await getJson<T>(name)
+    } catch {
+      await new Promise((done) => setTimeout(done, wait))
+    }
+  }
+  return getJson<T>(name)
+}
+
 export const loadLand = cached(async (name: 'land.json'): Promise<MultiPolygon> => {
-  const topo = await getJson<Topology<Record<string, GeometryCollection>>>(name)
+  const topo = await getPatiently<Topology<Record<string, GeometryCollection>>>(name)
   const land = feature(topo, Object.values(topo.objects)[0])
   const coordinates = ('features' in land ? land.features : [land]).flatMap(({ geometry: g }) =>
     g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [],

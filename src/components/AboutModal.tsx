@@ -43,8 +43,8 @@ export default function AboutModal() {
           </li>
           <li>
             Peoples, cultures and tribal areas are on the map in parchment tones but not in the
-            ribbon. Where that line falls is a judgment call. States that only one source draws
-            are hatched on the map and not counted.
+            ribbon. Where that line falls is a judgment call. States that only
+            historical-basemaps draws are hatched on the map and not counted.
           </li>
           <li>
             Bands are grouped into families of related states, one hue each, as in the 1931

@@ -85,7 +85,8 @@ export default function TimeControls() {
         return
       }
       timer = window.setTimeout(() => {
-        setYear(to)
+        // carry on from wherever a click has moved the year in the meantime
+        if (useStore.getState().year === year) setYear(to)
         next()
       }, dwellMs(timeline, year, to, speedMs))
     }

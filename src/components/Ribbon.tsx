@@ -238,6 +238,8 @@ const Furniture = memo(function Furniture({
     vertical ? { x1: from, x2: to, y1: time, y2: time } : { y1: from, y2: to, x1: time, x2: time }
   const start = toPx(timeline.dates[0])
   const prehistory = start - toPx(timeline.first)
+  // year labels stay whole at the ends of the axis
+  const labelAt = (t: number) => (vertical ? Math.max(8, Math.min(h - 7, t)) : Math.max(26, Math.min(w - 20, t)))
   // recorded changes, as ticks: only where they are far enough apart to read
   const changes: number[] = []
   for (let i = frame.first; i <= frame.last; i++) {
@@ -247,14 +249,14 @@ const Furniture = memo(function Furniture({
   return (
     <>
       <g className="ribbon-axis">
-        {ticks(timeline, toPx, geo.extent, vertical ? 24 : 54).map((year) => {
+        {ticks(timeline, toPx, geo.extent, vertical ? 24 : 54, labelAt).map((year) => {
           const t = toPx(year)
           return (
             <g key={year}>
               <line {...across(t, gutter - 4, vertical ? w : h)} className="tick-line" />
               <text
-                x={vertical ? gutter - 9 : Math.max(26, Math.min(w - 20, t))}
-                y={vertical ? Math.max(8, Math.min(h - 7, t)) : gutter - 13}
+                x={vertical ? gutter - 9 : labelAt(t)}
+                y={vertical ? labelAt(t) : gutter - 13}
                 dy={vertical ? '0.32em' : 0}
                 textAnchor={vertical ? 'end' : 'middle'}
                 className="tick-text"
@@ -558,7 +560,7 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
           if (!drag.current) {
             const marker = markerAt(e)
             s.setHoveredEvents(marker?.events ?? [])
-            s.setHovered(marker ? null : idAt(p))
+            s.setHovered(marker ? null : idAt(p), null, 'ribbon')
             return
           }
           if (pointers.current.size > 1) {
@@ -585,11 +587,8 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
           const s = useStore.getState()
           const { marker } = was
           if (marker) {
-            // touch devices never hover: surface the note briefly on tap
-            if (window.matchMedia('(hover: none)').matches) {
-              s.setHoveredEvents(marker.events.map((ev) => ({ ...ev, w: undefined })))
-              window.setTimeout(() => useStore.getState().setHoveredEvents([]), 3000)
-            }
+            // touch screens never hover: show the note briefly on tap
+            if (e.pointerType === 'touch') s.noteEvents(marker.events)
             else s.setHoveredEvents([])
             if (marker.events.length > 1) {
               const years = marker.events.map((ev) => ev.y)
@@ -611,7 +610,9 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
           drag.current = null
           scrubbing.current = false
         }}
-        onPointerLeave={() => {
+        onPointerLeave={(e) => {
+          // lifting a finger also "leaves": that must not clear the note its tap just opened
+          if (e.pointerType === 'touch') return
           useStore.getState().setHovered(null)
           useStore.getState().setHoveredEvents([])
         }}

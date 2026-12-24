@@ -384,14 +384,23 @@ export function clusterEvents(events: HistoricalEvent[], toPx: (year: number) =>
 /** the view that spreads a cluster out */
 export function viewOfYears(axis: Axis, from: number, to: number): View {
   const [a, b] = [axis.toUnit(from), axis.toUnit(nextYear(to))]
-  const pad = Math.max((b - a) * 0.35, 0.002)
+  const pad = Math.max((b - a) * 0.35, 0.0005)
   return clampView(a - pad, b + pad)
 }
 
 // ---- axis ticks ------------------------------------------------------------
 
-/** round years about `gap` px apart: centuries when zoomed out, single years when zoomed in */
-export function ticks(t: Timeline, toPx: (year: number) => number, extent: number, gap: number): number[] {
+/**
+ * Round years about `gap` px apart: centuries when zoomed out, single years when
+ * zoomed in. `drawnAt` is where a label really goes, if the edges push it inward.
+ */
+export function ticks(
+  t: Timeline,
+  toPx: (year: number) => number,
+  extent: number,
+  gap: number,
+  drawnAt: (px: number) => number = (px) => px,
+): number[] {
   const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
   const candidates = (step: number) => {
     const years: number[] = []
@@ -404,8 +413,9 @@ export function ticks(t: Timeline, toPx: (year: number) => number, extent: numbe
   for (const step of [...steps].reverse()) {
     for (const y of candidates(step)) {
       if (seen.has(y)) continue
-      const px = toPx(y)
-      if (px < 0 || px > extent || placed.some((p) => Math.abs(p.px - px) < gap)) continue
+      const at = toPx(y)
+      const px = drawnAt(at)
+      if (at < 0 || at > extent || placed.some((p) => Math.abs(p.px - px) < gap)) continue
       seen.add(y)
       placed.push({ y, px })
     }
