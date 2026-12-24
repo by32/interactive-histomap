@@ -144,11 +144,13 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
         edge = min(edge, mix(.75, .5, far)) * (1.0 - waterFoam);
         vec3 up = reflect(look, n);
         vec3 sky = mix(mix(skyFog, skyBottom, smoothstep(0.0, .1, up.y)), skyTop, clamp(pow(max(up.y, 0.0), .5) * 1.12, 0.0, 1.0));
-        outgoingLight = min(outgoingLight, vec3(1.7)) * (1.0 - edge) + sky * edge;
+        // the sun on the waves rolls off softly: cut flat, its sparkle ran together into white blots
+        vec3 lit = min(outgoingLight, vec3(.6)) + .75 * (1.0 - exp(-max(outgoingLight - .6, vec3(0.0)) / 1.3));
+        outgoingLight = lit * (1.0 - edge) + sky * edge;
       }
       #include <opaque_fragment>`)
   }
-  material.customProgramCacheKey = () => 'water-reflecting-sky-v9'
+  material.customProgramCacheKey = () => 'water-reflecting-sky-v11'
   // Tiled, not two vast triangles: depth interpolated across a triangle 60 km
   // wide is too coarse near the camera, and the sea flashed over the beach and
   // the men standing on it for a frame at a time.
