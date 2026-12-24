@@ -313,7 +313,8 @@ const RIG_GLSL = `
             // a fallen leg comes down until the foot touches the ground, wherever hip and knee have turned it
             float turned = min(hang, rigHip.x * .47) * sin(swing + curl) + max(rigHip.x * .53 - rest, 0.0) * sin(swing + curl - bend);
             about(p, n, rigHip, curl);
-            p.xz += d * (s * (lying + d.x * side * .33 - .13 * onSide - .2 * level) - d.y * turned * fall);
+            // (deeper inside a robe, which lies over his knees)
+            p.xz += d * (s * (lying + d.x * side * .33 - .13 * onSide - .2 * level + (follow < .9 ? .08 : 0.0)) - d.y * turned * fall);
           } else if (hang > 0.0) {
             // his skirts sink onto his thighs
             about(p, n, rigHip, curl * smoothstep(0.0, .1, hang));
@@ -394,7 +395,7 @@ export const STRIDE = 2.4
 export function soldierDepthMaterial(time: {value:number}, stride: {value:number}) {
   const material=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})
   material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,RIG,{marchTime:time,strideClock:stride});shader.vertexShader=rigShader(shader.vertexShader,true)}
-  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v9'
+  material.customProgramCacheKey=()=> 'thermopylae-battle-depth-v10'
   return material
 }
 
@@ -416,13 +417,14 @@ export function soldierMaterial(time: { value: number }, stride: { value: number
     // environment has no land, the warm ground. That contrast is what makes it look like metal
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       float skyward = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix).y;
-      radiance *= mix(vec3(1.0), mix(vec3(.8, .56, .32), vec3(3.5, 3.2, 2.65), smoothstep(-.25, .8, skyward)), metalHere);`)
+      radiance *= mix(vec3(1.0), mix(vec3(.3, .2, .1), vec3(3.5, 3.2, 2.65), smoothstep(-.25, .8, skyward)), metalHere);
+      reflectedLight.directSpecular *= mix(1.0, 2.2, metalHere);`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, .46, .16) * clamp(vTorch, 0.0, 1.6) * .9;')
     // a glint off a spearhead the size of a pixel must not bloom into a flare
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nfloat sum = gl_FragColor.r + gl_FragColor.g + gl_FragColor.b;\ngl_FragColor.rgb = sum >= 0.0 && sum < 1e3 ? clamp(gl_FragColor.rgb, 0.0, 2.0) : vec3(.12, .1, .08);')
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalHere;')
     inMountainShade(shader, 'vPlace')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v16'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v17'
   return material
 }

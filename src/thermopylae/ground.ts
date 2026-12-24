@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { fbm, smooth, shoreline, stripZ, KOLONOS } from './terrain'
+import { asset } from './asset'
 import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
 import { inMountainShade } from './mountain-shade'
 
@@ -55,10 +56,10 @@ for (const layer of Object.keys(GROUND_LAYERS)) {
 }
 
 /** Bring in the scanned ground; until it arrives, and without it, the plain colours show. */
-export async function loadGround(base: string, anisotropy: number) {
+export async function loadGround(anisotropy: number) {
   const loader = new THREE.TextureLoader()
   await Promise.all(Object.keys(GROUND_LAYERS).flatMap((layer) => [['Map', ''], ['Bump', '-n']].map(async ([kind, suffix]) => {
-    const texture = await loader.loadAsync(`${base}${layer}${suffix}.webp`)
+    const texture = await loader.loadAsync(asset(`scenery/${layer}${suffix}.webp`))
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping
     texture.anisotropy = anisotropy
     if (kind === 'Map') texture.colorSpace = THREE.SRGBColorSpace
