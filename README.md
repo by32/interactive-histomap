@@ -85,7 +85,11 @@ builds from that data; it never re-implements terrain or troop logic.
 npm run setup:blender      # one-time: a venv with the pinned bpy wheel (Blender 4.5 LTS as a Python module)
 npm run blender:selftest   # Cycles + OpenImageDenoise, the glTF exporter, camera alignment with three.js
 npm run build:models       # re-model the soldiers -> public/thermopylae/models/soldiers.glb
+node scripts/thermopylae/blender.mjs scenery   # rebuild the scanned ground, plants and rocks -> public/thermopylae/scenery/
 ```
+
+The ground, trees, shrubs, grass and boulders come from CC0 scans by Poly Haven, reduced to a
+2 MB set the page and the renders share (`public/thermopylae/scenery/SOURCES.md`).
 
 Every soldier is built on a real body: Blender Studio's realistic male base mesh (CC0, from the
 [Human Base Meshes](https://www.blender.org/download/demo/asset-bundles/) bundle, downloaded into
@@ -112,18 +116,17 @@ npm run render:stills      # Cycles stills of every step -> .cache/thermopylae/s
 npm run encode:stills      # AVIF + WebP for the page -> public/thermopylae/stills/
 ```
 
-**Baked terrain.** `bake.py` bakes the live terrain's colours, enriched with bare earth,
-greener grass and maquis scrub, multiplied by ambient occlusion with the oak forest as an
-occluder, into a 4096 px texture for 480 BC and for today (a 2048 px version for small or
+**Baked terrain.** `bake.py` bakes the live terrain's colours, multiplied by ambient
+occlusion with the trees, shrubs and boulders as occluders, into a 4096 px texture for 480 BC and for today (a 2048 px version for small or
 low-memory devices). Its UVs follow the terrain grid, so about 40% of the texels cover the
 coastal strip. The page drapes it over the terrain only while the terrain fingerprint recorded
 in `manifest.json` still matches `terrain.ts`; otherwise it keeps the vertex colours.
 
 **Cinematic stills.** `stills.py` renders each walkthrough step in Cycles from the page's own
 camera, field of view and step armies. The soldiers are posed by a numpy port of the page's
-vertex rig, so every figure stands, walks or fights as it does live. The renders use a
-physically based sky and sun from the step's light preset, haze from the page's fog, water
-with depth absorption, and the oak forest. When a step settles and the camera has not been
+vertex rig, so every figure stands, walks or fights as it does live. Cycles renders plain linear
+light with the page's own sun, sky, ground, plants and sea; `common/finish.py` then adds the
+page's haze, dust, smoke, flames, bloom, tone curve and grade to each picture. When a step settles and the camera has not been
 touched, the still fades in over the live view (**Cinematic** chip, `C` key, `#c=0` to turn it
 off); any drag or scroll returns to the live scene. A still is shown only while it lines up:
 its step fingerprint (camera, formations, terrain, field of view) must match, the camera must
@@ -132,9 +135,9 @@ Marching columns hold at the moment the still was taken.
 
 **The rendered film.** `.github/workflows/render-film.yml` renders the page's 192-second
 battle film in Cycles on a farm of GitHub-hosted runners. It is manually dispatched from the
-Actions tab. The 4,608 frames are split into 40 ranges, rendered 20 at a time (about a
-minute a frame on a 4-core runner, with the procedural ground baked to textures first and a
-lighter path budget than the stills; about 4 h for the whole film), then stitched into MP4 and WebM with a poster and chapter track, published as the
+Actions tab. The 4,608 frames are split into 40 ranges, rendered 20 at a time (an
+estimated one to one and a half minutes a frame on a 4-core runner, night scenes the slowest,
+with a lighter path budget than the stills; four to six hours for the whole film), then stitched into MP4 and WebM with a poster and chapter track, published as the
 `thermopylae-film` release and deployed with the site (a cut with `frames` set is never
 published; `publish-film.yml` publishes a finished run's film later). The Pages deploy downloads
 that release into the site, and the film controls then offer a **Cycles render** button. Try a short cut first (frames `1440-1679`, the

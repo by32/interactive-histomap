@@ -42,16 +42,22 @@ def data_image(name, values, width, height):
 
 
 def soldier_material():
-    """Colour from the model's vertex colours; bronze and iron by the `_metal` attribute."""
+    """Colour from the model's vertex colours; bronze and iron by the `_metal` attribute.
+    Cloth, skin and wood are matt: two plain surfaces look the part and cost less than one that does everything."""
     mat, g, bsdf, new = material("Soldier")
     if not new:
         return mat
-    metal = g.attribute("_metal", vector=False)
-    g.feed(bsdf.inputs["Base Color"], g.attribute("Col"))
-    g.feed(bsdf.inputs["Metallic"], metal)
-    g.feed(bsdf.inputs["Roughness"], 0.88 - metal * 0.54)
-    # cloth and skin scatter a little light; keeps close-ups from looking plastic
-    bsdf.inputs["Sheen Weight"].default_value = 0.25
+    nt = mat.node_tree
+    nt.nodes.remove(bsdf)
+    colour = g.attribute("Col")
+    matt, bronze, both = g.node("ShaderNodeBsdfDiffuse"), g.node("ShaderNodeBsdfAnisotropic"), g.node("ShaderNodeMixShader")
+    for n in (matt, bronze):
+        g.feed(n.inputs["Color"], colour)
+    bronze.inputs["Roughness"].default_value = 0.36
+    g.feed(both.inputs[0], g.attribute("_metal", vector=False))
+    nt.links.new(matt.outputs[0], both.inputs[1])
+    nt.links.new(bronze.outputs[0], both.inputs[2])
+    nt.links.new(both.outputs[0], nt.nodes["Material Output"].inputs["Surface"])
     return mat
 
 
@@ -224,18 +230,17 @@ def water_material(data):
     P, _ = g.geometry()
     far = g.eye_distance()
 
-    def slope(u, v, size, drift, turned=False):
-        at = g.vec((u + t * drift[0]) * (1 / size), (v + t * drift[1]) * (1 / size))
-        c = g.image(tile, at)[0]
-        a, b = c.x * 2.0 - 1.0, c.y * 2.0 - 1.0
-        return (b, a) if turned else (a, b)
+    def slope(c, s, size, drift):
+        u, v = P.x * c + P.z * s, P.z * c - P.x * s
+        at = g.image(tile, g.vec((u + t * drift[0]) * (1 / size), (v + t * drift[1]) * (1 / size)))[0]
+        return at.x * 2.0 - 1.0, at.y * 2.0 - 1.0
 
     # waves smaller than a pixel only shimmer: each size stills as it recedes
     parts = [
-        (slope(P.x, P.z, 11.0, (0.55, 0.35)), 0.10, 90, 420),
-        (slope(P.z, P.x, 27.0, (-0.4, 0.7), True), 0.11, 220, 1000),
-        (slope(P.x * 0.8 + P.z * 0.6, P.z * 0.8 - P.x * 0.6, 83.0, (1.1, 0.5)), 0.10, 700, 3200),
-        (slope(P.x, P.z, 390.0, (1.9, 1.2)), 0.05, 3000, 14000),
+        (slope(0.939, 0.343, 11.0, (0.55, 0.35)), 0.10, 90, 420),
+        (slope(-0.323, 0.946, 27.0, (-0.4, 0.7)), 0.11, 220, 1000),
+        (slope(0.8, 0.6, 83.0, (1.1, 0.5)), 0.10, 700, 3200),
+        (slope(0.362, 0.932, 390.0, (1.9, 1.2)), 0.05, 3000, 14000),
     ]
     # the breeze lies in patches
     gust = g.image(tile, g.vec(P.z * (1 / 1370) + t * 0.0009, P.x * (1 / 1370) + t * 0.0004))[0].x + g.image(tile, g.vec(P.x * (1 / 610) - t * 0.0011, P.z * (1 / 610) - t * 0.0005))[0].y

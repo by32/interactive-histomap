@@ -94,8 +94,13 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       // the breeze lies on the water in patches, which also breaks up the repeats of the tile
       vec2 gust = texture2D(waves, vWater.zx / 1370.0 + waterTime * vec2(.0009, .0004)).rg + texture2D(waves, vWater.xz / 610.0 - waterTime * vec2(.0011, .0005)).gr;
       float breeze = .45 + 1.1 * smoothstep(.72, 1.28, gust.x);
-      vec2 slope = swell(vWater.xz, 11.0, vec2(.55, .35)) * .10 + swell(vWater.zx, 27.0, vec2(-.4, .7)).yx * .11
-        + swell(vWater.xz * mat2(.8, .6, -.6, .8), 83.0, vec2(1.1, .5)) * .10 + swell(vWater.xz, 390.0, vec2(1.9, 1.2)) * .05;
+      // Each size of wave runs its own way, or their repeats line up and weave a
+      // cloth far off; and each stills as it recedes, the sheen roughening instead.
+      float off = distance(cameraPosition, vWater);
+      vec2 slope = swell(vWater.xz * mat2(.939, .343, -.343, .939), 11.0, vec2(.55, .35)) * .10 * (1.0 - smoothstep(90.0, 420.0, off))
+        + swell(vWater.xz * mat2(-.323, .946, -.946, -.323), 27.0, vec2(-.4, .7)) * .11 * (1.0 - smoothstep(220.0, 1000.0, off))
+        + swell(vWater.xz * mat2(.8, .6, -.6, .8), 83.0, vec2(1.1, .5)) * .10 * (1.0 - smoothstep(700.0, 3200.0, off))
+        + swell(vWater.xz * mat2(.362, .932, -.932, .362), 390.0, vec2(1.9, 1.2)) * .05 * (1.0 - smoothstep(3000.0, 14000.0, off));
       slope *= breeze;
       vec3 waterNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
       normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);
@@ -143,7 +148,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       }
       #include <opaque_fragment>`)
   }
-  material.customProgramCacheKey = () => 'water-reflecting-sky-v8'
+  material.customProgramCacheKey = () => 'water-reflecting-sky-v9'
   // Tiled, not two vast triangles: depth interpolated across a triangle 60 km
   // wide is too coarse near the camera, and the sea flashed over the beach and
   // the men standing on it for a frame at a time.

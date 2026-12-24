@@ -34,7 +34,7 @@ import {
   buildSky,
   buildPath,
   buildSprings,
-  LIGHTS,
+  LIGHTS, cloudLight,
   lerpPreset,
   filmLight,
   clonePreset,
@@ -198,7 +198,7 @@ function applyLight(p: LightPreset) {
   sky.uniforms.fog.value.copy(p.fog)
   sky.uniforms.sun.value.copy(p.sunDir)
   sky.uniforms.glow.value = 1 - p.fires * .94
-  sky.uniforms.lit.value.copy(p.sunColor).multiplyScalar(.3 * p.sunIntensity)
+  sky.uniforms.lit.value.copy(p.sunColor).multiplyScalar(cloudLight(p))
   const fog = scene.fog as THREE.Fog
   fog.color.copy(p.fog)
   fog.near = p.fogNear

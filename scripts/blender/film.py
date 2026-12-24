@@ -55,7 +55,8 @@ def main(argv):
     # a lighter path budget than the stills: indistinguishable at 720p in
     # motion, and half the time per frame (4,608 frames must fit the farm)
     c = sc.scene.cycles
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 3, 2, 1
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 2, 1, 1
+    c.adaptive_min_samples = 5
     c.transmission_bounces, c.transparent_max_bounces = 2, 40
     # a fixed seed keeps the denoiser's residue from crawling frame to frame
     sc.scene.cycles.seed = 7

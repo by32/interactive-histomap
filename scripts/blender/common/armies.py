@@ -6,6 +6,8 @@ the Blender-modelled soldiers, then placed by each figure's exported
 position, heading and visibility scale. Every figure becomes real geometry,
 so Cycles sees exactly the formation the page shows.
 """
+import math
+
 import bpy
 import numpy as np
 
@@ -25,6 +27,8 @@ def tint(motion_x):
     warm = (np.mod(m * np.float32(0.5698403), 1.0) - 0.5) * 0.2
     return tone[:, None] * np.stack([1.0 + warm, np.ones_like(warm), 1.0 - warm], axis=1)
 NEAR_METRES = 160.0  # figures closer to the camera use the detailed model
+#: how far outside the picture a man is still drawn, for the shadow he may throw into it
+OFFSTAGE = 14.0
 
 
 def _smoothstep(e0, e1, x):
@@ -217,15 +221,30 @@ class ArmyBuilder:
             bpy.data.meshes.remove(me)
         self.objects = []
 
-    def build(self, rows, t, camera_three):
+    def in_shot(self, points, eye, target, aspect):
+        """Who can be seen, or can throw a shadow or a reflection into the picture: the frame and OFFSTAGE metres round it"""
+        eye = np.asarray(eye, dtype=np.float64)
+        ahead = np.asarray(target, dtype=np.float64) - eye
+        ahead /= np.linalg.norm(ahead)
+        right = np.cross(ahead, (0.0, 1.0, 0.0))
+        right /= np.linalg.norm(right)
+        up = np.cross(right, ahead)
+        d = points - eye
+        z = d @ ahead
+        tall = math.tan(math.radians(self.data["camera"]["fovV"]) / 2)
+        slack = OFFSTAGE * math.hypot(1, tall * aspect)
+        return (z > -OFFSTAGE) & (np.abs(d @ right) < np.maximum(z, 0) * tall * aspect + slack) & (np.abs(d @ up) < np.maximum(z, 0) * tall + slack)
+
+    def build(self, rows, t, camera_three, target_three, aspect):
         """rows: (figures, 14) for all groups in GROUPS order; camera in three.js space."""
         self.clear()
         start = 0
         cam = np.asarray(camera_three, dtype=np.float32)
+        shown = self.in_shot(rows[:, 0:3], camera_three, target_three, aspect)
         for g in self.data["groups"]:
-            figs = rows[start : start + g["count"]]
+            here = slice(start, start + g["count"])
             start += g["count"]
-            figs = figs[figs[:, 4] > 1e-3]
+            figs = rows[here][(rows[here, 4] > 1e-3) & shown[here]]
             if not len(figs):
                 continue
             near = np.linalg.norm(figs[:, 0:3] - cam, axis=1) < NEAR_METRES

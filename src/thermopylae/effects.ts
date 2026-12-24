@@ -27,6 +27,11 @@ const MAX_POOLS = 260
 /** the breeze off the gulf, m/s */
 const WIND = { x: 1.15, z: 0.55 }
 
+/** what a distant flame spans, metres for each metre away, and how far apart torches are carried */
+const TORCH_ARC = 0.0085, TORCH_GAP = 5
+/** how many times a number halves evenly */
+const halvings = (k: number) => k ? 31 - Math.clz32(k & -k) : 8
+
 export interface Moment {
   time: number
   film: boolean
@@ -152,7 +157,15 @@ export class Air {
     }
     if (m.fires > 0.05) {
       const torches = this.armies.torches
-      for (let i = 0; i < torches.length; i += 3) if (torches[i + 1] > -1000) this.flame(torches[i], torches[i + 1] - 0.2, torches[i + 2], 0.62)
+      for (let i = 0; i < torches.length; i += 3) {
+        if (torches[i + 1] <= -1000) continue
+        // Far off, where the least a flame can show is wider than the gap to the
+        // next, every other torch fades out, and then every other one of those:
+        // a string of lights stays a string and never fuses into a rope.
+        const least = Math.hypot(torches[i] - m.eye.x, torches[i + 1] - m.eye.y, torches[i + 2] - m.eye.z) * TORCH_ARC
+        const kept = Math.min(1, Math.max(0, halvings(i / 3) + 1 - Math.log2(Math.max(1, least / TORCH_GAP))))
+        if (kept > 0) this.flame(torches[i], torches[i + 1] - 0.2, torches[i + 2], 0.62 * kept)
+      }
     }
 
     // far to near, so each lies over what is behind it
@@ -278,8 +291,9 @@ export class Effects {
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `
         attribute vec4 place; uniform float pixel;
-        varying vec2 vAt; varying float vSeed, vFar;
+        varying vec2 vAt; varying float vSeed, vFar, vKept;
         void main() {
+          vKept = smoothstep(0.0, .5, place.w);
           vec4 mv = viewMatrix * vec4(place.xyz + vec3(0.0, place.w * .5, 0.0), 1.0);
           float d = -mv.z;
           // a distant fire never shrinks below a point the eye can hold
@@ -294,7 +308,7 @@ export class Effects {
         }`,
       fragmentShader: `
         uniform float time, strength;
-        varying vec2 vAt; varying float vSeed, vFar;
+        varying vec2 vAt; varying float vSeed, vFar, vKept;
         float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
           return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
@@ -314,7 +328,7 @@ export class Effects {
           vec3 colour = hot * body * 2.3 + vec3(1.0, .42, .12) * halo + vec3(1.0, .55, .2) * dot_ * 1.25;
           float a = clamp(body * .85 + dot_ * .8, 0.0, 1.0);
           if (a + halo < .003) discard;
-          gl_FragColor = vec4(colour * flicker * strength, a * strength);
+          gl_FragColor = vec4(colour * flicker * strength, a * strength) * vKept;
         }`,
     }))
     this.flameMesh.frustumCulled = false

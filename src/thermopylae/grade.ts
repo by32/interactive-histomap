@@ -1,7 +1,7 @@
 /**
  * The finish, over the tone-mapped picture: a little contrast and colour back
  * into AgX's soft response, warm lights over cool shadows, corners held down.
- * world.py's GRADE is the same intent in Blender's compositor.
+ * scripts/blender/common/finish.py's grade() repeats it for the renders.
  */
 export const GRADE = {
   name: 'grade',

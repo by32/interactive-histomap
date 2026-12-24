@@ -373,11 +373,11 @@ export const SPRINGS: readonly [number, number, number][] = [[-215, -215, 9], [-
 export function buildSprings(): THREE.Group {
   const g = new THREE.Group()
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x4a8580,
+    color: 0x55695e,
     roughness: 0.15,
     metalness: 0.1,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.72,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -442,11 +442,14 @@ const preset = (
 })
 
 // the sun sits to the south (+z); dawn in the east (+x), dusk in the west (−x)
+/** how brightly the clouds take the sun; by moonlight they barely show */
+export const cloudLight = (p: LightPreset) => 0.3 * p.sunIntensity * (1 - 0.72 * Math.min(1, Math.max(0, (p.fires - 0.65) / 0.35)))
+
 export const LIGHTS: Record<Lighting, LightPreset> = {
-  day: preset([.55,.62,.3], 0xffeedb, 3.9, 0xb6c6da, 0x756a55, .8, 0x2c62a6, 0xbcd3e6, 0xb4c6d4, 500, 11500, 0),
+  day: preset([.55,.62,.3], 0xffeedb, 3.9, 0xb6c6da, 0x756a55, .8, 0x2c62a6, 0xbcd3e6, 0xb4c6d4, 600, 16500, 0),
   // a low sun carries the dawn: the sky's fill stays dimmer and greyer than day's
-  dawn: preset([0.9, 0.2, 0.3], 0xffb173, 2.3, 0xa9a0ab, 0x3d3830, 0.62, 0x33538c, 0xf3b591, 0xc6a596, 900, 9500, 0.3),
-  dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.9, 0xc9a0a4, 0x36302a, 0.8, 0x2b3869, 0xf69d72, 0xcf9a86, 900, 9500, 0.6),
+  dawn: preset([0.9, 0.2, 0.3], 0xffb173, 2.7, 0xa9a0ab, 0x3d3830, 0.62, 0x3b5f96, 0xf0bb94, 0xbfa99c, 900, 14500, 0.3),
+  dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.9, 0xc9a0a4, 0x36302a, 0.8, 0x2b3869, 0xf69d72, 0xcf9a86, 900, 12500, 0.6),
   // moonlight: some two stops under the day, cool, the pass lit by torches
   night: preset([-.3,.7,.5], 0x9ab4dc, .95, 0x55709a, 0x171c26, .55, 0x070f1f, 0x1e2b40, 0x182331, 250, 7000, 1),
 }

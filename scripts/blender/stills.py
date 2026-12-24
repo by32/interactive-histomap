@@ -70,7 +70,8 @@ class Scene:
 
     def set_moment(self, m):
         """m: rows, stride, light, eye, target, time, puffs, flames, arrows"""
-        self.armies.build(m["rows"], m["stride"], m["eye"])
+        r = self.scene.render
+        self.armies.build(m["rows"], m["stride"], m["eye"], m["target"], r.resolution_x / r.resolution_y)
         if self.arrows is not None:
             build.remove(self.arrows)
             self.arrows = None

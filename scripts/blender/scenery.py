@@ -1,6 +1,6 @@
 """Builds the scenery the page and the renders share, from CC0 scans.
 
-  .cache/blender-venv/bin/python scripts/blender/run.py scenery [--only ground|plants|sky]
+  .cache/blender-venv/bin/python scripts/blender/run.py scenery [--only ground|plants]
 
 Everything comes from Poly Haven (CC0; see public/thermopylae/scenery/SOURCES.md),
 is downloaded once into .cache/assets/scenery and checked against
