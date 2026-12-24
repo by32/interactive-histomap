@@ -1,4 +1,61 @@
 {
-  "_about": "Why a state that exists before and after is missing in between. Shown in the app, and required by tests/data.unit.ts for every gap in a ribbon band. Years are the first and last missing year.",
-  "gaps": {}
+  "_about": "Why a ribbon band stops and starts again, for gaps where no other state holds most of the land (where one does, the app names it from the data). scripts/build-data.mjs fails on any gap without a reason. Years are the first and last missing year.",
+  "gaps": {
+    "han": [
+      {
+        "from": 14,
+        "to": 29,
+        "why": "Wang Mang's Xin dynasty (AD 9–23) and the civil war that followed it; the Han were restored under Guangwu."
+      }
+    ],
+    "scythians": [
+      {
+        "from": -223,
+        "to": -145,
+        "why": "No state is recorded between the end of the Scythian kingdom on the Black Sea and the Saka kingdoms further east."
+      }
+    ],
+    "gokturk": [
+      {
+        "from": 661,
+        "to": 691,
+        "why": "The Tang had conquered both Turkic khaganates; the Second Khaganate rose against them in 682."
+      }
+    ],
+    "kyrgyz": [
+      {
+        "from": 763,
+        "to": 792,
+        "why": "No Kyrgyz state is recorded while the Uyghur Khaganate dominated the steppe."
+      }
+    ],
+    "uyghur": [
+      {
+        "from": 850,
+        "to": 859,
+        "why": "The Kyrgyz destroyed the khaganate in 840; the survivors founded the kingdom of Qocho."
+      }
+    ],
+    "nanzhao": [
+      {
+        "from": 911,
+        "to": 946,
+        "why": "Nanzhao fell in 902 and three short-lived dynasties followed; the kingdom of Dali was founded in 937."
+      }
+    ],
+    "greenland": [
+      {
+        "from": 1385,
+        "to": 1733,
+        "why": "The Norse settlements died out in the 1400s; the Danish colony began in 1721."
+      }
+    ],
+    "germany": [
+      {
+        "from": 1945,
+        "to": 1948,
+        "why": "Germany was under Allied occupation; the two German states were founded in 1949."
+      }
+    ]
+  }
 }

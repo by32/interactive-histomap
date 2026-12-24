@@ -40,8 +40,8 @@ const quantize = (arc) => {
 }
 
 /**
- * @param topo TopoJSON of the era's rows (no quantization), property `i` = row number
- * @param describe row number -> [polity, from, to, km2, labelLon, labelLat]
+ * @param topo TopoJSON of the shapes (no quantization), property `i` = row number
+ * @param describe row number -> the values to store ahead of the shape
  */
 export function packEra(topo, describe) {
   const arcs = topo.arcs.map((a) => encode(quantize(a)))
@@ -75,6 +75,5 @@ export function packEra(topo, describe) {
       )
       return [...describe(g.properties.i), parts]
     })
-    .sort((a, b) => a[1] - b[1] || a[0] - b[0])
   return { arcs: arcs.join(';'), rings: rings.join(';'), rows }
 }

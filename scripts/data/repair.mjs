@@ -35,8 +35,16 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
     return row.geometry
   })
   const renames = []
+  let filled = 0
   for (const [i, c] of patches.entries()) {
     const hit = rows.filter((r) => r.name === c.name && r.to >= c.from && r.from <= c.to)
+    if (c.op === 'fill') {
+      const like = rows.find((r) => r.name === c.name && r.from <= c.like && r.to >= c.like)
+      if (hit.length || !like) throw new Error(`correction fills nothing: ${c.name} ${c.from}..${c.to}`)
+      added.push({ ...like, from: c.from, to: c.to })
+      filled++
+      continue
+    }
     if (!hit.length) throw new Error(`correction matches nothing: ${c.name} ${c.from}..${c.to}`)
     for (const r of hit) {
       if (r.from < c.from || r.to > c.to) throw new Error(`correction splits a row: ${c.name} ${r.from}..${r.to}`)
@@ -58,7 +66,7 @@ export async function applyPatches(rows, patches, homeOf, msRun) {
     r.home = homeOf(name, r.from)
   }
   rows.push(...added)
-  return { moved: added.length, renamed: renames.length }
+  return { filled, moved: added.length - filled, renamed: renames.length }
 }
 
 /**

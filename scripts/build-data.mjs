@@ -13,7 +13,7 @@
 //   entities.json        every state and people: names, colours, when they exist
 //   polities.json        the 1,551 individual states, and which entity each belongs to
 //   states/<from>.json   state borders, one file per era (format: scripts/data/eras.mjs)
-//   peoples/<year>.json  peoples, cultures and basemap-only states (TopoJSON)
+//   peoples/<year>.json  peoples, cultures and basemap-only states (same format)
 //   land.json            the coastline (TopoJSON)
 //   disputes.json        both sources' figures at every shared date
 //   places.json          time-tagged historical cities
@@ -25,6 +25,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import mapshaper from 'mapshaper'
 import area from '@turf/area'
+import { buildCoast } from './data/coast.mjs'
 import { basemapClassifier, key, norm, slug } from './data/names.mjs'
 import { hashStr, shade } from './data/colors.mjs'
 import { LAST_YEAR, loadCliopatria, nextYear } from './data/cliopatria.mjs'
@@ -134,7 +135,7 @@ log(`Cliopatria: ${clio.rows.length} rows, ${dates.length} dates; ${clio.skipped
 const patched = await applyPatches(clio.rows, patches, homeOf, msRun)
 const single = await removeDoubleClaims(clio.rows, dates, msRun)
 const rows = single.rows.filter((r) => r.km2 > 0)
-log(`repairs: ${patched.renamed} rows relabelled, ${patched.moved} parts reassigned, ${single.trimmed} rows trimmed where two states overlapped`)
+log(`repairs: ${patched.renamed} rows relabelled, ${patched.moved} parts reassigned, ${patched.filled} gap filled, ${single.trimmed} rows trimmed where two states overlapped`)
 const doubled = worstDoubleClaim(rows, dates)
 log(`land still held twice, at worst: ${Math.round(doubled.km2)} km² (${doubled.year})`)
 
@@ -198,49 +199,305 @@ for (const s of states.values()) {
 log(`${polityList.length} polities in ${states.size} states`)
 
 // ---- the two sources side by side ----------------------------------------
-const land = new Uint8Array(GRID_SIZE)
-for (const f of dissolvedByYear.get(COAST_YEAR).features) eachCell(f.geometry, (c) => (land[c] = 1))
-const checks = [] // [year, eid, cliopatria km², basemap km²]
-const elsewhere = new Map() // basemap-only eid -> [[year, holder, share]]
-const visible = new Map() // year -> eids drawn from historical-basemaps alone
+/** who holds most of a shape's land, on a grid of owners (0 = nobody) */
+const topHolder = (geometry, owner, names) => {
+  const held = new Map()
+  let cells = 0
+  eachCell(geometry, (c, row) => {
+    cells += cellArea[row]
+    held.set(owner[c], (held.get(owner[c]) ?? 0) + cellArea[row])
+  })
+  if (!cells) return { vacant: 1, holder: null }
+  const [top, km2] = [...held].filter(([h]) => h).sort((a, b) => b[1] - a[1])[0] ?? [0, 0]
+  return { vacant: (held.get(0) ?? 0) / cells, holder: km2 / cells >= 0.4 ? names[top - 1] : null }
+}
+const checks = [] // {year, id, a: Cliopatria km², b: basemap km², holder: who has the land in the other source}
+const visible = new Map() // year -> states drawn from historical-basemaps alone
+const covered = new Map() // basemap state -> how often each Cliopatria state holds its land
 for (const year of YEARS) {
   const active = rows.filter((r) => r.from <= year && r.to >= year)
-  const holders = [...new Set(active.map((r) => r.eid))]
-  const holderIndex = new Map(holders.map((id, i) => [id, i + 1]))
-  const owner = new Uint16Array(GRID_SIZE)
-  for (const r of active) eachCell(r.geometry, (c) => (owner[c] = holderIndex.get(r.eid)))
+  const basemapStates = dissolvedByYear.get(year).features.filter((f) => f.properties.kind === 's' && f.properties.eid !== '_minor')
+  const paint = (list, idOf) => {
+    const names = [...new Set(list.map(idOf))]
+    const index = new Map(names.map((id, i) => [id, i + 1]))
+    const owner = new Uint16Array(GRID_SIZE)
+    for (const x of list) eachCell(x.geometry, (c) => (owner[c] = index.get(idOf(x))))
+    return [owner, names]
+  }
+  const primaryGrid = paint(active, (r) => r.eid)
+  const secondGrid = paint(basemapStates, (f) => f.properties.eid)
   const primary = new Map()
   for (const r of active) primary.set(r.eid, (primary.get(r.eid) ?? 0) + r.km2)
+  // colonies one source draws apart and the other counts inside their empire are
+  // compared as part of it
   const second = new Map()
   const drawn = new Set()
-  for (const f of dissolvedByYear.get(year).features) {
-    const { eid, kind, km2 } = f.properties
-    if (kind !== 's' || eid === '_minor') continue
-    // colonies the primary source counts inside their empire are compared as part of it
-    const parent = curation.entities[eid]?.within
-    const as = !primary.has(eid) && parent && primary.has(parent) ? parent : eid
+  const holders = new Map()
+  for (const f of basemapStates) {
+    const { eid, km2 } = f.properties
+    let as = eid
+    while (!primary.has(as) && curation.entities[as]?.within) as = curation.entities[as].within
+    if (!primary.has(as)) as = eid
     second.set(as, (second.get(as) ?? 0) + km2)
     if (primary.has(eid)) continue
-    const held = new Map()
-    let cells = 0
-    eachCell(f.geometry, (c, row) => {
-      cells += cellArea[row]
-      held.set(owner[c], (held.get(owner[c]) ?? 0) + cellArea[row])
-    })
-    const vacant = cells ? (held.get(0) ?? 0) / cells : 1
+    const { vacant, holder } = topHolder(f.geometry, ...primaryGrid)
     if (vacant >= 0.5) drawn.add(eid)
-    const top = [...held].filter(([h]) => h).sort((a, b) => b[1] - a[1])[0]
-    if (top && top[1] / cells >= 0.5) {
-      const list = elsewhere.get(eid) ?? []
-      elsewhere.set(eid, list)
-      list.push([year, holders[top[0] - 1]])
+    holders.set(eid, holder)
+    if (holder) {
+      const seen = covered.get(eid) ?? new Map()
+      covered.set(eid, seen.set(holder, (seen.get(holder) ?? 0) + 1))
     }
   }
   visible.set(year, drawn)
-  if (primary.size)
-    for (const eid of new Set([...primary.keys(), ...second.keys()]))
-      checks.push([year, eid, Math.round(primary.get(eid) ?? 0), Math.round(second.get(eid) ?? 0)])
+  if (!primary.size) continue
+  for (const id of new Set([...primary.keys(), ...second.keys()])) {
+    const a = Math.round(primary.get(id) ?? 0)
+    const b = Math.round(second.get(id) ?? 0)
+    let holder = holders.get(id) ?? null
+    if (!b && a) {
+      const mine = active.filter((r) => r.eid === id).sort((x, y) => y.km2 - x.km2)[0]
+      holder = topHolder(mine.geometry, ...secondGrid).holder
+    }
+    checks.push({ year, id, a, b, holder: a && b ? null : holder })
+  }
 }
 log(`cross-checked ${checks.length} area figures`)
+
+// ---- which states get a ribbon band, in what order and colour ------------
+const familyOrder = new Map(curation.families.map((f) => [f.id, f.order]))
+const force = new Set(curation.forceStreams)
+const byStart = (a, b) => a.first - b.first || a.id.localeCompare(b.id)
+const curated = [...states.values()].filter((s) => curation.entities[s.id])
+const streams = curated
+  .filter((s) => force.has(s.id) || s.share >= STREAM_SHARE)
+  .sort((a, b) => familyOrder.get(a.family) - familyOrder.get(b.family) || byStart(a, b))
+for (const s of states.values())
+  if (!curation.entities[s.id] && s.share >= STREAM_SHARE)
+    failures.push(`${s.label} reaches ${(s.share * 100).toFixed(1)}% of state land: give it an entry in curation.json`)
+
+// curated states take a shade ladder within their family
+const colors = new Map()
+for (const fam of curation.families) {
+  const ids = Object.keys(curation.entities).filter((id) => curation.entities[id].family === fam.id)
+  const start = (id) => states.get(id)?.first ?? Math.min(...(basemap.get(id)?.perYear.keys() ?? [Infinity]))
+  ids.sort((a, b) => start(a) - start(b) || a.localeCompare(b)).forEach((id, i) => colors.set(id, shade(fam.color, i)))
+}
+const familyColor = new Map(curation.families.map((f) => [f.id, f.color]))
+const pick = (list, id) => list[hashStr(id) % list.length]
+const colorOf = (id, kind, family) =>
+  colors.get(id) ??
+  (kind === 'c' ? pick(curation.cultureTones, id)
+  : family ? shade(familyColor.get(family), 3 + (hashStr(id) % 6))
+  : pick(curation.neutrals, id))
+
+// ---- gaps: a band that stops and starts again must say why ---------------
+const gapsOf = (s) =>
+  s.spans.slice(1).map(([resume], i) => {
+    const from = nextYear(s.spans[i][1])
+    const to = resume === 1 ? -1 : resume - 1
+    const last = rows.filter((r) => r.eid === s.id && r.to === s.spans[i][1])
+    const mid = dates.filter((d) => d >= from && d <= to)
+    const at = mid[Math.floor(mid.length / 2)] ?? from
+    const land = new Map()
+    let cells = 0
+    const mark = new Uint8Array(GRID_SIZE)
+    for (const r of last) eachCell(r.geometry, (c, row) => { mark[c] = 1; cells += cellArea[row] })
+    for (const r of rows)
+      if (r.from <= at && r.to >= at) eachCell(r.geometry, (c, row) => { if (mark[c]) land.set(r.eid, (land.get(r.eid) ?? 0) + cellArea[row]) })
+    const [holder, km2] = [...land].sort((a, b) => b[1] - a[1])[0] ?? [null, 0]
+    const note = gapNotes.gaps[s.id]?.find((g) => g.from === from && g.to === to)
+    return { from, to, holder: cells && km2 / cells >= 0.4 ? holder : null, note: note?.why ?? null }
+  })
+const streamGaps = new Map()
+for (const s of streams) if (s.spans.length > 1) streamGaps.set(s.id, gapsOf(s))
+for (const [id, gaps] of streamGaps)
+  for (const g of gaps)
+    if (!g.holder && !g.note) failures.push(`${id} vanishes ${g.from}..${g.to}: explain it in gaps.json`)
+for (const [id, list] of Object.entries(gapNotes.gaps))
+  for (const g of list)
+    if (!streamGaps.get(id)?.some((x) => x.from === g.from && x.to === g.to)) failures.push(`gaps.json: ${id} ${g.from}..${g.to} is not a gap`)
+
+// ---- geometry ------------------------------------------------------------
+for (const dir of ['years', 'states', 'peoples']) fs.rmSync(path.join(OUT, dir), { recursive: true, force: true })
+const written = []
+const write = (name, data) => {
+  const file = path.join(OUT, name)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const text = typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data)
+  fs.writeFileSync(file, text)
+  written.push([name, fs.statSync(file).size])
+}
+const feature = (properties, geometry) => ({ type: 'Feature', properties, geometry })
+const roundPoint = (p) => (p ? p.map((v) => Math.round(v * 100) / 100) : [null, null])
+const asJson = (features) => JSON.stringify({ type: 'FeatureCollection', features })
+
+const coast = await buildCoast(
+  { type: 'FeatureCollection', features: dissolvedByYear.get(COAST_YEAR).features.filter((f) => f.geometry) },
+  rows.filter((r) => r.to >= LAST_YEAR),
+  msRun,
+  PEOPLES_SIMPLIFY,
+)
+write('land.json', coast.topo)
+log(`coastline: ${coast.islands} islands added from Cliopatria`)
+
+// all rows are simplified together, so a border shared over time stays one line
+const simplified = await msRun(`-i in.json -simplify ${STATES_SIMPLIFY} weighted keep-shapes -o out.json format=topojson no-quantization`, {
+  'in.json': asJson(rows.map((r, i) => feature({ i, a: r.from, b: r.to }, r.geometry))),
+})
+const anchors = await msRun('-i in.json -points inner -o out.json format=geojson', {
+  'in.json': asJson(rows.flatMap((r, i) => (r.km2 >= LABEL_MIN_KM2 ? [feature({ i }, r.geometry)] : []))),
+})
+const labelAt = new Map(JSON.parse(anchors['out.json']).features.map((f) => [f.properties.i, f.geometry?.coordinates]))
+log('borders simplified, label points placed')
+const eras = await Promise.all(
+  eraBounds(rows, dates, ERA_ROWS).map(async ([a, b]) => {
+    const from = dates[a]
+    const to = b + 1 < dates.length ? dates[b + 1] : LAST_YEAR + 1 // exclusive
+    const out = await msRun(`-i t.json -filter 'b >= ${from} && a < ${to}' -o out.json format=topojson no-quantization`, {
+      't.json': simplified['out.json'],
+    })
+    const packed = packEra(JSON.parse(out['out.json']), (i) => {
+      const r = rows[i]
+      return [r.polity.index, r.from, r.to, Math.round(r.km2), ...roundPoint(labelAt.get(i))]
+    })
+    return { from, to: to === LAST_YEAR + 1 ? LAST_YEAR : dates[b + 1] === 1 ? -1 : dates[b + 1] - 1, packed }
+  }),
+)
+for (const era of eras) write(`states/${era.from}.json`, era.packed)
+log(`${eras.length} eras of state borders`)
+
+await Promise.all(
+  YEARS.map(async (year) => {
+    const shown = dissolvedByYear.get(year).features.filter(
+      ({ properties: { eid, kind } }) => kind === 'c' || (kind === 's' && visible.get(year).has(eid)),
+    )
+    const out = await msRun(
+      `-i in.json -rename-layers world -simplify ${PEOPLES_SIMPLIFY} weighted keep-shapes -clean -points inner + name=labels -o world.json format=topojson no-quantization target=world -o labels.json format=geojson target=labels`,
+      { 'in.json': asJson(shown.map((f, i) => feature({ i }, f.geometry))) },
+    )
+    const at = new Map(JSON.parse(out['labels.json']).features.map((f) => [f.properties.i, f.geometry?.coordinates]))
+    write(`peoples/${year}.json`, packEra(JSON.parse(out['world.json']), (i) => {
+      const { eid, km2 } = shown[i].properties
+      return [eid, Math.round(km2), ...roundPoint(km2 >= LABEL_MIN_KM2 ? at.get(i) : null)]
+    }))
+  }),
+)
+log(`${YEARS.length} maps of peoples and cultures`)
+
+// ---- tables --------------------------------------------------------------
+/** run-length pairs over the date list: [first, last, km², …] for non-zero runs */
+const runs = (values) => {
+  const out = []
+  for (let i = 0; i < values.length; i++) {
+    const v = Math.round(values[i])
+    if (!v) continue
+    const n = out.length
+    if (n && out[n - 1] === v && out[n - 2] === i - 1) out[n - 2] = i
+    else out.push(i, i, v)
+  }
+  return out
+}
+const streamIds = new Set(streams.map((s) => s.id))
+const other = new Float64Array(dates.length)
+for (const s of states.values()) if (!streamIds.has(s.id)) s.km2.forEach((v, d) => (other[d] += v))
+const byId = [...states.values()].sort((a, b) => a.id.localeCompare(b.id))
+
+// old shared links: names the basemap spelled out that now live inside a state
+Object.assign(redirects, { 'z-bahamas': 'caribbean', 'egypt-khedivate': 'egypt' })
+for (const [from, to] of Object.entries(redirects)) if (states.has(from) || !(states.has(to) || basemap.has(to))) delete redirects[from]
+
+write('timeline.json', {
+  dates,
+  mapOnly: YEARS.filter((y) => y < dates[0]),
+  peoples: YEARS,
+  last: LAST_YEAR,
+  stateArea: [...stateArea].map(Math.round),
+  families: curation.families,
+  streams: [...streams.map((s) => s.id), '_other'],
+  series: { ...Object.fromEntries(byId.map((s) => [s.id, runs(s.km2)])), _other: runs(other) },
+  eras: eras.map(({ from, to }) => [from, to]),
+  gaps: Object.fromEntries([...streamGaps].map(([id, list]) => [id, list.map((g) => [g.from, g.to, g.holder, g.note])])),
+  redirects,
+})
+
+const mostOften = (seen) => [...(seen ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0]
+const entities = {}
+const describe = (id, kind, label, family) => ({
+  n: label,
+  k: kind,
+  c: colorOf(id, kind, family),
+  ...(curation.shortNames[id] ? { s: curation.shortNames[id] } : {}),
+  ...(family ? { f: family } : {}),
+})
+for (const s of byId) {
+  const only = s.members.size === 1 ? [...s.members][0] : null
+  const wiki = curation.entities[s.id]?.wiki ?? only?.wiki
+  entities[s.id] = {
+    ...describe(s.id, 's', s.label, s.family),
+    ...(wiki ? { w: wiki } : {}),
+    spans: s.spans,
+    peak: Math.round(s.peak),
+    peakYear: s.peakYear,
+  }
+}
+for (const b of [...basemap.values()].sort((x, y) => x.id.localeCompare(y.id))) {
+  if (b.kind === 'u' || b.id === '_minor') continue
+  const years = [...b.perYear.keys()].filter((y) => b.kind === 'c' || visible.get(y).has(b.id))
+  const mine = entities[b.id]
+  if (mine) {
+    if (years.length) mine.maps = years
+    continue
+  }
+  const cur = curation.entities[b.id]
+  entities[b.id] = {
+    ...describe(b.id, b.kind, cur?.label ?? b.label, cur?.family),
+    ...(cur?.wiki ? { w: cur.wiki } : {}),
+    // never drawn in its own right: links to it open the state that holds its land
+    ...(years.length ? { maps: years } : { in: cur?.within ?? mostOften(covered.get(b.id)) }),
+    peak: Math.round(Math.max(...b.perYear.values())),
+  }
+}
+entities._other = { n: 'Other states', s: 'Other states', k: 's', c: '#b9a88a', spans: [], peak: 0 }
+for (const [id, e] of Object.entries(curation.entities))
+  if (!entities[id] && !redirects[id]) failures.push(`curated state ${id} (${e.label}) is in neither source`)
+write('entities.json', entities)
+
+write('polities.json', polityList.map((p) => [p.name === p.label ? 0 : p.name, p.label, p.eid, p.wiki && p.wiki !== p.label ? p.wiki : 0, p.part ?? 0, p.spans.flat(), Math.round(p.peak)]))
+
+const checkYears = [...new Set(checks.map((c) => c.year))]
+const figures = {}
+for (const c of checks) (figures[c.id] ??= []).push([checkYears.indexOf(c.year), c.a, c.b, ...(c.holder ? [c.holder] : [])])
+write('disputes.json', { years: checkYears, ratio: AGREE_RATIO, figures })
+
+// cities: dataset places with a founding date, plus curated capitals
+const places = readJson(SRC, 'places.geojson').features.flatMap(({ properties: p, geometry }) =>
+  p?.inhabitedSince == null || !geometry ? [] : [{
+    n: norm(p.name),
+    x: Math.round(geometry.coordinates[0] * 100) / 100,
+    y: Math.round(geometry.coordinates[1] * 100) / 100,
+    f: p.inhabitedSince,
+    ...(p.inhabitedUntil != null ? { t: p.inhabitedUntil } : {}),
+    ...(p['wiki.en'] || p.wikipedia ? { w: (p['wiki.en'] || p.wikipedia).replace(/^en:/, '') } : {}),
+  }],
+)
+const known = new Set(places.map((p) => key(p.n)))
+places.push(...curation.extraPlaces.filter((p) => !known.has(key(p.n))))
+write('places.json', places.sort((a, b) => a.f - b.f))
+
+// ---- report --------------------------------------------------------------
+const total = written.reduce((sum, [, size]) => sum + size, 0)
+const kb = (n) => `${Math.round(n / 1024)} KB`
+for (const prefix of ['states/', 'peoples/', '']) {
+  const files = written.filter(([n]) => (prefix ? n.startsWith(prefix) : !n.includes('/')))
+  log(`${prefix || 'tables'}: ${kb(files.reduce((s, [, z]) => s + z, 0))}, largest ${files.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, z]) => `${n} ${kb(z)}`).join(', ')}`)
+}
+log(`${streams.length} ribbon bands; total ${(total / 1048576).toFixed(2)} MB`)
+for (const [name, size] of written) if (size > FILE_BUDGET_KB * 1024) failures.push(`${name} is ${kb(size)}, over ${FILE_BUDGET_KB} KB`)
+if (total > TOTAL_BUDGET_MB * 1048576) failures.push(`map data is ${(total / 1048576).toFixed(1)} MB, over ${TOTAL_BUDGET_MB} MB`)
 if (args.includes('--debug'))
-  fs.writeFileSync(argVal('--debug', 'debug.json'), JSON.stringify({ dates, stateArea: [...stateArea], checks, elsewhere: [...elsewhere], states: [...states.values()].map((s) => ({ ...s, km2: [...s.km2], members: [...s.members].map((p) => p.name) })), basemap: [...basemap.values()].filter((b) => b.kind === 's').map((b) => ({ id: b.id, n: b.label, y: [...b.perYear] })) }))
+  fs.writeFileSync(argVal('--debug', 'debug.json'), JSON.stringify({ dates, stateArea: [...stateArea], checks, states: byId.map((s) => ({ ...s, km2: [...s.km2], members: [...s.members].map((p) => p.name) })) }))
+if (failures.length) {
+  console.error(`\nCHECK FAILED\n  ${failures.join('\n  ')}`)
+  process.exit(1)
+}
+console.log('\nAll checks passed.')
