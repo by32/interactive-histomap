@@ -129,8 +129,13 @@ export function auditFilm(fps = 24, chapters: readonly [number, number] = [0, FI
       let dragged = 0
       for (let i = 0; i < f.s.length; i++) {
         if (f.s[i] < .99 || p.s[i] < .99) continue
-        // a body lies still, and rolls over neither forward nor back
-        if (f.down[i] > 0) { if (p.down[i] > 0 && Math.hypot(f.x[i] - p.x[i], f.z[i] - p.z[i]) > .002) dragged++; continue }
+        // a body lies still: it neither slides nor swings about nor gets up again
+        if (f.down[i] > 0 || p.down[i] > 0) {
+          const slid = Math.hypot(f.x[i] - p.x[i], f.z[i] - p.z[i]) > .002
+          const swung = f.fx[i] * p.fx[i] + f.fz[i] * p.fz[i] < Math.cos(.01)
+          if (p.down[i] > 0 && (slid || swung || f.down[i] < p.down[i] - 1e-4)) dragged++
+          continue
+        }
         const vx = (f.x[i] - p.x[i]) / dt, vz = (f.z[i] - p.z[i]) / dt
         v[i * 2] = vx; v[i * 2 + 1] = vz
         if (before && !Number.isNaN(before[i * 2])) r.accel = Math.max(r.accel, Math.hypot(vx - before[i * 2], vz - before[i * 2 + 1]) / dt)
@@ -223,7 +228,7 @@ export function auditFilm(fps = 24, chapters: readonly [number, number] = [0, FI
     if (r.growing) failures.push(`${name}: ${r.growing} figures grow out of or sink into the ground`)
     if (r.sea) failures.push(`${name}: ${r.sea} figures stand in the sea`)
     if (r.overlaps) failures.push(`${name}: ${r.overlaps} figures stand inside another group`)
-    if (r.dragged) failures.push(`${name}: ${r.dragged} fallen men are dragged along`)
+    if (r.dragged) failures.push(`${name}: ${r.dragged} fallen men are dragged, turned or raised`)
     if (r.broken) failures.push(`${name}: ${r.broken} figures have a place or pose that is not a number`)
     if (r.crowded) failures.push(`${name}: ${r.crowded} figures stand closer than ${LIMITS.crowding} m to a comrade`)
   }

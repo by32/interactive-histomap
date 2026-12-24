@@ -104,8 +104,9 @@ the skin they cover, and ray-casts ambient occlusion into the vertex colours.
 formation at two levels of detail (at most 2,400 and 500 triangles). Dress is naturalistic and
 varies from man to man; a formation shows in one muted accent (the shield's blazon, the tiara,
 the robe's borders), which the legend uses as its key. The Persian and Median levies wear
-tunics and trousers of many colours (Herodotus 7.61-62): the models mark dyed cloth with a
-negative `metal`, and the page and Blender pick each man's dye the same way. The models carry the page's vertex rig
+tunics of many colours (Herodotus 7.61-62), over trousers whose colours are our own choice: the
+models mark dyed cloth with a negative `metal`, and the page and Blender pick each man's dye the
+same way. The models carry the page's vertex rig
 (`src/thermopylae/soldier.ts`): `gait` groups for legs, arms, shield, spear and sword, a
 `metal` and a `weight` value per vertex (soft shoulders and hips), and the body's joints, which
 replace the rig's pivots when the models load. The primitive figures remain as a fallback until

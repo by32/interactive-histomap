@@ -361,6 +361,8 @@ interface Army {
   shade: THREE.InstancedMesh
   from: Layout
   to: Layout
+  /** how each man stood when the walkthrough's step began: four numbers a man, as battlePose gives */
+  stance: Float32Array
   seed: number
   /** progress of the current film move, eased */
   k: number
@@ -432,7 +434,7 @@ export class Armies {
       shade.boundingSphere = mesh.boundingSphere
       shade.renderOrder = 3
       this.shades.add(shade)
-      this.armies.push({ def, mesh, shade, from: hidden, to: hidden, seed, k: 1, detail, matrices })
+      this.armies.push({ def, mesh, shade, from: hidden, to: hidden, stance: new Float32Array(def.count * 4), seed, k: 1, detail, matrices })
       this.root.add(mesh)
     })
     this.apply()
@@ -474,6 +476,7 @@ export class Armies {
     for (const a of this.armies) {
       // start from where the figures currently stand
       a.from = this.snapshot(a)
+      a.stance.set(a.mesh.geometry.getAttribute('battle').array)
       a.to = layoutFor(a.def, units[a.def.id] ?? { kind: 'hidden' }, a.seed)
     }
     this.progress = snap ? 1 : 0
@@ -682,7 +685,7 @@ export class Armies {
     const pos = new THREE.Vector3()
     const scl = new THREE.Vector3()
     const up = new THREE.Vector3(0, 1, 0)
-    const pose = new THREE.Vector4()
+    const pose = new THREE.Vector4(), stance = new THREE.Vector4()
     const lo = new THREE.Vector3(), hi = new THREE.Vector3(), normal = new THREE.Vector3()
     const lie = new THREE.Quaternion(), slope = new THREE.Quaternion()
     for (const [ai, a] of this.armies.entries()) {
@@ -712,8 +715,12 @@ export class Armies {
         const stood = this.filmProgress === null ? now : standsAt(now, a.def.id, i)
         const heading = stood === now ? this.place(from, to, k, i, pos) : this.placeAt(ai, i, stood, pos)
         if (this.filmProgress !== null) battlePose(now, a.def.id, i, pos.x, pose)
-        else if (this.moment !== null) battlePose(this.moment, a.def.id, i, pos.x, pose).multiplyScalar(k)
-        else pose.set(0, 0, 0, 0)
+        else {
+          if (this.moment !== null) battlePose(this.moment, a.def.id, i, pos.x, pose)
+          else pose.set(0, 0, 0, 0)
+          // eased from the last step's stance; an army that comes into being is already in its new one, and one that goes keeps its old
+          if (from.visible) pose.lerp(stance.fromArray(a.stance, i * 4), to.visible ? 1 - k : 1)
+        }
         battle.setXYZW(i,pose.x,pose.y,pose.z,pose.w)
         const o = i * 4
         const moving = this.filmProgress !== null ? Math.hypot(to.data[o]-from.data[o],to.data[o+2]-from.data[o+2])>.1 : (k < 1 || Boolean(to.march))

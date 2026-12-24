@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { flowingWater, nightSky, focusLight, naturalHaze } from './atmosphere'
 import { CLOUD_DRIFT } from './clouds'
+import { smallDevice } from './device'
 import { Effects } from './effects'
 import { GRADE } from './grade'
 import { frugalGround, loadGround } from './ground'
@@ -51,7 +52,8 @@ const canvas = $<HTMLCanvasElement>('#scene')
 let gpu: THREE.WebGLRenderer | null = null
 try { gpu = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) } catch { /* The relief atlas keeps the story usable on devices without WebGL. */ }
 const renderer = gpu ?? new AtlasRenderer(canvas)
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 760 ? 1.35 : 1.75))
+const SHARPNESS = Math.min(window.devicePixelRatio, window.innerWidth < 760 ? 1.35 : 1.75)
+renderer.setPixelRatio(SHARPNESS)
 renderer.outputColorSpace = THREE.SRGBColorSpace
 // the film's own response (Blender's AgX), so the page and the render agree
 renderer.toneMapping = THREE.AgXToneMapping
@@ -93,8 +95,9 @@ const hemi = new THREE.HemisphereLight(0xbcd6ee, 0x6b6046, 0.75)
 const ambient = new THREE.AmbientLight(0xffffff, 0.3)
 const WHITE = new THREE.Color(0xffffff)
 sun.castShadow = true
-const smallScreen = Math.max(screen.width, screen.height) * devicePixelRatio < 1600
-sun.shadow.mapSize.setScalar(smallScreen || !gpu || gpu.capabilities.maxTextureSize < 8192 ? 2048 : 4096)
+const small = smallDevice()
+const SHADOW_TEXELS = small || !gpu || gpu.capabilities.maxTextureSize < 8192 ? 2048 : 4096
+sun.shadow.mapSize.setScalar(SHADOW_TEXELS)
 sun.shadow.radius = 2
 scene.add(sun, sun.target, fill, hemi, ambient)
 
@@ -130,7 +133,7 @@ scene.add(scenery.root)
 document.body.dataset.scenery = 'loading'
 if (gpu) {
   const base = `${import.meta.env.BASE_URL}thermopylae/scenery/`
-  Promise.all([loadGround(base, Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, smallScreen)])
+  Promise.all([loadGround(base, Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(base, small)])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -575,6 +578,7 @@ function renderFilm(force = false) {
 
 function enterFilm(time = 0, play = true) {
   if (!filmActive) previousTopography = modern
+  tryAgain()
   if (!filmPrepared) {
     armies.prepareFilm(UNIT_KEYS)
     filmPrepared = true
@@ -606,6 +610,7 @@ function enterFilm(time = 0, play = true) {
 }
 
 function exitFilm() {
+  tryAgain()
   const stage = FILM_CHAPTERS[Math.max(0, filmChapter)].stage
   filmActive = false
   film.playing = false
@@ -642,7 +647,7 @@ function toggleFilm() {
 $('#watch-film').addEventListener('click', () => { enterFilm(); playFilmBtn.focus({ preventScroll: true }) })
 $('#exit-film').addEventListener('click', exitFilm)
 playFilmBtn.addEventListener('click', toggleFilm)
-function replayFilm() { followCamera = !reducedMotion.matches; film.seek(0); film.play(); renderFilm(true) }
+function replayFilm() { tryAgain(); followCamera = !reducedMotion.matches; film.seek(0); film.play(); renderFilm(true) }
 setupRenderedFilm(() => film.time, () => { film.playing = false; renderFilm(true) })
 $('#film-follow').addEventListener('click', () => { followCamera = !followCamera; renderFilm(true) })
 $('#film-speed').addEventListener('change', (event) => { film.speed = Number((event.target as HTMLSelectElement).value) })
@@ -685,17 +690,35 @@ function easeOff() {
   if (ratio <= 1 && !scenery.frugal) {
     scenery.frugal = true
     frugalGround.value = 1
-    sun.shadow.mapSize.setScalar(1024)
-    sun.shadow.map?.dispose()
-    sun.shadow.map = null
+    shadowTexels(1024)
   } else if (ratio > 0.5) {
     renderer.setPixelRatio(Math.max(ratio > 1 ? 1 : 0.5, ratio - 0.25))
     composer!.setPixelRatio(renderer.getPixelRatio())
   } else return
   document.body.dataset.eased = String(Number(document.body.dataset.eased ?? 0) + 1)
 }
+/** The whole picture once more, when the viewer starts something new: the machine
+ * may only have been busy. One that falls behind again has had its chance. */
+function tryAgain() {
+  pace.restart()
+  if (!gpu || inSoftware || secondChance || !document.body.dataset.eased) return
+  secondChance = true
+  scenery.frugal = false
+  frugalGround.value = 0
+  renderer.setPixelRatio(SHARPNESS)
+  composer!.setPixelRatio(SHARPNESS)
+  shadowTexels(SHADOW_TEXELS)
+  delete document.body.dataset.eased
+}
+let secondChance = false
+function shadowTexels(n: number) {
+  sun.shadow.mapSize.setScalar(n)
+  sun.shadow.map?.dispose()
+  sun.shadow.map = null
+}
 // `q=full` holds the whole picture however slow the machine: the review clips are recorded with it
 const holdQuality = new URLSearchParams(location.hash.slice(1)).get('q') === 'full'
+scenery.atOnce = holdQuality
 const pace = new Pace()
 document.addEventListener('visibilitychange', () => pace.restart())
 /** a browser without a graphics card draws every pixel on the processor */
@@ -703,7 +726,8 @@ function drawnInSoftware() {
   const gl = gpu!.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info')
   return /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
 }
-if (gpu && !holdQuality && drawnInSoftware()) while (renderer.getPixelRatio() > 0.5) easeOff()
+const inSoftware = Boolean(gpu) && drawnInSoftware()
+if (gpu && !holdQuality && inSoftware) while (renderer.getPixelRatio() > 0.5) easeOff()
 
 function frame() {
   timer.update()
@@ -766,7 +790,8 @@ function frame() {
     scenery.time = time
     scenery.update(camera.position, controls.target)
     // the volley in the air as the step opens comes down, and stays where it lands
-    if (!filmActive) battleEffects.sample((STAGES[current]?.moment ?? 0) + armies.sinceArrival, armies.settled && STAGES[current]?.moment !== undefined, camera.position)
+    const moment = STAGES[current]?.moment
+    if (!filmActive) battleEffects.sample(Math.min((moment ?? 0) + armies.sinceArrival, FILM_DURATION), moment !== undefined, camera.position)
     effects.sample({
       time, film: filmActive, scene: `${current}${armies.settled}`, eye: camera.position, target: controls.target, fires: lightNow.fires,
       pixel: 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight,

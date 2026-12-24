@@ -4,6 +4,7 @@ import { coverAt } from './ground'
 import { FilmCamera } from './film-camera'
 import { FILM_DURATION } from './timeline'
 import { anopaea } from './units'
+import { atOnce } from './device'
 
 /**
  * Where every tree, shrub, stone and tuft of grass stands. Pure data from fixed
@@ -80,7 +81,8 @@ const cellOf = (x: number, z: number) => Math.floor(x / CELL) * 65536 + Math.flo
 let trackside: Set<number> | null = null
 
 /** the oak wood on the mountain and the scattered trees below it */
-export function trees(): Scatter {
+export const trees = () => atOnce(plantTrees())
+export function* plantTrees(): Generator<void, Scatter> {
   const rnd = mulberry(4242)
   const out = new Placer()
   const lines = sightlines()
@@ -92,6 +94,7 @@ export function trees(): Scatter {
   }
   let placed = 0
   for (let k = 0; k < 126000 && placed < 4400; k++) {
+    if (k % 400 === 0) yield
     const x = EXTENT.xMin + rnd() * (EXTENT.xMax - EXTENT.xMin)
     const z = -400 + rnd() * (EXTENT.zMax + 400)
     const y = heightAt(x, z)
@@ -106,6 +109,7 @@ export function trees(): Scatter {
   }
   // wild olive and oak at the foot of the slope, never out where men stand
   for (let k = 0; k < 3400; k++) {
+    if (k % 400 === 0) yield
     const x = -2700 + rnd() * 5300
     const z = cliffFoot(x) + 6 + rnd() ** 1.6 * 260
     const y = heightAt(x, z)
@@ -118,12 +122,14 @@ export function trees(): Scatter {
 }
 
 /** maquis on the slopes and at the edges of the strip */
-export function shrubs(): Scatter {
+export const shrubs = () => atOnce(plantShrubs())
+export function* plantShrubs(): Generator<void, Scatter> {
   const rnd = mulberry(733)
   const out = new Placer()
   const lines = sightlines()
   let placed = 0
   for (let k = 0; k < 60000 && placed < 11000; k++) {
+    if (k % 400 === 0) yield
     const x = -2900 + rnd() * 5700
     const d = -9 + rnd() ** 1.7 * 520
     const z = cliffFoot(x) + d
@@ -144,7 +150,8 @@ export function shrubs(): Scatter {
 const ROCKS = 5
 /** Stones on the strip, shingle at the waterline and talus under the crags.
  * Where men stand and march they are small enough to step over. */
-export function stones(): Scatter {
+export const stones = () => atOnce(plantStones())
+export function* plantStones(): Generator<void, Scatter> {
   const rnd = mulberry(115)
   const out = new Placer()
   const drop = (x: number, z: number, size: number) => {
@@ -163,6 +170,7 @@ export function stones(): Scatter {
     drop(x, shoreline(x) - 3 + rnd() ** 2 * 4, 0.25 + rnd() ** 3 * 1.5)
   }
   for (let k = 0; k < 5200; k++) {
+    if (k % 400 === 0) yield
     const x = rnd() < 0.45 ? -480 + rnd() * 980 : -2700 + rnd() * 5300
     const d = -1.5 + rnd() ** 1.8 * 120
     drop(x, cliffFoot(x) + d, (0.3 + rnd() ** 4 * 3.4) * (d < 3 ? 0.6 : 1))
@@ -172,25 +180,27 @@ export function stones(): Scatter {
 
 /* ---------- grass: far too much to draw at once, so it is planted by the tile ---------- */
 export const GRASS_TILE = 12
-/** tufts within `radius` metres of (x, z), the same ones every time */
-export function grassAround(x: number, z: number, radius: number, limit = Infinity): Scatter {
-  const out = new Placer()
+/** the tiles that reach within `radius` metres of (x, z), nearest first */
+export function grassTiles(x: number, z: number, radius: number): [number, number][] {
   const lo = [Math.floor((x - radius) / GRASS_TILE), Math.floor((z - radius) / GRASS_TILE)]
   const hi = [Math.floor((x + radius) / GRASS_TILE), Math.floor((z + radius) / GRASS_TILE)]
-  let n = 0
+  const tiles: [number, number, number][] = []
   for (let tx = lo[0]; tx <= hi[0]; tx++) for (let tz = lo[1]; tz <= hi[1]; tz++) {
-    const cx = (tx + 0.5) * GRASS_TILE, cz = (tz + 0.5) * GRASS_TILE
-    if (Math.hypot(cx - x, cz - z) > radius + GRASS_TILE) continue
-    n += plantTile(out, tx, tz)
-    if (n > limit) return out.done()
+    const away = Math.hypot((tx + 0.5) * GRASS_TILE - x, (tz + 0.5) * GRASS_TILE - z)
+    if (away <= radius + GRASS_TILE) tiles.push([tx, tz, away])
   }
-  return out.done()
+  return tiles.sort((a, b) => a[2] - b[2]).map(([tx, tz]) => [tx, tz])
+}
+/** one tile's tufts, the same ones every time */
+export function grassOf(tx: number, tz: number): Float32Array {
+  const out = new Placer()
+  plantTile(out, tx, tz)
+  return out.done().grass1 ?? new Float32Array()
 }
 
 const cover = { rock: 0, dirt: 0 }
 function plantTile(out: Placer, tx: number, tz: number) {
   const rnd = mulberry(Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663))
-  let n = 0
   for (let k = 0; k < 90; k++) {
     const x = (tx + rnd()) * GRASS_TILE, z = (tz + rnd()) * GRASS_TILE
     const pick = rnd(), turn = rnd() * Math.PI * 2, size = rnd(), kind = rnd()
@@ -204,9 +214,7 @@ function plantTile(out: Placer, tx: number, tz: number) {
     // the men are drawn larger than life, and the grass with them
     const s = 0.8 + size * size * 0.95
     out.put('grass1', x, y - 0.03, z, turn, s, s * (0.75 + kind * 0.5), s)
-    n++
   }
-  return n
 }
 
 /** every tuft a stretch of the film can see close by, for Blender */

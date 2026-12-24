@@ -83,14 +83,15 @@ test('the walkthrough steps through its scenes', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('the Blender assets load: soldiers, baked terrain, stills and the rendered film', async ({ page }) => {
+test('the Blender assets load: soldiers, baked terrain, scenery, stills and the rendered film', async ({ page }) => {
   // loads the GLB and both terrain textures into software WebGL: give it room
-  test.setTimeout(240_000)
+  test.setTimeout(360_000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('thermopylae.html#s=3')
   await expect(page.locator('body')).toHaveAttribute('data-soldiers', 'blender', { timeout: 30_000 })
   await expect(page.locator('body')).toHaveAttribute('data-terrain', 'baked', { timeout: 60_000 })
+  await expect(page.locator('body')).toHaveAttribute('data-scenery', 'ready', { timeout: 120_000 })
   // a still exists for this step: it is either waiting for the view to settle or shown
   await expect(page.locator('body')).toHaveAttribute('data-still', /waiting|shown|none/, { timeout: 30_000 })
   // the cinematic switch in the Options menu turns stills off and back on
