@@ -48,6 +48,9 @@ const arg = (name: string, fallback?: string) => {
 const OUT = arg('out', '.cache/thermopylae/scene')!
 const FPS = Number(arg('fps', '24'))
 const STILL_T = STILL_SECONDS
+/** how many rows of pixels the film and the stills are drawn in (film.py, stills.py): how far apart torches must be to tell them apart */
+const FILM_ROWS = 720, STILL_ROWS = 810
+const pixelOf = (rows: number) => 2 * Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)) / rows
 
 mkdirSync(OUT, { recursive: true })
 const write = (name: string, data: Float32Array | Uint32Array) => {
@@ -63,6 +66,8 @@ interface MeshEntry {
   pos: string
   idx?: string
   col?: string
+  /** opacity by point, where a mesh fades at its edges */
+  alpha?: string
   color: number[]
   opacity: number
   emissive?: number[]
@@ -84,7 +89,12 @@ function meshEntries(root: THREE.Object3D, prefix: string): MeshEntry[] {
       opacity: mat.transparent ? mat.opacity : 1,
     }
     if (g.index) entry.idx = write(`${name}.idx.u32`, Uint32Array.from(g.index.array))
-    if (g.attributes.color) entry.col = write(`${name}.col.f32`, Float32Array.from(g.attributes.color.array))
+    const shade = g.attributes.color
+    if (shade) {
+      const points = Array.from({ length: shade.count }, (_, i) => i)
+      entry.col = write(`${name}.col.f32`, Float32Array.from(points.flatMap((i) => [shade.getX(i), shade.getY(i), shade.getZ(i)])))
+      if (shade.itemSize > 3) entry.alpha = write(`${name}.alpha.f32`, Float32Array.from(points, (i) => shade.getW(i)))
+    }
     if (mat.emissive && mat.emissiveIntensity > 0 && mat.emissive.getHex() !== 0)
       entry.emissive = lin(mat.emissive.clone().multiplyScalar(mat.emissiveIntensity))
     out.push(entry)
@@ -411,7 +421,7 @@ scene.stages = STAGES.map((stage, i) => {
   armies.update(STILL_T)
   eye.fromArray(resolve(stage.camera.pos)); target3.fromArray(resolve(stage.camera.target))
   effects.sample((stage.moment ?? 0) + STILL_T, stage.moment !== undefined, eye)
-  air.sample({ time: STILL_T, film: false, scene: stage.id, eye, target: target3, fires: LIGHTS[stage.light].fires })
+  air.sample({ time: STILL_T, film: false, scene: stage.id, eye, target: target3, fires: LIGHTS[stage.light].fires, pixel: pixelOf(STILL_ROWS) })
   const { puffs, flames, arrows } = airState(air, effects)
   const state = new Float32Array(TOTAL_FIGURES * ARMY_STRIDE)
   armyState(armies, state)
@@ -479,7 +489,7 @@ if (range) {
     armyState(armies, army, k * TOTAL_FIGURES * ARMY_STRIDE)
     const light = interval(LIGHT_KEYS, t)
     filmLight(t, lightNow)
-    air.sample({ time: t, film: true, scene: '', eye, target: target3, fires: lightNow.fires })
+    air.sample({ time: t, film: true, scene: '', eye, target: target3, fires: lightNow.fires, pixel: pixelOf(FILM_ROWS) })
     const state = airState(air, effects)
     reels.puffs.add(state.puffs); reels.flames.add(state.flames); reels.arrows.add(state.arrows)
     perFrame.push({

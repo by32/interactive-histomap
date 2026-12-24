@@ -282,7 +282,7 @@ export const STAGES: Stage[] = [
     title: 'The Phocians are surprised',
     text:
       'Near the summit, in the still air before sunrise, the Phocians hear the tread of thousands of feet on fallen oak leaves. They arm too late. Hydarnes at first fears they are Spartans; Ephialtes tells him otherwise, and the Persians shower them with arrows. The Phocians withdraw to a hilltop and brace themselves to die — but the Immortals ignore them and hurry on downhill. Behind them, lookouts are already running down toward the Greek camp.',
-    camera: { pos: [-200, 1900, 300], target: [400, 1450, 15] },
+    camera: { pos: [-200, 1900, 300], target: [322, 1362, 15] },
     light: 'dawn',
     path: true,
     units: {

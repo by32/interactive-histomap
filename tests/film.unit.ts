@@ -3,8 +3,9 @@ import * as THREE from 'three'
 import { FilmClock, clampTime, FILM_DURATION } from '../src/thermopylae/timeline'
 import { UNIT_KEYS, FILM_CHAPTERS } from '../src/thermopylae/film'
 import { FilmCamera } from '../src/thermopylae/film-camera'
-import { Armies, pathAt } from '../src/thermopylae/units'
-import { heightAt, cliffFoot, shoreline } from '../src/thermopylae/terrain'
+import { Armies, anopaea, pathAt } from '../src/thermopylae/units'
+import { shrubs, trees, type Scatter } from '../src/thermopylae/scatter'
+import { heightAt, drawnHeight, cliffFoot, shoreline } from '../src/thermopylae/terrain'
 import { BattleEffects, battlePose } from '../src/thermopylae/battle'
 import { STAGES } from '../src/thermopylae/script'
 import { buildPath, buildSprings, buildTerrain, clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
@@ -96,6 +97,32 @@ test('each army is culled only when every one of its figures is out of view', ()
   }
 })
 
+test('the ground under a point is the very mesh that is drawn', () => {
+  // the terrain's own triangles against drawnHeight, at points inside them
+  const mesh = buildTerrain()
+  const p = mesh.geometry.getAttribute('position'), index = mesh.geometry.index!
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+  let worst = 0
+  for (let t = 0; t < index.count; t += 3 * 997) {
+    a.fromBufferAttribute(p, index.getX(t)); b.fromBufferAttribute(p, index.getX(t + 1)); c.fromBufferAttribute(p, index.getX(t + 2))
+    a.multiplyScalar(.5).addScaledVector(b, .3).addScaledVector(c, .2)
+    worst = Math.max(worst, Math.abs(a.y - drawnHeight(a.x, a.z)))
+  }
+  expect(worst).toBeLessThan(.02)
+})
+
+test('nothing grows in the way of the column on the mountain', () => {
+  const near = (planted: Scatter, clear: number) => {
+    let hits = 0
+    for (const m of Object.values(planted)) for (let i = 0; i < m.length; i += 16) {
+      if (anopaea.points.some((q) => (q.x - m[i + 12]) ** 2 + (q.z - m[i + 14]) ** 2 < clear * clear)) hits++
+    }
+    return hits
+  }
+  expect(near(trees(), 5.5)).toBe(0)
+  expect(near(shrubs(), 2.5)).toBe(0)
+})
+
 test('the hot springs lie on the ground: no pool floats over it or cuts through legs', () => {
   const springs = buildSprings()
   const v = new THREE.Vector3()
@@ -104,7 +131,7 @@ test('the hot springs lie on the ground: no pool floats over it or cuts through 
     const p = pool.geometry.getAttribute('position')
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(pool.matrixWorld)
-      expect(Math.abs(v.y - heightAt(v.x, v.z)), `pool vertex ${i}`).toBeLessThan(.05)
+      expect(Math.abs(v.y - drawnHeight(v.x, v.z)), `pool vertex ${i}`).toBeLessThan(.05)
     }
     expect((pool.material as THREE.Material).depthWrite).toBe(false)
   }
@@ -126,7 +153,7 @@ test('the Anopaea track lies on the ground the column walks, never across the ho
   const path = buildPath()
   const p = path.geometry.getAttribute('position')
   let worst = 0
-  for (let i = 0; i < p.count; i++) worst = Math.max(worst, Math.abs(p.getY(i) - heightAt(p.getX(i), p.getZ(i))))
+  for (let i = 0; i < p.count; i++) worst = Math.max(worst, Math.abs(p.getY(i) - drawnHeight(p.getX(i), p.getZ(i))))
   expect(worst).toBeLessThan(.3)
   expect((path.material as THREE.Material).depthWrite).toBe(false)
 })
@@ -189,7 +216,7 @@ test('marchers remain on their routes and ground throughout the sequence', () =>
     for (let i = 0; i < immortals.count; i += 101) {
       immortals.getMatrixAt(i, matrix)
       position.setFromMatrixPosition(matrix)
-      expect(Math.abs(position.y - heightAt(position.x, position.z))).toBeLessThan(0.1)
+      expect(Math.abs(position.y - drawnHeight(position.x, position.z))).toBeLessThan(0.1)
       expect(Math.min(...landmarks.map((p) => Math.hypot(p.x - position.x, p.z - position.z)))).toBeLessThan(15)
     }
     if (second < 96) continue
@@ -198,7 +225,7 @@ test('marchers remain on their routes and ground throughout the sequence', () =>
       position.setFromMatrixPosition(matrix)
       expect(position.z).toBeGreaterThan(shoreline(position.x))
       expect(position.z).toBeLessThan(cliffFoot(position.x))
-      expect(Math.abs(position.y - heightAt(position.x, position.z))).toBeLessThan(0.1)
+      expect(Math.abs(position.y - drawnHeight(position.x, position.z))).toBeLessThan(0.1)
     }
   }
 })

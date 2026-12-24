@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { GroupDef } from './script'
+import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
 
 // Forms follow late-Archaic Greek equipment and Herodotus 7.61 for Persian
 // dress. These primitive figures show until the Blender models load.
@@ -186,7 +187,7 @@ const RIG_GLSL = `
       attribute vec4 battle;
       varying float vMetal;
       varying vec3 vTint;
-      varying float vTorch;
+      varying float vTorch;${GLSL_FIRELIGHT}
       uniform float marchTime;
       // added to every man's stride phase: a clock where the phase is not the ground covered
       uniform float strideClock;
@@ -288,10 +289,15 @@ function rigShader(vertex: string, shadow = false) {
         vec3 dyes[${DYES.length}] = ${GLSL_DYES};
         if (own > ${OWN_DYE}) vColor.rgb = dyes[int(pick * ${DYES.length}.0)] * (legs ? .55 : 1.0);
       }`}
-      ${shadow ? '' : `// on the mountain at night every man walks within a pace or two of a torch
-      vec3 flame = normalize(vec3(sin(motion.x * 3.1), .55, cos(motion.x * 3.1)));
-      vTorch = smoothstep(45.0, 90.0, instanceMatrix[3].y) * (.12 + .88 * max(0.0, dot(normalize(objectNormal), flame)))
-        * mix(.35, 1.0, smoothstep(.2, 2.4, posed.y)) * (.8 + .2 * sin(marchTime * 9.0 + motion.x) * sin(marchTime * 5.3 + motion.x * 2.0));`}`)
+      ${shadow ? '' : `// the torches and camp fires about him: brighter on the side the light comes from
+      vTorch = fireAt(instanceMatrix[3].xz);
+      if (vTorch > 0.0) {
+        vec2 at = instanceMatrix[3].xz, e = vec2(1.5, 0.0);
+        vec2 rise = vec2(fireAt(at + e.xy) - fireAt(at - e.xy), fireAt(at + e.yx) - fireAt(at - e.yx)) / vTorch;
+        vec3 flame = normalize(vec3(rise.x * 2.5, .6, rise.y * 2.5));
+        vTorch *= (.2 + .8 * max(0.0, dot(normalize(mat3(instanceMatrix) * objectNormal), flame)))
+          * mix(.45, 1.0, smoothstep(.2, 2.0, posed.y)) * (.85 + .15 * sin(marchTime * 9.0 + motion.x) * sin(marchTime * 5.3 + motion.x * 2.0));
+      }`}`)
     return vertex
 }
 
@@ -306,23 +312,23 @@ export function soldierDepthMaterial(time: {value:number}, stride: {value:number
 }
 
 /** Walking, combat poses and the different reflectance of bronze and cloth. */
-export function soldierMaterial(time: { value: number }, stride: { value: number }, torchLight: { value: number }) {
+export function soldierMaterial(time: { value: number }, stride: { value: number }) {
   // a shield is a shell: seen from behind, its hollow has to be drawn
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, metalness: 0.1, side: THREE.DoubleSide, shadowSide: THREE.BackSide })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, RIG, { marchTime: time, strideClock: stride, torchLight })
+    Object.assign(shader.uniforms, RIG, FIRELIGHT, { marchTime: time, strideClock: stride })
     shader.vertexShader = rigShader(shader.vertexShader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMetal;\nvarying vec3 vTint;\nvarying float vTorch;\nuniform float torchLight;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMetal;\nvarying vec3 vTint;\nvarying float vTorch;')
     // dyes and skin vary from man to man; bronze a little less
     // a distant man's triangles are smaller than a pixel, and what is interpolated
     // over them strays far outside its range: hold it there, or he sparks and blacks out
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat metalHere = clamp(vMetal, 0.0, 1.0);\ndiffuseColor.rgb = clamp(diffuseColor.rgb * mix(vec3(1.0), vTint, 1.0 - .7 * metalHere), 0.0, 1.0);')
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.89, .5, metalHere);')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, .5, .19) * clamp(vTorch, 0.0, 1.0) * torchLight * 1.1;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, .46, .16) * clamp(vTorch, 0.0, 1.6) * .9;')
     // a glint off a spearhead the size of a pixel must not bloom into a flare
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nfloat sum = gl_FragColor.r + gl_FragColor.g + gl_FragColor.b;\ngl_FragColor.rgb = sum >= 0.0 && sum < 1e3 ? clamp(gl_FragColor.rgb, 0.0, 2.0) : vec3(.12, .1, .08);')
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalHere;')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v13'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v14'
   return material
 }

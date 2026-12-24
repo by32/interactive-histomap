@@ -15,7 +15,7 @@ import models as soldier_models
 from common import build
 from common.armies import ArmyBuilder, Model
 from common.camera import make_camera, place
-from common.finish import Finisher
+from common.finish import FLAME, Finisher
 from common.io import SceneData
 from common.materials import ground_material, leaf_material, painted_material, set_clock, stone_material, water_material
 from common.world import World
@@ -51,10 +51,11 @@ class Scene:
         build.instanced(data, scenery["tents"], painted_material("Cloth"), smooth=True)
         build.instanced(data, scenery["hearths"], painted_material("Hearth", 1.0))
         build.generic_meshes(data, scenery["wall"], stone_material("Masonry", MASONRY, 2.3))
-        build.generic_meshes(data, scenery["springs"], painted_material("Spring", 0.15, 0.82))
-        build.generic_meshes(data, scenery["path"], painted_material("Track", 0.95, 0.45))
+        build.generic_meshes(data, scenery["springs"], painted_material("Spring", 0.15, 0.85, fades=True))
+        build.generic_meshes(data, scenery["path"], painted_material("Track", 0.95, 0.5, fades=True))
         self.shaft = painted_material("Arrow", 0.7)
-        self.grass, self.grass_id, self.arrows = [], None, None
+        self.stave = painted_material("Stave", 0.9)
+        self.grass, self.grass_id, self.arrows, self.staves = [], None, None, None
         self.armies = ArmyBuilder(data, self.models)
         self.camera = make_camera(data)
         self.world = World(self.scene, data)
@@ -72,9 +73,11 @@ class Scene:
         """m: rows, stride, light, eye, target, time, puffs, flames, arrows"""
         r = self.scene.render
         self.armies.build(m["rows"], m["stride"], m["eye"], m["target"], r.resolution_x / r.resolution_y)
-        if self.arrows is not None:
-            build.remove(self.arrows)
-            self.arrows = None
+        for o in (self.arrows, self.staves):
+            if o is not None:
+                build.remove(o)
+        self.arrows = None
+        self.staves = build.staves(m["flames"].reshape(-1, FLAME), m["eye"], self.stave)
         if len(m["arrows"]):
             shape = self.data["arrow"]
             self.arrows = build.shafts(self.data, shape, m["arrows"], self.shaft)

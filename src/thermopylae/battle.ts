@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { heightAt, clampToStrip, KOLONOS } from './terrain'
+import { drawnHeight, clampToStrip, KOLONOS } from './terrain'
 import { CAMERA_FOV, PERSIAN_FILES } from './script'
 import { FILM_CHAPTERS } from './film'
 import { smoothstep } from './timeline'
@@ -157,8 +157,8 @@ export class BattleEffects {
       if(u<0)continue
       volley.shot(i,this.from,this.to)
       const {from,to}=this
-      from.y=heightAt(from.x,from.z)+2.7
-      to.y=heightAt(to.x,to.z)
+      from.y=drawnHeight(from.x,from.z)+2.7
+      to.y=drawnHeight(to.x,to.z)
       const v=Math.min(1,u), arc=volley.arc*(.8+.4*hash(i+33))
       this.position.lerpVectors(from,to,v)
       this.position.y+=4*arc*v*(1-v)
