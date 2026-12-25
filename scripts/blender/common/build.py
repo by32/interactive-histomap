@@ -6,6 +6,7 @@ import bpy
 import numpy as np
 
 from .coords import points_to_blender
+from .dress import vertex_normals
 
 SCENERY = "public/thermopylae/scenery/scenery.glb"
 
@@ -37,6 +38,20 @@ def mesh_from_arrays(name, pos_blender, tris, uv=None, colors=None, smooth=True)
     return obj
 
 
+def shaded_as_the_page(obj):
+    """
+    three.js weighs each triangle's normal by its area, Blender by its corner's
+    angle: a tall face under a ledge would count for little here, pass for level
+    ground, and have its rock laid on from overhead, smeared into a flat slab.
+    """
+    me = obj.data
+    co, tris = np.empty(len(me.vertices) * 3, dtype=np.float32), np.empty(len(me.loops), dtype=np.int32)
+    me.vertices.foreach_get("co", co)
+    me.loops.foreach_get("vertex_index", tris)
+    me.normals_split_custom_set_from_vertices(vertex_normals(co.reshape(-1, 3).astype(np.float64), tris.reshape(-1, 3)))
+    return obj
+
+
 def terrain(data, key):
     """key: 'ancient' (480 BC) or 'modern' (today). The live mesh, with grid UVs."""
     t = data["terrain"][key]
@@ -44,7 +59,7 @@ def terrain(data, key):
     tris = data.u32(t["idx"]).reshape(-1, 3)
     uv = data.f32(t["uv"]).reshape(-1, 2)
     col = data.f32(t["col"]).reshape(-1, 3)
-    return with_cover(mesh_from_arrays(t["name"], pos, tris, uv=uv, colors=col), data.f32(t["cover"]))
+    return with_cover(shaded_as_the_page(mesh_from_arrays(t["name"], pos, tris, uv=uv, colors=col)), data.f32(t["cover"]))
 
 
 def with_cover(obj, cover):
@@ -58,7 +73,7 @@ def ring(data):
     r = data["ring"]
     pos = points_to_blender(data.f32(r["pos"]))
     tris = data.u32(r["idx"]).reshape(-1, 3)
-    return with_cover(mesh_from_arrays("ring", pos, tris, colors=data.f32(r["col"]).reshape(-1, 3)), data.f32(r["cover"]))
+    return with_cover(shaded_as_the_page(mesh_from_arrays("ring", pos, tris, colors=data.f32(r["col"]).reshape(-1, 3))), data.f32(r["cover"]))
 
 
 def skirt(data):
