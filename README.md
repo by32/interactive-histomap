@@ -51,7 +51,8 @@ The terrain is a schematic heightfield generated in the browser from the ancient
 descriptions (Herodotus 7.176, 7.198–200, 7.216), not survey data. The shoreline follows the
 geological reconstruction of Kraft, Rapp, Szemler, Tziavos & Kase (*Journal of Field
 Archaeology* 14, 1987): in 480 BC the Malian Gulf lapped within tens of metres of the cliffs;
-the wide plain there today is river silt. The course of the Anopaea is debated; army sizes
+the wide plain there today is river silt. West of the pass, by the Persian camp, the bays are our
+own. The course of the Anopaea is debated; army sizes
 are Herodotus' where the narration says so and modern estimates otherwise. All of it is
 stated in the page's legend. Source lives in `src/thermopylae/` (`terrain.ts` is the
 heightfield, `script.ts` the steps and narration, `units.ts` the armies).

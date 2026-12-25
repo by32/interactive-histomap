@@ -405,7 +405,7 @@ export const LABELS: LabelDef[] = [
   { text: 'Anthela', x: -1100, z: -250, up: 8, minor: true },
   { text: 'Trachis', x: -3050, z: 220, up: 14 },
   { text: 'Persian camp', x: -2950, z: -700, up: 10, minor: true },
-  { text: 'Xerxes’ pavilion', x: -2816, z: -300, up: 17, minor: true, mode: 'ancient' },
+  { text: 'Xerxes’ pavilion', x: -2816, z: -300, up: 17, minor: true, mode: 'ancient', set: 'persian-camp' },
   { text: 'Xerxes’ throne', x: -140, z: -184, up: 9, minor: true, mode: 'ancient', set: 'throne' },
   { text: 'Galley for Artemisium', x: 612, z: -372, up: 15, minor: true, mode: 'ancient', set: 'galley' },
   { text: 'Asopos gorge', x: -2480, z: 420, up: 14, minor: true },

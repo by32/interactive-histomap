@@ -340,7 +340,7 @@ export const SPERCHEIOS_XZ: [number, number][] = [
 /** the old national road along the foot of the hills, past the monument */
 export const OLD_ROAD_XZ: [number, number][] = (() => {
   const pts: [number, number][] = []
-  for (let x = -15000; x <= 14700; x += 100) pts.push([x, shoreline(x) - 130 - 60 * gauss(x, 300, 500)])
+  for (let x = -15000; x <= 14700; x += 100) pts.push([x, stripZ(x, 1) - 130 - 60 * gauss(x, 300, 500)])
   return pts
 })()
 

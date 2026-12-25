@@ -6,6 +6,7 @@
 Each still shows the step's settled armies (as the page shows them a few
 seconds after arriving), in the step's light, from the step's camera.
 """
+import json
 import os
 import time
 
@@ -152,5 +153,8 @@ def main(argv):
         world_scene.scene.cycles.samples = samples * 2 if stage["light"] == "night" else samples
         path = os.path.join(out, f"{stage['id']}.png")
         world_scene.render(moment, path, bits=16)
+        # encode-stills.mjs takes a picture only for the step it was made for
+        with open(os.path.join(out, f"{stage['id']}.json"), "w") as f:
+            json.dump(dict(fingerprint=stage["fingerprint"]), f)
         print(f"  {stage['id']}: {time.time() - t:.0f}s -> {path}", flush=True)
     return 0

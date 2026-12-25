@@ -27,7 +27,9 @@ export const FLAME_STRIDE = 5
 const DUST_SLOTS = 460
 /** puffs of dust this near each other lie over the same men, metres; and the most opacity they may add up to */
 const DUST_ROOM = 4, DUST_MOST = 0.25
-const MAX_PUFFS = 1100
+const MAX_PUFFS = 1500
+/** a camp fire's smoke: how many puffs near by, how far off it can still be made out (m), and the cosine of the widest angle off the camera's line a picture can hold */
+const COLUMN = 8, SMOKE_REACH = 1500, SMOKE_CONE = 0.5
 const MAX_FLAMES = 1100
 /** the breeze off the gulf, m/s */
 const WIND = { x: 1.15, z: 0.55 }
@@ -154,21 +156,32 @@ export class Air {
     }
 
     /* camp fires: flames by night, and their smoke at any hour */
-    const near: number[] = []
+    const smoking: [fire: number, away: number][] = []
+    const look = this.b.copy(m.target).sub(m.eye).normalize()
+    const reach = 500 + 6500 * Math.min(1, m.fires / 0.25)
     for (let f = 0; f < this.hearths.length; f += 3) {
-      const d = Math.hypot(this.hearths[f] - m.eye.x, this.hearths[f + 1] - m.eye.y, this.hearths[f + 2] - m.eye.z)
-      if (d < (m.fires > 0.05 ? 7000 : 500)) this.flame(this.hearths[f], this.hearths[f + 1] + 0.12, this.hearths[f + 2], 1.0 + 0.5 * hash(f + 5), hash(f + 23))
-      if (d < 1500) near.push(f, d)
+      const x = this.hearths[f] - m.eye.x, y = this.hearths[f + 1] - m.eye.y, z = this.hearths[f + 2] - m.eye.z, d = Math.hypot(x, y, z)
+      // the farthest burn low, so that none goes out at a stroke
+      if (d < reach) this.flame(this.hearths[f], this.hearths[f + 1] + 0.12, this.hearths[f + 2], (1.0 + 0.5 * hash(f + 5)) * Math.min(1, (reach - d) / 90), hash(f + 23))
+      // no room is spent on smoke behind the camera or well to the side of the picture
+      if (d < SMOKE_REACH && x * look.x + y * look.y + z * look.z > d * SMOKE_CONE - 45) smoking.push([f, d])
     }
-    const order = Array.from({ length: near.length / 2 }, (_, k) => k).sort((p, q) => near[p * 2 + 1] - near[q * 2 + 1]).slice(0, 64)
-    for (const k of order) {
-      const f = near[k * 2]
-      for (let j = 0; j < 7; j++) {
-        const life = 13, offset = (j / 7 + hash(f + 3)) * life
+    smoking.sort((p, q) => p[1] - q[1])
+    // Should there ever be too many, the farthest do without: `most` is where they begin.
+    let room = MAX_PUFFS - this.puffCount, most = SMOKE_REACH
+    for (const [, d] of smoking) if ((room -= d < 300 ? COLUMN : COLUMN / 2) < 0) { most = d; break }
+    for (const [f, d] of smoking) {
+      if (d >= most) break
+      // a far column is half as many puffs, broader; it thins away towards the end of its reach
+      const far = Math.min(1, Math.max(0, (d - 200) / 100)), seen = Math.min(1, (most - d) / (0.2 * most))
+      for (let j = 0; j < COLUMN; j++) {
+        const share = j % 2 ? 1 - far : 1 + 0.4 * far
+        if (!share) continue
+        const life = 13, offset = (j / COLUMN + hash(f + 3)) * life
         const cycle = Math.floor((t + offset) / life), u = (t + offset) / life - cycle, seed = hash(f * 1.7 + j * 9.1 + cycle * 3.3)
         const age = u * life
         this.puff(this.hearths[f] + WIND.x * age * (0.5 + u) + (seed - 0.5) * 3 * u, this.hearths[f + 1] + 1.2 + 25 * Math.pow(u, 0.85),
-          this.hearths[f + 2] + WIND.z * age * (0.5 + u), 1.1 + 9 * u, 0.36 * Math.min(1, u * 9) * Math.pow(1 - u, 1.4), seed * 6.28 + u * 0.8, SMOKE, seed)
+          this.hearths[f + 2] + WIND.z * age * (0.5 + u), (1.1 + 9 * u) * (j % 2 ? 1 : 1 + 0.35 * far), 0.32 * share * seen * Math.min(1, u * 9) * Math.pow(1 - u, 1.4), seed * 6.28 + u * 0.8, SMOKE, seed)
       }
     }
     if (m.fires > 0.05) {
