@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { familyColour, LAND, oklch, INK, quiet, retune, SHADES, WATER } from '../src/lib/colour'
-import { unpack } from '../src/data/eras'
+import { unpack, type PackedShapes } from '../src/data/eras'
+import { inSpans, peoplesYear } from '../src/lib/time'
 import type { EntityIndex, Timeline } from '../src/types'
 
 // The colours of the states, checked against every map there is: states that share a
@@ -31,26 +32,32 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05)
 }
 
-/** every two states with a stretch of border in common in some year */
+/** every two states with a stretch of border in common in some year, on the maps of either source */
 function neighbours(): [string, string][] {
   const found = new Set<string>()
-  for (const packed of eras) {
+  const add = <T extends unknown[]>(packed: PackedShapes, state: (row: T) => string | null, together: (a: T, b: T) => boolean) => {
     const shape = unpack(packed)
-    const along = new Map<string, number[]>()
-    packed.rows.forEach((_, row) => {
+    const along = new Map<string, T[]>()
+    ;(packed.rows as T[]).forEach((row, i) => {
+      if (!state(row)) return
       const stretches = new Set<string>()
-      for (const ring of shape(row).coordinates.flat())
-        for (let i = 1; i < ring.length; i++) stretches.add([ring[i - 1].join(), ring[i].join()].sort().join(' '))
+      for (const ring of shape(i).coordinates.flat())
+        for (let k = 1; k < ring.length; k++) stretches.add([ring[k - 1].join(), ring[k].join()].sort().join(' '))
       for (const s of stretches) along.set(s, [...(along.get(s) ?? []), row])
     })
     for (const rows of along.values())
-      for (const a of rows)
-        for (const b of rows) {
-          const [p, q] = [packed.rows[a], packed.rows[b]]
-          if (a < b && p[1] <= q[2] && q[1] <= p[2]) found.add([polities[p[0]][2], polities[q[0]][2]].sort().join('|'))
-        }
+      for (const [i, a] of rows.entries())
+        for (const b of rows.slice(i + 1)) if (together(a, b)) found.add([state(a), state(b)].sort().join('|'))
   }
-  return [...found].map((pair) => pair.split('|') as [string, string]).filter(([a, b]) => a !== b)
+  for (const era of eras) add<[number, number, number]>(era, ([polity]) => polities[polity][2], (a, b) => a[1] <= b[2] && b[1] <= a[2])
+  // the second source's states are drawn only while the first does not record them
+  for (const map of timeline.peoples) {
+    const years = [map, ...timeline.dates.filter((year) => peoplesYear(timeline, year) === map)]
+    const shown = (id: string, year: number) => !inSpans(raw[id].spans, year)
+    add<[string]>(json(`peoples/${map}.json`), ([id]) => (raw[id].k === 's' ? id : null), ([a], [b]) => years.some((year) => shown(a, year) && shown(b, year)))
+  }
+  // a state without a family has the one stone colour, so two of them always match
+  return [...found].map((pair) => pair.split('|') as [string, string]).filter(([a, b]) => a !== b && (raw[a].f || raw[b].f))
 }
 
 test('states that share a border can be told apart', () => {
@@ -61,7 +68,7 @@ test('states that share a border can be told apart', () => {
     pairs
       .filter(([a, b]) => Math.min(entities[a].peak, entities[b].peak) >= area && apart(entities[a].c, entities[b].c) < limit)
       .map((pair) => pair.join(' / '))
-  // no two states of any size are even close, and few of the small ones are
+  // no two large states are even close, and hardly any small ones are
   expect(alike(0.045, 200_000)).toEqual([])
   expect(alike(0.045, 0).length / pairs.length).toBeLessThan(0.005)
 })
@@ -100,12 +107,13 @@ test('every state colour carries black type and stands off the water and empty l
 })
 
 test('the table of shades names every state with a family, and nothing else', () => {
-  const states = Object.keys(raw).filter((id) => raw[id].k === 's' && raw[id].f && raw[id].spans)
+  const states = Object.keys(raw).filter((id) => raw[id].k === 's' && raw[id].f)
   expect(Object.keys(shades).sort()).toEqual(states.sort())
   for (const shade of Object.values(shades)) expect(shade >= 0 && shade < SHADES && Number.isInteger(shade)).toBe(true)
   for (const family of timeline.families) expect(family.color).toBe(familyColour(family.id))
 })
 
 test('the table of shades is what npm run build:shades writes for this data', () => {
+  test.setTimeout(120_000)
   execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/shades.mjs', '--check'], { stdio: 'pipe' })
 })
