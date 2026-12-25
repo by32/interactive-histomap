@@ -132,7 +132,7 @@ the exporter hands the same list to Blender.
 ```sh
 npm run bake:terrain       # terrain colour + ambient occlusion -> public/thermopylae/terrain/ (about 4 min on 4 cores)
 npm run render:stills      # Cycles stills of every step -> .cache/thermopylae/stills/ (-- --only wall for one)
-npm run encode:stills      # AVIF + WebP for the page -> public/thermopylae/stills/
+npm run encode:stills      # AVIF + WebP for the page -> public/thermopylae/stills/ (leaves out a picture of an earlier scene)
 ```
 
 **Baked terrain.** `bake.py` bakes the live terrain's colours, multiplied by ambient
