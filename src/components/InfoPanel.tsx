@@ -140,7 +140,7 @@ function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes |
     const { spans, maps } = entities[id]
     const first = spans?.[0]?.[0] ?? Infinity
     // the second source may draw it before the first records it
-    const drawn = maps?.find((y) => y > year && y < first)
+    const drawn = maps?.find((y) => y < first)
     const missing = `Not on the map in ${formatYear(year)}.`
     if (first === Infinity || year >= first) return missing
     return drawn === undefined

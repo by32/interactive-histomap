@@ -214,8 +214,9 @@ The pipeline (`scripts/build-data.mjs`, about a minute):
 
 1. corrects documented errors in both sources (`scripts/corrections.json`, each with its reason and
    source) and gives land claimed twice to the smaller state,
-2. groups Cliopatria's 1,551 states into 502 (`scripts/cliopatria.json`), named and coloured in 21
-   families by `scripts/curation.json`,
+2. groups Cliopatria's 1,551 states into 502 (`scripts/cliopatria.json`), named and put in 21 families
+   by `scripts/curation.json` (their colours are in `src/lib/colour.ts`, and each state's shade comes
+   from `npm run build:shades`),
 3. resolves historical-basemaps' labels, separating states from peoples and cultures,
 4. compares both sources' areas at the 48 dates they share. A large conflict must be explained by the
    data or by a written ruling (`scripts/rulings.json`),

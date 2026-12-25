@@ -230,12 +230,11 @@ test('the arrow keys step the year and leave the map where it is', async ({ page
   await expect(page.locator('.tooltip')).toContainText('Paris')
 })
 
-test('a border file that does not load is said, not covered up with the last one', async ({ page }) => {
-  const missing = page.locator('.map-missing')
-  const note = async () => (await page.locator('.tooltip').allTextContents()).join()
-  for (const [width, height, state] of [[1560, 940, ''], [390, 844, '&s=rome'], [844, 390, '&s=rome']] as const) {
+for (const [width, height, state] of [[1560, 940, ''], [768, 1024, '&s=rome'], [390, 844, '&s=rome'], [844, 390, '&s=rome']] as const)
+  test(`a border file that does not load is said, not covered up with the last one, at ${width}x${height}`, async ({ page }) => {
+    const missing = page.locator('.map-missing')
+    const note = async () => (await page.locator('.tooltip').allTextContents()).join()
     await page.setViewportSize({ width, height })
-    await page.goto('about:blank')
     await page.goto(`#y=1700${state}`)
     await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
     await page.waitForTimeout(1500)
@@ -251,12 +250,18 @@ test('a border file that does not load is said, not covered up with the last one
     await page.route('**/data/states/**', (route) => route.abort())
     await page.goto(`#y=117${state}`)
     await expect(missing).toHaveText('The borders of this year did not load', { timeout: 30_000 })
-    // in sight, whatever else is open: nothing lies over any corner of it
+    // in sight, whatever else is open: nothing lies over any part of it, and it lies over nothing
     const clear = await missing.evaluate((el) => {
       const r = el.getBoundingClientRect()
-      return [[r.left + 6, r.top + 6], [r.right - 6, r.top + 6], [r.left + 6, r.bottom - 6], [r.right - 6, r.bottom - 6]].every(([x, y]) => document.elementFromPoint(x, y) === el)
+      const over = (what: string) => {
+        const o = document.querySelector(what)?.getBoundingClientRect()
+        return o && r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top
+      }
+      const across = Array.from({ length: 9 }, (_, i) => r.left + 6 + ((r.width - 12) * i) / 8)
+      return [across.every((x) => [r.top + 6, r.bottom - 6].every((y) => document.elementFromPoint(x, y) === el)), over('.info-panel') && innerHeight > 500]
     })
-    expect(clear, `covered at ${width}x${height}`).toBe(true)
+    expect(clear[0], 'nothing covers the message').toBe(true)
+    expect(clear[1] ?? false, 'the message covers the details').toBe(false)
     if (!state) {
       // the hatched states of 1700 went with the others
       await page.mouse.move(x + 4, y)
@@ -267,7 +272,69 @@ test('a border file that does not load is said, not covered up with the last one
     await page.unroute('**/data/states/**')
     await page.goto(`#y=200${state}`)
     await expect(missing).toBeHidden({ timeout: 20_000 })
+  })
+
+test('a state picked on the map leaves the view alone, and one picked by name does not wait for a slow file', async ({ page }) => {
+  await page.goto('#y=1900')
+  await expect(page.locator('.year-label')).toHaveText('1900', { timeout: 20_000 })
+  await page.waitForTimeout(1500)
+  const map = (await page.locator('.map-view').boundingBox())!
+  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+  const at = (lon: number, lat: number) => [map.x + map.width * (0.5 + lon / 360), map.y + map.height / 2 - (northing(lat) - northing(28)) * map.width] as const
+  const under = async ([x, y]: readonly [number, number]) => {
+    await page.mouse.move(x + 3, y)
+    await page.mouse.move(x, y)
+    await page.waitForTimeout(250)
+    return (await page.locator('.tooltip strong').allTextContents()).join()
   }
+  // Japan lies where the details open: the map moves on by just enough to show it
+  const japan = at(138.3, 36.2)
+  await expect.poll(() => under(japan)).toContain('Japan')
+  await page.mouse.click(...japan)
+  await expect(page.locator('.info-panel h2')).toHaveText(/Japan/)
+  const panel = (await page.locator('.info-panel').boundingBox())!
+  expect(japan[0]).toBeGreaterThan(panel.x)
+  await expect.poll(() => under([panel.x - 24, japan[1]]), { timeout: 5_000 }).toContain('Japan')
+  await page.locator('.info-panel .close-btn').click()
+
+  // Germany held Cameroon and New Guinea too, but a reader who points at Berlin is looking at Europe
+  await page.goto('about:blank')
+  await page.goto('#y=1900')
+  await expect(page.locator('.year-label')).toHaveText('1900', { timeout: 20_000 })
+  await page.waitForTimeout(1500)
+  const berlin = at(13.4, 52.3)
+  await page.mouse.move(...berlin)
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, -240)
+    await page.waitForTimeout(150)
+  }
+  await page.waitForTimeout(700)
+  const spots = [[-330, 60], [-170, 130], [0, 0], [90, 160], [150, -60]].map(([x, y]) => [berlin[0] + x, berlin[1] + y] as const)
+  const seen = async () => {
+    const all: string[] = []
+    for (const spot of spots) all.push(await under(spot))
+    return all
+  }
+  const before = await seen()
+  expect(before[2]).toContain('German')
+  expect(new Set(before).size).toBeGreaterThan(2)
+  await page.mouse.click(...berlin)
+  await expect(page.locator('.info-panel h2')).toHaveText(/German/)
+  await page.waitForTimeout(1500)
+  expect(await seen()).toEqual(before)
+
+  // Portugal is framed with the land it began with, in a file of its own: here it never comes
+  await page.goto('about:blank')
+  await page.goto('#y=1700')
+  await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
+  await page.waitForTimeout(1500)
+  await page.route('**/data/states/**', () => {})
+  const middle = [map.x + 594, map.y + map.height / 2 + 20] as const
+  expect(await under(middle)).not.toContain('Portug')
+  await page.fill('.search-box input', 'portugal')
+  await expect(page.locator('.search-results [role=option]').first()).toHaveCSS('cursor', 'pointer')
+  await page.locator('.search-results [role=option]').first().click()
+  await expect.poll(() => under(middle), { timeout: 6_000 }).toContain('Portug')
 })
 
 test('on a short phone the details keep clear of the search bar', async ({ page }) => {
@@ -364,6 +431,9 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   // the second source draws this one long before the first, and the map with it
   await page.goto('#y=1700&s=canada')
   await expect(page.locator('.info-panel')).toContainText('Cliopatria first shows it in 1932, and historical-basemaps in 1815.')
+  // and this one before the year on screen, which is in between
+  await page.goto('#y=500&s=oman')
+  await expect(page.locator('.info-panel')).toContainText('Not on the map in AD 500. Cliopatria first shows it in 1169, and historical-basemaps in 1 BC.')
 
   // a published figure keeps its own author and year
   await page.goto('#y=1270&e=mongol-empire')
@@ -424,22 +494,6 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   const box = (await page.locator('.event-mark[data-year="1863"]').first().boundingBox())!
   await page.touchscreen.tap(box.x, box.y + box.height / 2)
   await expect(page.locator('.tooltip')).toContainText(/and \d+ more$/)
-  // a city says what it is to the first tap, and opens its article with the next
-  await page.goto('about:blank')
-  await page.goto('#y=1700')
-  await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
-  await page.waitForTimeout(2500)
-  const view = (await page.locator('.map-view').boundingBox())!
-  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
-  const world = 512 * 2 ** 1.4
-  const paris = [view.x + view.width / 2 + ((2.35 - 38) / 360) * world, view.y + view.height / 2 - (northing(48.86) - northing(25)) * world] as const
-  await page.touchscreen.tap(...paris)
-  await expect(page.locator('.tooltip')).toHaveText(/^Parisinhabited from .* · tap again for Wikipedia$/)
-  expect(context.pages()).toHaveLength(1)
-  await page.waitForTimeout(700) // two quick taps zoom in
-  const article = context.waitForEvent('page')
-  await page.touchscreen.tap(...paris)
-  await (await article).close()
   // after a tap on a battle on the map, the browser reports the pointer leaving
   // the map as the ribbon is tapped: that must not close the ribbon's note
   await page.goto('about:blank')
@@ -456,5 +510,44 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   await expect(note).not.toContainText('Waterloo')
   await page.waitForTimeout(400)
   await expect(note).toHaveCount(1)
+  await context.close()
+})
+
+test('on a phone, a city says what it is to the first tap and opens its article with the next', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  const note = page.locator('.tooltip')
+  const tapParis = async () => {
+    await page.goto('about:blank')
+    await page.goto('#y=1700')
+    await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
+    await page.waitForTimeout(2500)
+    const view = (await page.locator('.map-view').boundingBox())!
+    const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+    const world = 512 * 2 ** 1.4
+    const paris = [view.x + view.width / 2 + ((2.35 - 38) / 360) * world, view.y + view.height / 2 - (northing(48.86) - northing(25)) * world] as const
+    await page.touchscreen.tap(...paris)
+    await expect(note).toHaveText(/^Parisinhabited from .* · tap again for Wikipedia$/)
+    await page.waitForTimeout(700) // two quick taps zoom in
+    return { paris, view }
+  }
+  const { paris, view } = await tapParis()
+  expect(context.pages()).toHaveLength(1)
+  const article = context.waitForEvent('page')
+  await page.touchscreen.tap(...paris)
+  await (await article).close()
+
+  // the note goes as soon as a finger is put to the timeline, or drags the map: it does not ride along
+  const touch = await context.newCDPSession(page)
+  const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+    touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  const band = (await page.locator('.ribbon-canvas').boundingBox())!
+  for (const [x, y, dragged] of [[band.x + 150, band.y + 60, 0], [view.x + 250, view.y + view.height * 0.7, 6]]) {
+    await tapParis()
+    await finger('touchStart', x, y)
+    for (let i = 1; i <= dragged; i++) await finger('touchMove', x + i * 6, y)
+    await expect(note.filter({ hasText: 'Paris' })).toHaveCount(0, { timeout: 700 })
+    await finger('touchEnd')
+  }
   await context.close()
 })
