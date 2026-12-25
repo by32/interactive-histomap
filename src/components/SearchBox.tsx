@@ -75,12 +75,12 @@ export default function SearchBox() {
               role="option"
               aria-selected={i === at}
               ref={i === at ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(m)}
             >
-              <button tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(m)}>
-                {m && <span className="swatch" style={{ background: m.color }} />}
-                <span className="name">{m ? m.name : `Go to ${formatYear(year!)}`}</span>
-                {m && <span className="kind-hint">{m.hint}</span>}
-              </button>
+              {m && <span className="swatch" style={{ background: m.color }} />}
+              <span className="name">{m ? m.name : `Go to ${formatYear(year!)}`}</span>
+              {m && <span className="kind-hint">{m.hint}</span>}
             </li>
           ))}
         </ul>

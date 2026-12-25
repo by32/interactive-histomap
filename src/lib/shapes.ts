@@ -26,6 +26,44 @@ const boxOf = (rings: Position[][]): Box => {
   return box
 }
 
+export type Corners = [[west: number, south: number], [east: number, north: number]]
+const sizeOf = ([[x0, y0], [x1, y1]]: Corners) => (x1 - x0) * (y1 - y0)
+const largestOf = (all: Corners[]) => all.reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a))
+const meets = ([[a0, b0], [a1, b1]]: Corners, [[x0, y0], [x1, y1]]: Corners) => a0 < x1 && x0 < a1 && b0 < y1 && y0 < b1
+const partsOf = (shapes: MultiPolygon[]) =>
+  shapes.flatMap((s) => s.coordinates.map(([shore]): Corners => {
+    const [west, south, east, north] = boxOf([shore])
+    return [[west, south], [east, north]]
+  }))
+
+/**
+ * The frame around a state's main lands over one or more dates. Far-flung islands are left out, but
+ * not the land where the state began, which can be as small beside its empire: Portugal, beside Brazil.
+ * That land, if it is still held, is also the heart of it; otherwise its largest part is.
+ */
+export function extentOf(dates: MultiPolygon[][], first: MultiPolygon[]): { main: Corners; heart: Corners; strays: boolean } | null {
+  const began = partsOf(first)
+  const cradle = began.length ? largestOf(began) : null
+  const main: Corners[] = []
+  const all: Corners[] = []
+  let home: Corners | null = null
+  for (const shapes of dates) {
+    const parts = partsOf(shapes)
+    if (!parts.length) continue
+    const still = cradle ? parts.filter((p) => meets(p, cradle)) : []
+    if (still.length) main.push((home = largestOf(still)))
+    const least = sizeOf(largestOf(parts)) * 0.1
+    main.push(...parts.filter((p) => sizeOf(p) >= least))
+    all.push(...parts)
+  }
+  if (!main.length) return null
+  const frame: Corners = [
+    [Math.min(...main.map(([[x]]) => x)), Math.min(...main.map(([[, y]]) => y))],
+    [Math.max(...main.map(([, [x]]) => x)), Math.max(...main.map(([, [, y]]) => y))],
+  ]
+  return { main: frame, heart: home ?? largestOf(main), strays: all.some((p) => !meets(p, frame)) }
+}
+
 const STEPS = 24
 /** with less of a shape than this in view, its name would be read as its neighbour's */
 const MIN_IN_VIEW = 0.4

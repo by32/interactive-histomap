@@ -33,7 +33,7 @@ export default function App() {
   // null leaves it to the stylesheet, which follows the window
   const [height, setHeight] = useState(storedHeight)
   const dragging = useRef(false)
-  /** the map keeps a third of the window, and room for what is written on it */
+  /** the map keeps a third of the window, and room for what is written on it, as it does in the stylesheet */
   const clampHeight = (h: number) => Math.round(Math.max(210, Math.min(window.innerHeight * 0.65, window.innerHeight - 290, h)))
   const resize = (h: number | null) => {
     setHeight(h)

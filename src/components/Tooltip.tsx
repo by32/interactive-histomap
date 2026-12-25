@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useStore } from '../store'
+import { fingers, useStore } from '../store'
 import { formatArea, formatShare, formatSpan, formatYear } from '../lib/format'
 import { areaAt, inSpans, shareAt } from '../lib/time'
 import { BattleIcon } from './icons'
@@ -100,7 +100,7 @@ export default function Tooltip() {
         <div className="tooltip-sub">
           inhabited from {formatYear(hoveredCity.f)}
           {hoveredCity.t !== undefined && ` to ${formatYear(hoveredCity.t)}`}
-          {hoveredCity.w && ' · click for Wikipedia'}
+          {hoveredCity.w && ` · ${fingers() ? 'tap again' : 'click'} for Wikipedia`}
         </div>
       </div>
     )

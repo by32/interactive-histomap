@@ -52,13 +52,12 @@ const Note = ({ dash, children }: { dash: string; children: string }) => (
 )
 
 /** what to know to read the map this year */
-function Key({ missing }: { missing: boolean }) {
+function Key() {
   const firstBorder = useStore((s) => s.timeline!.dates[0])
   const year = useStore((s) => s.year)
   const hatched = useStore((s) => [...(s.peoplesNow?.km2.keys() ?? [])].some((id) => s.entities?.[id]?.k === 's'))
   return (
     <div className="map-key">
-      {missing && <span className="year-note">the borders of this year did not load</span>}
       {year >= firstBorder && year < 1650 && <Note dash="5 3.4">borders approximate</Note>}
       {year >= 1650 && year < 1815 && <Note dash="2.6 2">borders partly surveyed</Note>}
       {hatched && (
@@ -72,13 +71,13 @@ function Key({ missing }: { missing: boolean }) {
 }
 
 /** the year as the map's own title, with the era set small beside the figures, and what happened around it */
-export default function YearReadout({ missing }: { missing: boolean }) {
+export default function YearReadout() {
   const year = useStore((s) => s.year)
   const [typing, setTyping] = useState(false)
   const [, before, figures, after] = /^(AD )?([\d,]+)( BC)?$/.exec(formatYear(year))!
   return (
     <div className="year-readout">
-      {typing ? <span className="year-note">such as 480 BC, AD 117 or 1492</span> : <Key missing={missing} />}
+      {typing ? <span className="year-note">such as 480 BC, AD 117 or 1492</span> : <Key />}
       {typing ? (
         <YearField done={() => setTyping(false)} />
       ) : (

@@ -6,7 +6,7 @@ import type { MultiPolygon, Position } from 'geojson'
 import { unpack, type PackedShapes } from '../src/data/eras'
 import { parsePolities } from '../src/data/polities'
 import { middleOf, placeMapNames, type Box, type Lands, type MapName, type PlacedName, type Screen } from '../src/lib/mapNames'
-import { inShape, openSpot } from '../src/lib/shapes'
+import { extentOf, inShape, openSpot, type Corners } from '../src/lib/shapes'
 import { inSpans, makeTimeline, peoplesYear, recordSpan } from '../src/lib/time'
 import type { EntityIndex } from '../src/types'
 
@@ -253,6 +253,33 @@ test('a name is not moved to an outpost while the country itself is on screen', 
   const view = screenOf({ ...PHONE, zoom: 1.5, middle: [-20, 45] }, 1943)
   const usa = placeMapNames(names, lands, view, null).names.find(({ name }) => name.n === 'United States')
   expect(usa && usa.at[0] > -60, `named at ${usa?.at}`).toBeFalsy()
+})
+
+test('a country in full view keeps its name when the rest of the state is out of sight', () => {
+  // Denmark in 1780, with only the southern tip of Norway below the top edge
+  const seen = placed(1780, { ...DESKTOP, zoom: 2.5, middle: [45, 40] }).seen.map(({ name }) => name.n)
+  expect(seen).toContain('Denmark-Norway')
+})
+
+test('the frame around a state holds where it began, and leaves out its far islands', () => {
+  const land = (id: string, year: number) =>
+    mapOf(year).lands.flatMap(({ kind, shape }) => (kind === 's' && polities[(shape as unknown as State).polity]?.entity === id ? [shape.geometry()] : []))
+  const holds = ([[west, south], [east, north]]: Corners, [x, y]: Position) => west < x && x < east && south < y && y < north
+  const LISBON = [-9, 38.8]
+  // its whole life, as Focus shows it, and one year
+  for (const years of [[1139, 1500, 1820, 1950], [1700], [1970]]) {
+    const { main, heart } = extentOf(years.map((y) => land('portugal', y)), land('portugal', 1139))!
+    expect(holds(main, LISBON), `Portugal in ${years}`).toBe(true)
+    expect(holds(heart, LISBON)).toBe(true)
+    expect(holds(main, [35, -15]), 'Mozambique').toBe(years[0] !== 1700)
+  }
+  const usa = extentOf([land('usa', 1987)], land('usa', 1783))!
+  expect(usa.strays).toBe(true)
+  expect(usa.main[0][0]).toBeLessThan(-150) // Alaska
+  expect(usa.main[1][0]).toBeLessThan(-60) // but not the Aleutians beyond the date line
+  // France is France, not a frame from Guiana to New Caledonia
+  const [[west], [east]] = extentOf([land('france', 1987)], land('france', 1000))!.main
+  expect(east - west).toBeLessThan(20)
 })
 
 test('peoples are named sparingly beside states, and freely before there are any', () => {

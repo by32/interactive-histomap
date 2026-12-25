@@ -400,20 +400,23 @@ export function placeMapNames(
       }
     }
     if (inView) around()
-    // no good place there: anywhere else on its larger lands that is in view, but not on an outpost while
+    // no good place there: anywhere else on its lands that is in view, but not on a small one far away while
     // the country itself is on screen, or Iceland in 1943 would read as the United States
     const [{ w, h }] = sizes
     if ((best?.score ?? 0) < GOOD) {
       const inSight = trace(name.shape).flatMap(({ box }) =>
         [-world, 0, world].flatMap((copy) => {
-          const [x0, y0] = [Math.max(0, ground.left + box[0] * world + copy), Math.max(0, ground.top + box[1] * world)]
-          const [x1, y1] = [Math.min(s.w, ground.left + box[2] * world + copy), Math.min(s.h, ground.top + box[3] * world)]
-          return x1 < x0 || y1 < y0 ? [] : [{ x0, y0, x1, y1, size: (box[2] - box[0]) * (box[3] - box[1]) }]
+          const [left, right] = [ground.left + box[0] * world + copy, ground.left + box[2] * world + copy]
+          const [top, bottom] = [ground.top + box[1] * world, ground.top + box[3] * world]
+          const [x0, y0, x1, y1] = [Math.max(0, left), Math.max(0, top), Math.min(s.w, right), Math.min(s.h, bottom)]
+          return x1 < x0 || y1 < y0 ? [] : [{ x0, y0, x1, y1, left, top, right, bottom, size: (right - left) * (bottom - top) }]
         }),
       )
-      const largest = Math.max(...inSight.map(({ size }) => size))
-      for (const { x0, y0, x1, y1, size } of inSight) {
-        if (size < largest * 0.1 || (x1 - x0) * (y1 - y0) < 0.6 * w * h) continue
+      const main = inSight.reduce((a, b) => (b.size > a.size ? b : a), inSight[0])
+      for (const { x0, y0, x1, y1, left, top, right, bottom, size } of inSight) {
+        const away = Math.max(main.left - right, left - main.right, main.top - bottom, top - main.bottom)
+        if (size < main.size * 0.1 && away > Math.max(right - left, bottom - top)) continue
+        if ((x1 - x0) * (y1 - y0) < 0.6 * w * h) continue
         for (let i = 0.5; i < 7; i++)
           for (let j = 0.5; j < 7; j++) {
             const [cx, cy] = [x0 + ((x1 - x0) * i) / 7, y0 + ((y1 - y0) * j) / 7]

@@ -12,14 +12,14 @@ import type {
 } from 'maplibre-gl'
 import type { Feature, FeatureCollection, Geometry, MultiPolygon, Position } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useStore } from '../store'
-import { dataUrl, loadLand, loadPeoples, loadStates, prefetchAround, type PeopleShape } from '../data/loader'
+import { fingers, useStore } from '../store'
+import { dataUrl, loadLand, loadPeoples, loadStates, prefetchAround, type PeopleShape, type StateShape } from '../data/loader'
 import { hatchTile } from '../lib/canvas'
 import { colourOf, deep, INK, LAND, quiet, SHORE, WATER } from '../lib/colour'
 import { BEYOND, isClear, middleOf, placeMapNames, touch, type Box, type Lands, type MapName, type Screen, type Shape } from '../lib/mapNames'
 import { openEvent } from '../lib/openEvent'
 import { valueIn } from '../lib/search'
-import { inRing, inShape, openSpot } from '../lib/shapes'
+import { extentOf, inRing, inShape, openSpot, type Corners } from '../lib/shapes'
 import { inSpans, peoplesYear, recordSpan } from '../lib/time'
 import type { ByYear, HistoricalEvent, Timeline } from '../types'
 import events from '../data/events.json'
@@ -122,7 +122,6 @@ const BLANK_STYLE: StyleSpecification = {
   layers: [{ id: 'bg', type: 'background', paint: { 'background-color': WATER } }],
 }
 
-type Corners = [[number, number], [number, number]]
 /** until this year every recorded state lies between the Nile and the Yellow River, and the map shows them close to */
 const FIRST_AGE_ENDS = -551
 type Home = 'first' | 'world'
@@ -153,29 +152,11 @@ interface Place {
   w?: string
 }
 
-const cornersOf = (points: Position[]): Corners => {
-  const out: Corners = [[Infinity, Infinity], [-Infinity, -Infinity]]
-  for (const [x, y] of points) {
-    out[0] = [Math.min(out[0][0], x), Math.min(out[0][1], y)]
-    out[1] = [Math.max(out[1][0], x), Math.max(out[1][1], y)]
-  }
-  return out
-}
-/** the extent of a state's main lands, without its far-flung islands, and of the largest of them */
-const extentOf = (shapes: MultiPolygon[]): { main: Corners; largest: Corners } | null => {
-  const parts = shapes.flatMap((s) => s.coordinates.map(([shore]) => cornersOf(shore)))
-  if (!parts.length) return null
-  const size = ([[x0, y0], [x1, y1]]: Corners) => (x1 - x0) * (y1 - y0)
-  const largest = parts.reduce((a, b) => (size(b) > size(a) ? b : a))
-  return { main: cornersOf(parts.filter((p) => size(p) >= size(largest) * 0.1).flat()), largest }
-}
 const grown = ([[x0, y0], [x1, y1]]: Corners, by: number): Corners => {
   const [dx, dy] = [Math.max(3, (x1 - x0) * by), Math.max(3, (y1 - y0) * by)]
   return [[x0 - dx, Math.max(-60, y0 - dy)], [x1 + dx, Math.min(78, y1 + dy)]]
 }
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-/** a finger never hovers: what it taps would otherwise keep a note over the details it opens */
-const fingers = () => window.matchMedia('(hover: none)').matches
 
 const HOVER: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false]
 /** the selected state keeps its colour, and all the others lose theirs */
@@ -210,19 +191,17 @@ const clearOfPanels = (map: MapLibreMap) => {
 /**
  * Go to a state in the part of the map that nothing covers. The map's own fitBounds stops short of
  * its place when it cannot zoom out as far as it wants to, as on a small phone. What still does not
- * fit then gives way to its largest part: the middle of the British Empire is open sea.
+ * fit then gives way to its heart: the middle of the British Empire is open sea.
  */
-const travel = (map: MapLibreMap, whole: Corners, largest: Corners, maxZoom: number, duration: number) => {
+const travel = (map: MapLibreMap, whole: Corners, heart: Corners, maxZoom: number, duration: number) => {
   const padding = clearOfPanels(map)
   const wanted = map.cameraForBounds(whole, { padding, maxZoom })?.zoom ?? 0
   const zoom = Math.max(map.getMinZoom(), wanted)
-  const [a, b] = (zoom - wanted > 0.3 ? largest : whole).map((at) => map.project(at))
-  map.easeTo({
-    center: map.unproject([(a.x + b.x) / 2, (a.y + b.y) / 2]),
-    zoom,
-    offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2],
-    duration,
-  })
+  const [a, b] = (zoom - wanted > 0.3 ? heart : whole).map((at) => map.project(at))
+  // the middle of the map, not the state's own with an offset: that would first be kept clear of the poles
+  const scale = 2 ** (map.getZoom() - zoom)
+  const [dx, dy] = [((padding.left - padding.right) / 2) * scale, ((padding.top - padding.bottom) / 2) * scale]
+  map.easeTo({ center: map.unproject([(a.x + b.x) / 2 - dx, (a.y + b.y) / 2 - dy]), zoom, duration })
 }
 const YEAR = '.year-readout'
 const PANELS = '.header, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib'
@@ -565,6 +544,9 @@ export default function MapView() {
         }
         const cityHits = map.queryRenderedFeatures(e.point, { layers: ['cities-dot'] })
         const city = cityHits[0]?.properties as Place | undefined
+        // a finger is told what it pressed first, and taken to the article by a tap while the note is up
+        const { hoveredCity, noteCity } = useStore.getState()
+        if (city && fingers() && hoveredCity?.n !== city.n) return noteCity({ n: city.n, f: city.f, t: city.t, w: city.w })
         if (city?.w) {
           window.open(
             `https://en.wikipedia.org/wiki/${encodeURIComponent(city.w.replace(/ /g, '_'))}`,
@@ -706,10 +688,15 @@ export default function MapView() {
     if (!map || !ready || !timeline || !entities || mapYear === null || basemapYear === null) return
     let cancelled = false
     waiting.current = true
-    // without the peoples underneath, the states are still worth drawing
-    Promise.all([loadStates(timeline, mapYear), loadPeoples(basemapYear).catch(() => [])])
-      .then(([states, peoples]) => {
+    // either is worth drawing without the other, and another year's must not pass for this one's
+    const failed = (err: unknown) => {
+      console.error(err)
+      return null
+    }
+    Promise.all([loadStates(timeline, mapYear).catch(failed), loadPeoples(basemapYear).catch(failed)])
+      .then(([loaded, peoples]) => {
         if (cancelled || !mapRef.current) return
+        const states = loaded ?? []
         const colours = (id: string) => {
           const c = colourOf(entities, id)
           return { c, q: quiet(c), d: deep(c) }
@@ -717,7 +704,7 @@ export default function MapView() {
         const props = (i: number) => ({ id: polities[i].entity, p: i, ...colours(polities[i].entity) })
         ;(map.getSource('polities') as GeoJSONSource).setData(collect(states.map((s) => shape(props(s.polity), s.geometry()))))
         // a basemap state steps aside whenever the primary source records it
-        const here = peoples.filter((p) => entities[p.id] && !inSpans(entities[p.id].spans, mapYear))
+        const here = (peoples ?? []).filter((p) => entities[p.id] && !inSpans(entities[p.id].spans, mapYear))
         const kindOf = (p: PeopleShape) => (entities[p.id].k === 's' ? 'b' : 'c')
         // where a state the primary source draws covers part of it, the name goes on the part in view
         const counted = states.map((s) => s.geometry())
@@ -739,7 +726,7 @@ export default function MapView() {
         // the pointer has not moved, but what is under it may have changed
         const { hoveredOn, setHovered, setPeoplesNow } = useStore.getState()
         if (hoveredOn === 'map') setHovered(null)
-        setMissing(false)
+        setMissing(!loaded)
         // the peoples stay put over most state borders: only resend them when they change
         const key = `${basemapYear} ${here.map((p) => p.id).join()}`
         if (key !== peoplesKey.current) {
@@ -755,7 +742,7 @@ export default function MapView() {
         cancelAnimationFrame(frame.current)
         placeNames()
         // before the first state the map is about the peoples
-        const only = !states.length
+        const only = loaded?.length === 0
         if (only === alone.current) return
         alone.current = only
         map.setPaintProperty('peoples-fill', 'fill-color', only ? PEOPLES_CLEAR : ['get', 'c'])
@@ -763,22 +750,12 @@ export default function MapView() {
         map.setLayoutProperty('peoples-outline', 'visibility', only ? 'visible' : 'none')
         map.setPaintProperty('labels-cultures', 'text-color', only ? INK : QUIET_INK)
       })
-      .catch((err) => {
-        console.error(err)
-        if (cancelled || !mapRef.current) return
-        // another year's borders must not pass for this one's
-        ;(map.getSource('polities') as GeoJSONSource).setData(EMPTY)
-        now.current.lands = now.current.lands.filter(({ kind }) => kind !== 's')
-        now.current.states = []
-        waiting.current = false
-        setMissing(true)
-        writeNames()
-      })
+      .catch((err) => console.error(err))
     prefetchAround(timeline, mapYear)
     return () => {
       cancelled = true
     }
-  }, [ready, timeline, entities, polities, mapYear, basemapYear, placeNames, writeNames])
+  }, [ready, timeline, entities, polities, mapYear, basemapYear, placeNames])
 
   const era = year < 1650 ? 0 : year < 1815 ? 1 : 2
   useEffect(() => {
@@ -835,13 +812,17 @@ export default function MapView() {
     const [y, peoplesY] = yearNow.current
     loadStates(timeline, y)
       .then(async (states) => {
-        const mine = states.filter((s) => polities[s.polity].entity === selectedId)
-        return (mine.length ? mine : (await loadPeoples(peoplesY)).filter((p) => p.id === selectedId)).map((s) => s.geometry())
+        const own = (all: StateShape[]) => all.filter((s) => polities[s.polity].entity === selectedId).map((s) => s.geometry())
+        const mine = own(states)
+        if (!mine.length) return extentOf([(await loadPeoples(peoplesY)).filter((p) => p.id === selectedId).map((p) => p.geometry())], [])
+        const extent = extentOf([mine], [])
+        const began = entities?.[selectedId]?.spans?.[0]?.[0]
+        // only a state with land outside the frame can have its homeland there
+        return extent?.strays && began !== undefined ? extentOf([mine], own(await loadStates(timeline, began).catch(() => []))) : extent
       })
-      .then((shapes) => {
-        const extent = extentOf(shapes)
+      .then((extent) => {
         if (cancelled || !extent || !mapRef.current) return
-        const { main: lands, largest } = extent
+        const { main: lands, heart } = extent
         const padding = clearOfPanels(map)
         const { clientWidth: w, clientHeight: h } = map.getContainer()
         const [a, b] = [map.project(lands[0]), map.project(lands[1])]
@@ -857,13 +838,13 @@ export default function MapView() {
         // and no state from so far out that the world repeats, if it fits closer to
         const whole = Math.log2(w / 512)
         const far = (map.cameraForBounds(grown(lands, roomy), { padding })?.zoom ?? 0) < whole
-        travel(map, grown(lands, far ? 0.03 : roomy), largest, far ? whole : 4, duration)
+        travel(map, grown(lands, far ? 0.03 : roomy), heart, far ? whole : 4, duration)
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [ready, selectedId, timeline, polities, goHome])
+  }, [ready, selectedId, timeline, entities, polities, goHome])
 
   // Until the reader moves the map or picks a state, it shows the first states close to while the
   // year is among them, and the world otherwise: once the year has settled, not on the way.
@@ -976,9 +957,9 @@ export default function MapView() {
       .then((all) => {
         if (cancelled || !mapRef.current) return
         source?.setData(collect(all.flat().map((g) => shape({ c: info.c }, g))))
-        const everywhere = extentOf(all.flat() as MultiPolygon[])
+        const extent = extentOf(all as MultiPolygon[][], all[0] as MultiPolygon[])
         if (framing.current !== 'reader') framing.current = 'state'
-        if (everywhere) travel(map, everywhere.main, everywhere.largest, 4.5, still() ? 0 : 900)
+        if (extent) travel(map, extent.main, extent.heart, 4.5, still() ? 0 : 900)
       })
       .catch(() => {})
     return () => {
@@ -989,7 +970,10 @@ export default function MapView() {
   return (
     <>
       <div className="map-view" ref={containerRef} />
-      <YearReadout missing={missing} />
+      <YearReadout />
+      <p className="map-missing" role="status">
+        {missing && 'The borders of this year did not load'}
+      </p>
     </>
   )
 }
