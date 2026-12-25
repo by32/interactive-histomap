@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { shadeTops, sunAt } from '../src/thermopylae/mountain-shade'
-import { EXTENT, GRID, gridRow, drawnHeight } from '../src/thermopylae/terrain'
+import { EXTENT, GRID, gridRow, drawnHeight, heightAt } from '../src/thermopylae/terrain'
 import { clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
 import { FILM_CHAPTERS } from '../src/thermopylae/film'
 
@@ -42,7 +42,7 @@ test('the mountain shades the ground the sun cannot reach, and no other', () => 
   expect(wrong).toEqual([])
 })
 
-test('dust and steam lose the sun where the mountain takes it from the ground under them', () => {
+test('a point in the air loses the sun where the mountain hides it', () => {
   const light = clonePreset(LIGHTS.day)
   let shaded = 0, lit = 0
   for (const chapter of FILM_CHAPTERS) {
@@ -62,4 +62,23 @@ test('dust and steam lose the sun where the mountain takes it from the ground un
   }
   expect(shaded).toBeGreaterThan(100)
   expect(lit).toBeGreaterThan(300)
+})
+
+test('sunny slopes beyond the map stay sunny', () => {
+  const { sunDir: sun } = LIGHTS.day, tops = shadeTops(sun), flat = Math.hypot(sun.x, sun.z)
+  const inside = (x: number, z: number) => x > EXTENT.xMin && x < EXTENT.xMax && z > EXTENT.zMin && z < EXTENT.zMax
+  const ground = (x: number, z: number) => inside(x, z) ? drawnHeight(x, z) : heightAt(x, z)
+  let sunny = 0, dark = 0
+  for (let n = 0; n < 1500; n++) {
+    const off = 2 + ((n * 0.7548777) % 1) * 300, along = (n * 0.6180339) % 1
+    const [x, z] = n % 3 === 0 ? [EXTENT.xMin - off, along * 1900] : n % 3 === 1 ? [EXTENT.xMax + off, along * 1900] : [EXTENT.xMin + along * (EXTENT.xMax - EXTENT.xMin), EXTENT.zMax + off]
+    const y = ground(x, z), slope = [ground(x + 6, z) - ground(x - 6, z), ground(x, z + 6) - ground(x, z - 6)]
+    let open = sun.y - (slope[0] * sun.x + slope[1] * sun.z) / 12 > .1 // it faces the sun
+    for (let d = 12; open && d < 2500; d += 6) open = ground(x + sun.x / flat * d, z + sun.z / flat * d) < y + d * sun.y / flat
+    if (!open) continue
+    sunny++
+    if (sunAt(tops, x, y, z) < .5) dark++
+  }
+  expect(sunny).toBeGreaterThan(700)
+  expect(dark / sunny).toBeLessThan(.03)
 })

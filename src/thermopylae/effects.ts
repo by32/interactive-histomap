@@ -25,6 +25,8 @@ export const PUFF_STRIDE = 8
 /** x, y, z, height (m), the fire's own number in 0..1 */
 export const FLAME_STRIDE = 5
 const DUST_SLOTS = 460
+/** puffs of dust this near each other lie over the same men, metres; and the most opacity they may add up to */
+const DUST_ROOM = 4, DUST_MOST = 0.25
 const MAX_PUFFS = 1100
 const MAX_FLAMES = 1100
 /** the breeze off the gulf, m/s */
@@ -138,6 +140,8 @@ export class Air {
       this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.1 + size * 0.15 + 0.35 * u, z, size, 0.16 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
     }
 
+    this.thin()
+
     /* steam off the hot springs */
     for (let j = 0; j < 34; j++) {
       const [sx, sz, r] = SPRINGS[j % SPRINGS.length]
@@ -183,6 +187,20 @@ export class Air {
 
     this.farToNear(this.puffs, PUFF_STRIDE, this.puffCount, m.eye)
     this.farToNear(this.flames, FLAME_STRIDE, this.flameCount, m.eye)
+  }
+
+  /** Where few men run, the dust of the whole field would rise off their feet and swallow their legs: no spot holds more than so much. */
+  private thin() {
+    const p = this.puffs, n = this.puffCount
+    const thick = Float32Array.from({ length: n }, (_, i) => {
+      let sum = 0
+      for (let k = 0; k < n; k++) {
+        const near = 1 - Math.hypot(p[k * PUFF_STRIDE] - p[i * PUFF_STRIDE], p[k * PUFF_STRIDE + 2] - p[i * PUFF_STRIDE + 2]) / DUST_ROOM
+        if (near > 0) sum += p[k * PUFF_STRIDE + 4] * near
+      }
+      return sum
+    })
+    for (let i = 0; i < n; i++) p[i * PUFF_STRIDE + 4] *= Math.min(1, DUST_MOST / thick[i])
   }
 
   /** so each lies over what is behind it */

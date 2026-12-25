@@ -308,7 +308,7 @@ export const SPERCHEIOS_XZ: [number, number][] = [
 /** the old national road along the foot of the hills, past the monument */
 export const OLD_ROAD_XZ: [number, number][] = (() => {
   const pts: [number, number][] = []
-  for (let x = -15000; x <= 15000; x += 100) pts.push([x, shoreline(x) - 130 - 60 * gauss(x, 300, 500)])
+  for (let x = -15000; x <= 14700; x += 100) pts.push([x, shoreline(x) - 130 - 60 * gauss(x, 300, 500)])
   return pts
 })()
 
@@ -322,7 +322,7 @@ export const MOTORWAY_XZ: [number, number][] = [
   [1500, -1750],
   [3000, -1900],
   [7500, -2150],
-  [15000, -2300],
+  [14700, -2300],
 ]
 
 /** the 1955 Leonidas monument, beside the old road opposite Kolonos */

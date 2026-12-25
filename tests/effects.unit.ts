@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import * as THREE from 'three'
-import { Air, FLAME_STRIDE, PUFF_STRIDE } from '../src/thermopylae/effects'
+import { Air, DUST, FLAME_STRIDE, PUFF_STRIDE } from '../src/thermopylae/effects'
 import { Armies } from '../src/thermopylae/units'
 import { UNIT_KEYS } from '../src/thermopylae/film'
 import { FilmCamera } from '../src/thermopylae/film-camera'
@@ -35,6 +35,21 @@ test('dust, smoke and flames depend only on the moment, whatever was shown befor
   const { film } = set()
   const seen = new Map([26, 66, 80, 126, 178.8].map((t) => [t, film(t)]))
   for (const t of [126, 178.8, 26, 80, 66]) expect(film(t), `at ${t} s`).toEqual(seen.get(t))
+})
+
+test('dust never gathers so thick that a man fades into it', () => {
+  const { film } = set()
+  let most = 0, puffs = 0
+  for (let t = 17; t < 160; t += 1.5) {
+    const rows = film(t).puffs, dust: number[][] = []
+    for (let i = 0; i < rows.length; i += PUFF_STRIDE) if (rows[i + 6] === DUST) dust.push(rows.slice(i, i + PUFF_STRIDE))
+    puffs += dust.length
+    // the opacity that lies about each puff, less the farther off it is, to four metres
+    for (const [x, , z] of dust) most = Math.max(most, dust.reduce((sum, p) => sum + p[4] * Math.max(0, 1 - Math.hypot(p[0] - x, p[2] - z) / 4), 0))
+  }
+  expect(puffs).toBeGreaterThan(5000)
+  // one pass thins it, so neighbours still overlap a little; unthinned it comes to 1.4
+  expect(most).toBeLessThan(0.4)
 })
 
 test('a step and a chapter of one name do not share their dust', () => {
