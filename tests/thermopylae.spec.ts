@@ -115,6 +115,7 @@ test('the Blender assets load: soldiers, baked terrain, stills and the rendered 
 
 test('the histomap links to the walkthrough', async ({ page }) => {
   await page.goto('')
+  await page.getByRole('button', { name: 'Menu' }).click()
   const link = page.getByRole('link', { name: /Thermopylae 3D/ })
   await expect(link).toHaveAttribute('href', /thermopylae\.html$/)
 })

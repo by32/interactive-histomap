@@ -1,7 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { loadDisputes } from '../data/loader'
-import { formatYear } from '../lib/format'
+import { hatchTile, prepare, useSize } from '../lib/canvas'
+import { colourOf, deep, familyColour, quiet } from '../lib/colour'
+import { formatSpan, formatYear } from '../lib/format'
 import { indexAt } from '../lib/time'
 import {
   bandAt,
@@ -10,7 +12,6 @@ import {
   disputedYears,
   layoutFrame,
   makeAxis,
-  placeLabels,
   reveal,
   stackBands,
   SvgPath,
@@ -21,76 +22,37 @@ import {
   viewOfYears,
   zoomOf,
   zoomView,
-  type Axis,
   type Band,
   type Frame,
-  type Label,
   type Marker,
 } from '../lib/ribbonLayout'
+import { calloutFor, fitNames, type Callout, type Name, type NameOptions } from '../lib/ribbonNames'
 import type { Disputes, EntityIndex, HistoricalEvent, Timeline } from '../types'
 import eventsJson from '../data/events.json'
 
-export type Orientation = 'vertical' | 'horizontal'
 const EVENTS = eventsJson as HistoricalEvent[]
 
-const PAD = 6 // px kept clear at both ends of the time axis
-const OVERVIEW = 9 // px across the strip that shows all of history
+const PAD = 12 // px kept clear at both ends of the time axis
+const RULER = 38 // px for the years and the playhead's handle, above the bands
+const HANDLE = 19 // px from the top to that handle, clear of the years
+const EVENT_TRACK = 30 // px for the events, below them
+const EVENT_GAP = 28 // closest two event markers may sit, px
 const MIN_TAG_ZOOM = 1.8 // names of thin bands appear once there is room for them
-const PARCHMENT = '249,243,228'
 
-const luminance = (hex: string): number => {
-  const n = parseInt(hex.slice(1), 16)
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
-}
-const isLight = (hex: string) => luminance(hex) > 0.62
-const colourOf = (entities: EntityIndex, id: string) => entities[id]?.c ?? '#b9a88a'
-
+/** time runs across; the bands stack downwards between the ruler and the events */
 interface Geometry {
-  vertical: boolean
   w: number
   h: number
-  /** where the bands start across the ribbon */
-  gutter: number
   breadth: number
-  extent: number
-  /** (time px, 0–1 across) -> x, y */
+  /** (time px, 0–1 across the bands) -> x, y */
   at: (time: number, share: number) => [number, number]
 }
-const geometryOf = (vertical: boolean, w: number, h: number): Geometry => {
-  const gutter = vertical ? 70 : 38
-  const breadth = Math.max(0, (vertical ? w : h) - gutter)
-  return {
-    vertical, w, h, gutter, breadth,
-    extent: vertical ? h : w,
-    at: vertical ? (t, s) => [gutter + s * breadth, t] : (t, s) => [t, gutter + s * breadth],
-  }
+const geometryOf = (w: number, h: number): Geometry => {
+  const breadth = Math.max(0, h - RULER - EVENT_TRACK)
+  return { w, h, breadth, at: (t, s) => [t, RULER + s * breadth] }
 }
 
-/** canvas sized for the screen's pixel density, cleared and scaled to CSS pixels */
-function prepare(canvas: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D | null {
-  const scale = Math.min(window.devicePixelRatio || 1, 2)
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
-  const ctx = canvas.getContext('2d')
-  ctx?.setTransform(scale, 0, 0, scale, 0, 0)
-  return ctx
-}
-
-let hatch: HTMLCanvasElement | null = null
-const hatchTile = (): HTMLCanvasElement => {
-  if (hatch) return hatch
-  hatch = document.createElement('canvas')
-  hatch.width = hatch.height = 7
-  const ctx = hatch.getContext('2d')!
-  ctx.strokeStyle = 'rgba(249,243,228,0.42)'
-  ctx.lineWidth = 1
-  for (const d of [-7, 0, 7]) {
-    ctx.moveTo(d, 7)
-    ctx.lineTo(d + 7, 0)
-  }
-  ctx.stroke()
-  return hatch
-}
+let hatch: HTMLCanvasElement | undefined
 
 interface Scene {
   timeline: Timeline
@@ -98,59 +60,122 @@ interface Scene {
   bands: Band[]
   frame: Frame
   geo: Geometry
+  zoom: number
+}
+
+/** thinner than this and a line around a band would be most of what is seen, px */
+const LINED = 6
+/** the shortest stretch worth drawing by itself, px */
+const BRIEF = 4
+
+/** the stretches of a band that are at least `thin` px thick */
+function legible(band: Band, { frame, geo }: Scene, thin: number): [number, number][] {
+  const out: [number, number][] = []
+  for (const [first, last] of band.runs) {
+    let from = -1
+    for (let d = Math.max(first, frame.first); d <= Math.min(last, frame.last) + 1; d++) {
+      const thick = d <= Math.min(last, frame.last) && (band.a1[d] - band.a0[d]) * geo.breadth >= thin
+      if (thick && from < 0) from = d
+      if (thick || from < 0) continue
+      if (frame.pos[d] - frame.pos[from] >= BRIEF) out.push([from, d - 1])
+      from = -1
+    }
+  }
+  return out
 }
 
 function drawBands(
   canvas: HTMLCanvasElement,
-  { timeline, entities, bands, frame, geo }: Scene,
+  scene: Scene,
   selectedId: string | null,
   disputes: Disputes | null,
   toPx: (year: number) => number,
 ) {
+  const { timeline, entities, bands, frame, geo, zoom } = scene
   const ctx = prepare(canvas, geo.w, geo.h)
   if (!ctx) return
-  ctx.lineWidth = 0.4
-  ctx.strokeStyle = 'rgba(58,50,38,0.28)'
-  const pattern = disputes && ctx.createPattern(hatchTile(), 'repeat')
+  const shown = (hex: string) => (selectedId ? quiet(hex) : hex)
+  const pattern = disputes && ctx.createPattern((hatch ??= hatchTile()), 'repeat')
+  pattern?.setTransform(new DOMMatrix().scale(0.5))
+  const familyOf = (b: Band) => entities[b.id]?.f ?? b.id
+
+  // with all of history on screen, slivers of one family run together as its own
+  // colour; closer in, every state is drawn however thin
+  const thin = zoom < 1.5 ? 4 : zoom < 4 ? 2 : 0
+  for (let i = 0; thin && i < bands.length; ) {
+    let j = i
+    while (j + 1 < bands.length && familyOf(bands[j + 1]) === familyOf(bands[i])) j++
+    if (bands[i].id !== '_other') {
+      const path = new Path2D()
+      const whole: Band = { ...bands[i], a1: bands[j].a1, runs: [[0, timeline.dates.length - 1]] }
+      traceBand(path, whole, frame, geo.at)
+      ctx.fillStyle = shown(familyColour(familyOf(bands[i])))
+      ctx.fill(path)
+    }
+    i = j + 1
+  }
   for (const band of bands) {
+    const mine = band.id === selectedId
+    const runs = mine ? band.runs : legible(band, scene, band.id === '_other' ? 0 : thin)
+    if (!runs.length) continue
     const path = new Path2D()
-    traceBand(path, band, frame, geo.at)
-    ctx.globalAlpha = selectedId && band.id !== selectedId ? 0.4 : 1
-    ctx.fillStyle = colourOf(entities, band.id)
+    traceBand(path, { ...band, runs }, frame, geo.at)
+    const colour = colourOf(entities, band.id)
+    ctx.fillStyle = mine ? colour : shown(colour)
     ctx.fill(path)
-    ctx.stroke(path)
     const ranges = pattern ? disputedYears(disputes.figures[band.id], disputes.years, disputes.ratio) : []
     if (!pattern || !ranges.length) continue
     ctx.save()
     ctx.clip(path)
     ctx.fillStyle = pattern
+    ctx.globalAlpha = selectedId && !mine ? 0.3 : zoom < 1.5 ? 0.62 : 1
     for (const [from, to] of ranges) {
-      const [a, b] = [Math.max(0, toPx(from)), Math.min(geo.extent, toPx(to))]
-      if (b <= a) continue
-      if (geo.vertical) ctx.fillRect(geo.gutter, a, geo.breadth, b - a)
-      else ctx.fillRect(a, geo.gutter, b - a, geo.breadth)
+      const [a, b] = [Math.max(0, toPx(from)), Math.min(geo.w, toPx(to))]
+      if (b > a) ctx.fillRect(a, RULER, b - a, geo.breadth)
     }
     ctx.restore()
   }
-  // family boundaries, echoing the original's grouped bands
-  ctx.globalAlpha = 1
-  ctx.strokeStyle = 'rgba(58,50,38,0.4)'
-  ctx.lineWidth = 0.9
-  const family = (b: Band) => entities[b.id]?.f ?? b.id
-  for (let i = 1; i < bands.length; i++) {
-    if (family(bands[i]) === family(bands[i - 1])) continue
-    const path = new Path2D()
-    traceEdge(path, bands[i], frame, geo.at)
-    ctx.stroke(path)
+
+  // a line between bands thick enough to stand one, heavier between families,
+  // echoing the original's grouped bands
+  const [within, between] = [new Path2D(), new Path2D()]
+  const above: (Band | null)[] = new Array(timeline.dates.length).fill(null)
+  for (const band of bands) {
+    let from = -1
+    let kind: Path2D | null = null
+    const runs: [Path2D, number, number][] = []
+    for (let d = frame.first; d <= frame.last; d++) {
+      const thick = (band.a1[d] - band.a0[d]) * geo.breadth
+      const over = above[d]
+      let next: Path2D | null = null
+      if (thick > 0) {
+        if (over && Math.min(thick, (over.a1[d] - over.a0[d]) * geo.breadth) >= LINED)
+          next = familyOf(over) === familyOf(band) ? within : between
+        above[d] = band
+      }
+      if (next === kind) continue
+      if (kind) runs.push([kind, from, d - 1])
+      kind = next
+      from = d
+    }
+    if (kind) runs.push([kind, from, frame.last])
+    for (const [path, first, last] of runs) traceEdge(path, band, { ...frame, first, last }, geo.at)
   }
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'
+  ctx.lineWidth = 0.7
+  ctx.stroke(within)
+  ctx.strokeStyle = '#fff'
+  ctx.lineWidth = geo.w < 700 ? 1 : 1.6
+  ctx.stroke(between)
+
   // after a gap in the record nobody knows when a change happened: blur its edge
   const blur = new Path2D()
   for (const i of frame.gaps)
     if (i >= frame.first && i <= frame.last && frame.ease[i] > 3)
       for (const band of bands) traceTurn(blur, band, frame, i, geo.at)
-  ctx.strokeStyle = `rgba(${PARCHMENT},0.16)`
+  ctx.strokeStyle = `rgba(255,255,255,${selectedId ? 0.1 : 0.18})`
   ctx.lineCap = 'round'
-  for (const width of [11, 7, 3.5]) {
+  for (const width of [15, 11, 7, 3.5]) {
     ctx.lineWidth = width
     ctx.stroke(blur)
   }
@@ -158,189 +183,163 @@ function drawBands(
   canvas.dataset.dates = String(timeline.dates.length)
 }
 
-/** the thumbnail of all of history that shows and moves the zoomed window */
-const Overview = memo(function Overview({ scene, axis }: { scene: Omit<Scene, 'frame'>; axis: Axis }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const view = useStore((s) => s.view)
-  const setView = useStore((s) => s.setView)
-  const grab = useRef<number | null>(null)
-  const { vertical, extent } = scene.geo
-  const length = Math.max(1, extent - PAD * 2)
-  const { timeline, entities, bands } = scene
-  useEffect(() => {
-    const canvas = ref.current
-    const ctx = canvas && prepare(canvas, vertical ? OVERVIEW : length, vertical ? length : OVERVIEW)
-    if (!ctx) return
-    const frame = layoutFrame(timeline, (y) => axis.toUnit(y) * length, length)
-    for (const band of bands) {
-      const path = new Path2D()
-      traceBand(path, band, frame, vertical ? (t, s) => [s * OVERVIEW, t] : (t, s) => [t, s * OVERVIEW])
-      ctx.fillStyle = colourOf(entities, band.id)
-      ctx.fill(path)
-    }
-  }, [timeline, entities, bands, axis, vertical, length])
-  const unitAt = (e: React.PointerEvent) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return vertical ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width
-  }
-  const size = view.to - view.from
-  const zoomed = size < 0.999
-  const box = vertical
-    ? { left: 2, top: PAD, width: OVERVIEW, height: length }
-    : { left: PAD, top: 2, width: length, height: OVERVIEW }
-  const span = { [vertical ? 'top' : 'left']: `${view.from * 100}%`, [vertical ? 'height' : 'width']: `${size * 100}%` }
-  return (
-    <div
-      className={`overview${zoomed ? ' zoomed' : ''} ${vertical ? 'v' : 'h'}`}
-      style={box}
-      title="All of history. When zoomed in, drag to move along it."
-      onPointerDown={(e) => {
-        if (!zoomed) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        const u = unitAt(e)
-        const inside = u >= view.from && u <= view.to
-        grab.current = inside ? u - view.from : size / 2
-        if (!inside) setView(clampView(u - size / 2, u + size / 2))
-      }}
-      onPointerMove={(e) => {
-        if (grab.current === null) return
-        const from = unitAt(e) - grab.current
-        setView(clampView(from, from + size))
-      }}
-      onPointerUp={() => (grab.current = null)}
-      onPointerCancel={() => (grab.current = null)}
-    >
-      <canvas ref={ref} style={{ width: '100%', height: '100%' }} />
-      {zoomed && <span className="overview-window" style={span} />}
-    </div>
-  )
-})
+/** type sizes for names; a phone starts further down */
+const SIZES = [30, 26, 22, 19, 17, 15, 14, 13, 12]
+/** the note that names a selected state too thin for its name */
+type Note = Callout & { w: number; name: string; life: string }
+const NOTE_H = 30
+const NOTE_PAD = 10
 
-/** everything on the ribbon that does not move with the year */
+// a name must be measured as it is drawn: see .stream-label
+let pen: CanvasRenderingContext2D | null = null
+const widths = new Map<string, number>()
+const nameWidth = (text: string, size: number): number => {
+  let w = widths.get(text)
+  if (w === undefined) {
+    pen ??= document.createElement('canvas').getContext('2d')!
+    pen.font = "600 100px 'Instrument Sans', system-ui, sans-serif"
+    pen.fontStretch = 'semi-condensed'
+    pen.letterSpacing = '-1.5px'
+    widths.set(text, (w = pen.measureText(text).width / 100))
+  }
+  return w * size
+}
+
+/** crossed swords for a battle, a diamond for anything else */
+const SWORDS = 'M-5.4,-5.4 4.6,4.6M5.4,-5.4 -4.6,4.6M1.4,5.2 5.2,1.4M-1.4,5.2 -5.2,1.4'
+const DIAMOND = 'M0,-5.6 5.6,0 0,5.6 -5.6,0Z'
+
+/** what happened, under the bands it happened to; `title` is the room before the first state, px */
+function EventMarks({ markers, h, title }: { markers: Marker[]; h: number; title: number }) {
+  const name = title > 96 ? 'Battles & events' : title > 40 ? 'Events' : ''
+  const middle = h - EVENT_TRACK / 2
+  return (
+    <>
+      {name && (
+        <text className="track-title" x={title > 96 ? PAD : 6} y={middle} dy="0.35em">
+          {name}
+        </text>
+      )}
+      <g className="event-markers">
+        {markers.map((m, i) => {
+          const [first] = m.events
+          return (
+            <g key={i} data-marker={i} transform={`translate(${m.time} ${middle - m.lane * 13})`} className={m.events.length > 1 ? 'event-cluster' : 'event'}>
+              {/* a target wider than the mark */}
+              <rect x={-EVENT_GAP / 2} y={m.lane ? -6.5 : -EVENT_TRACK / 2} width={EVENT_GAP} height={m.lane ? 13 : EVENT_TRACK} fill="transparent" />
+              {m.events.length > 1 ? (
+                <>
+                  <rect className="event-count" x={-11.5} y={-9} width={23} height={18} rx={9} />
+                  <text dy="0.35em" textAnchor="middle">
+                    {m.events.length}
+                  </text>
+                </>
+              ) : (
+                <path className={`event-dot${first.k === 'battle' ? ' battle' : ''}${first.w ? ' walkthrough' : ''}`} d={first.k === 'battle' ? SWORDS : DIAMOND} />
+              )}
+            </g>
+          )
+        })}
+      </g>
+    </>
+  )
+}
+
+/** everything on the ribbon that does not move with the year, under the playhead */
 const Furniture = memo(function Furniture({
   scene,
   toPx,
-  labels,
   markers,
-  selectedId,
   linear,
 }: {
   scene: Scene
   toPx: (year: number) => number
-  labels: Label[]
   markers: Marker[]
-  selectedId: string | null
   linear: boolean
 }) {
-  const { timeline, entities, geo, frame } = scene
-  const { vertical, gutter, w, h } = geo
-  const across = (time: number, from: number, to: number) =>
-    vertical ? { x1: from, x2: to, y1: time, y2: time } : { y1: from, y2: to, x1: time, x2: time }
+  const { timeline, geo, frame } = scene
+  const { w, h, breadth } = geo
+  const foot = h - EVENT_TRACK
   const start = toPx(timeline.dates[0])
   const prehistory = start - toPx(timeline.first)
   // year labels stay whole at the ends of the axis
-  const labelAt = (t: number) => (vertical ? Math.max(8, Math.min(h - 7, t)) : Math.max(26, Math.min(w - 20, t)))
+  const labelAt = (t: number) => Math.max(38, Math.min(w - 24, t))
   // side by side, a label needs its own width and a little air
-  const room = vertical ? undefined : (year: number) => formatYear(year).length * 2.75 + 5
+  const room = (year: number) => formatYear(year).length * 3.3 + 9
   // recorded changes, as ticks: only where they are far enough apart to read
   const changes: number[] = []
   for (let i = frame.first; i <= frame.last; i++) {
     const p = frame.pos[i]
-    if (p >= 0 && p <= geo.extent && (!changes.length || p - changes[changes.length - 1] >= 3)) changes.push(p)
+    if (p >= 0 && p <= w && (!changes.length || p - changes[changes.length - 1] >= 3)) changes.push(p)
   }
   return (
     <>
       <g className="ribbon-axis">
-        {ticks(timeline, toPx, geo.extent, vertical ? 24 : 54, labelAt, room).map((year) => {
+        {ticks(timeline, toPx, w, 66, labelAt, room).map((year) => {
           const t = toPx(year)
           return (
             <g key={year}>
-              <line {...across(t, gutter - 4, vertical ? w : h)} className="tick-line" />
-              <text
-                x={vertical ? gutter - 9 : labelAt(t)}
-                y={vertical ? labelAt(t) : gutter - 13}
-                dy={vertical ? '0.32em' : 0}
-                textAnchor={vertical ? 'end' : 'middle'}
-                className="tick-text"
-              >
+              <line x1={t} x2={t} y1={19} y2={foot} className="tick-line" />
+              <text x={labelAt(t)} y={14} textAnchor="middle" className="tick-text">
                 {formatYear(year)}
               </text>
             </g>
           )
         })}
         {changes.map((p) => (
-          <line key={p} {...across(p, gutter - 4, gutter)} className="snapshot-tick" />
+          <line key={p} x1={p} x2={p} y1={RULER - 5} y2={RULER - 1} className="snapshot-tick" />
         ))}
-        {linear && prehistory > 0 && start > 0 && start < geo.extent && (
+        {linear && prehistory > 0 && start > 0 && start < w && (
           <g className="axis-break">
-            {[0, 5].map((d) =>
-              vertical ? (
-                <line key={d} x1={gutter - 12} x2={gutter + 5} y1={start + d - 2} y2={start + d - 8} />
-              ) : (
-                <line key={d} y1={gutter - 12} y2={gutter + 5} x1={start + d - 2} x2={start + d - 8} />
-              ),
-            )}
+            {[0, 5].map((d) => (
+              <line key={d} x1={start + d - 9} x2={start + d - 14} y1={RULER - 8} y2={RULER + 4} />
+            ))}
           </g>
         )}
       </g>
-      {(vertical ? prehistory > 16 : prehistory > 145) && start > 8 && (
-        <text
-          className="prehistory-caption"
-          x={vertical ? gutter + geo.breadth / 2 : start - prehistory / 2}
-          y={vertical ? start - prehistory / 2 : gutter + geo.breadth / 2}
-          dy="0.32em"
-          textAnchor="middle"
-        >
-          foragers &amp; first farmers
+      {prehistory > 88 && start > 8 && (
+        <text className="prehistory-caption" y={RULER + breadth / 2} textAnchor="middle">
+          <tspan x={start - prehistory / 2} dy="-0.35em">foragers &amp;</tspan>
+          <tspan x={start - prehistory / 2} dy="1.25em">first farmers</tspan>
         </text>
       )}
-      <g className="stream-labels">
-        {labels.map((l) => {
-          const c = colourOf(entities, l.id)
-          const light = isLight(c)
-          return (
-            <g key={l.id} className={l.id === selectedId ? 'stream-label selected-label' : 'stream-label'} data-label={l.id}>
-              {l.tag && <rect x={l.x - l.w / 2} y={l.y - l.size / 2 - 1.5} width={l.w} height={l.size + 3} rx={3} fill={c} />}
-              <text
-                x={l.x}
-                y={l.y}
-                dy="0.32em"
-                textAnchor="middle"
-                fontSize={l.size}
-                fill={light ? '#3a3226' : '#f7f1e0'}
-                stroke={l.tag ? 'none' : light ? 'rgba(244,236,217,0.55)' : 'rgba(40,32,20,0.45)'}
-              >
-                {l.text}
-              </text>
-            </g>
-          )
-        })}
-      </g>
-      <g className="event-markers">
-        {markers.map((m, i) => {
-          const edge = (vertical ? w : h) - 8 - m.lane * 10
-          const [cx, cy] = vertical ? [edge, m.time] : [m.time, edge]
-          const [first] = m.events
-          return m.events.length > 1 ? (
-            <g key={i} className="event-cluster" data-marker={i}>
-              <circle cx={cx} cy={cy} r={6} />
-              <text x={cx} y={cy} dy="0.34em" textAnchor="middle">
-                {m.events.length}
-              </text>
-            </g>
-          ) : (
-            <circle
-              key={i}
-              className={`event-dot${first.k === 'battle' ? ' battle' : ''}${first.w ? ' walkthrough' : ''}`}
-              cx={cx}
-              cy={cy}
-              r={3}
-              data-marker={i}
-            />
-          )
-        })}
-      </g>
+      <EventMarks markers={markers} h={h} title={start - PAD} />
     </>
+  )
+})
+
+/** the bands' names, over the playhead, which passes behind them */
+const Names = memo(function Names({ scene, names, note, selectedId }: { scene: Scene; names: Name[]; note: Note | null; selectedId: string | null }) {
+  const { entities } = scene
+  return (
+    <g className="stream-labels">
+      {names.map((n) => {
+        const colour = colourOf(entities, n.id)
+        const own = selectedId && n.id !== selectedId ? quiet(colour) : colour
+        return (
+          <g
+            key={n.id}
+            className={n.id === selectedId ? 'stream-label selected-label' : 'stream-label'}
+            data-label={n.id}
+            transform={`translate(${n.x} ${n.y})${n.upright ? ' rotate(-90)' : ''}`}
+          >
+            {n.tag && <rect x={-n.w / 2} y={-9} width={n.w} height={18} rx={5} fill={own} />}
+            <text dy="0.35em" textAnchor="middle" fontSize={n.size} stroke={n.tag ? undefined : own}>
+              {n.text}
+            </text>
+          </g>
+        )
+      })}
+      {note && (
+        <g className="band-note">
+          <line x1={note.line[0]} y1={note.line[1]} x2={note.line[2]} y2={note.line[3]} />
+          <rect x={note.x} y={note.y} width={note.w} height={NOTE_H} rx={7} />
+          <text x={note.x + NOTE_PAD} y={note.y + NOTE_H / 2} dy="0.35em">
+            {note.name} <tspan>{note.life}</tspan>
+          </text>
+        </g>
+      )}
+    </g>
   )
 })
 
@@ -348,33 +347,24 @@ const Furniture = memo(function Furniture({
 function Playhead({ geo, toPx }: { geo: Geometry; toPx: (year: number) => number }) {
   const year = useStore((s) => s.year)
   const timeline = useStore((s) => s.timeline)!
-  const { vertical, gutter, w, h, extent } = geo
   const p = toPx(year)
-  const track = gutter - 4
+  if (p < -8 || p > geo.w + 8) return null
   return (
-    <g className="playhead">
-      <line
-        className="slider-track"
-        {...(vertical ? { x1: track, x2: track, y1: PAD, y2: extent - PAD } : { y1: track, y2: track, x1: PAD, x2: extent - PAD })}
-      />
-      {p >= -8 && p <= extent + 8 && (
-        <>
-          <line {...(vertical ? { x1: track, x2: w, y1: p, y2: p } : { y1: track, y2: h, x1: p, x2: p })} />
-          <g
-            className="slider-thumb"
-            transform={vertical ? `translate(${track} ${p})` : `translate(${p} ${track})`}
-            role="slider"
-            aria-label="Year"
-            aria-valuemin={timeline.first}
-            aria-valuemax={timeline.last}
-            aria-valuenow={year}
-            aria-valuetext={formatYear(year)}
-          >
-            <circle className="thumb-outer" r={8} />
-            <circle className="thumb-inner" r={3.2} />
-          </g>
-        </>
-      )}
+    <g className="playhead" transform={`translate(${p} 0)`}>
+      <line className="playhead-edge" y1={HANDLE + 12} y2={geo.h - EVENT_TRACK} />
+      <line y1={HANDLE + 12} y2={geo.h - EVENT_TRACK} />
+      <g
+        className="slider-thumb"
+        role="slider"
+        aria-label="Year"
+        aria-valuemin={timeline.first}
+        aria-valuemax={timeline.last}
+        aria-valuenow={year}
+        aria-valuetext={formatYear(year)}
+      >
+        <rect x={-22} width={44} height={RULER} fill="transparent" />
+        <path transform={`translate(0 ${HANDLE})`} d="M-7.5,3a3,3 0 0 1 3,-3h9a3,3 0 0 1 3,3v5a3,3 0 0 1 -.9,2.1l-4.9,4.9a2.4,2.4 0 0 1 -3.4,0L-6.6,10.1a3,3 0 0 1 -.9,-2.1z" />
+      </g>
     </g>
   )
 }
@@ -390,16 +380,16 @@ function Highlight({ scene }: { scene: Scene }) {
         if (!band) return null
         const path = new SvgPath()
         traceBand(path, band, scene.frame, scene.geo.at)
-        return <path key={id} d={path.d} className={id === selectedId ? 'stream selected' : 'stream active'} />
+        return <path key={id} d={path.d} className={id === selectedId ? 'stream selected' : 'stream active'} stroke={deep(colourOf(scene.entities, id))} />
       })}
     </>
   )
 }
 
-export default function Ribbon({ orientation }: { orientation: Orientation }) {
+export default function Ribbon() {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [dims, setDims] = useState({ w: 0, h: 0 })
+  const dims = useSize(wrapRef)
   const timeline = useStore((s) => s.timeline)
   const entities = useStore((s) => s.entities)
   const selectedId = useStore((s) => s.selectedId)
@@ -409,24 +399,13 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
   const [disputes, setDisputes] = useState<Disputes | null>(null)
 
   useEffect(() => {
-    const el = wrapRef.current
-    if (!el) return
-    const ro = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setDims({ w: Math.round(width), h: Math.round(height) })
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  useEffect(() => {
     loadDisputes('disputes.json').then(setDisputes, () => {})
   }, [])
 
-  const vertical = orientation === 'vertical'
-  const geo = useMemo(() => geometryOf(vertical, dims.w, dims.h), [vertical, dims])
+  const geo = useMemo(() => geometryOf(dims.w, dims.h), [dims])
   const axis = useMemo(() => timeline && makeAxis(timeline, mode), [timeline, mode])
   const bands = useMemo(() => (timeline ? stackBands(timeline) : []), [timeline])
-  const length = geo.extent - PAD * 2
+  const length = geo.w - PAD * 2
   const toPx = useMemo(
     () => (year: number) => (axis ? PAD + ((axis.toUnit(year) - view.from) / (view.to - view.from)) * length : 0),
     [axis, view, length],
@@ -435,34 +414,51 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
   const scene = useMemo<Scene | null>(
     () =>
       timeline && entities && usable
-        ? { timeline, entities, bands, geo, frame: layoutFrame(timeline, toPx, geo.extent) }
+        ? { timeline, entities, bands, geo, frame: layoutFrame(timeline, toPx, geo.w), zoom: zoomOf(view) }
         : null,
-    [timeline, entities, bands, geo, toPx, usable],
+    [timeline, entities, bands, geo, toPx, usable, view],
   )
-  const overviewScene = useMemo(
-    () => (timeline && entities && usable ? { timeline, entities, bands, geo } : null),
-    [timeline, entities, bands, geo, usable],
-  )
-
   useEffect(() => {
     if (scene && canvasRef.current) drawBands(canvasRef.current, scene, selectedId, showDisputes ? disputes : null, toPx)
   }, [scene, selectedId, showDisputes, disputes, toPx])
 
-  const labels = useMemo(
-    () =>
-      scene
-        ? placeLabels(scene.bands, scene.timeline, scene.frame, {
-            vertical,
-            extent: geo.extent,
-            start: geo.gutter,
-            breadth: geo.breadth - 14, // leave the event dots clear
-            text: (id) => (scene.entities[id]?.s ?? scene.entities[id]?.n ?? id).replace(/\s*\(.*\)$/, ''),
-            tags: zoomOf(view) >= MIN_TAG_ZOOM,
-          })
-        : [],
-    [scene, vertical, geo, view],
-  )
-  const markers = useMemo(() => clusterEvents(EVENTS, toPx, geo.extent), [toPx, geo])
+  // measured again once the typeface is here
+  const [lettering, setLettering] = useState(0)
+  useEffect(() => {
+    document.fonts.load("600 24px 'Instrument Sans'").then(() => {
+      widths.clear()
+      setLettering(1)
+    })
+  }, [])
+  const [names, note] = useMemo<[Name[], Note | null]>(() => {
+    if (!scene) return [[], null]
+    const short = (id: string) => (scene.entities[id]?.s ?? scene.entities[id]?.n ?? id).replace(/\s*\(.*\)$/, '')
+    const options: NameOptions = {
+      extent: geo.w - PAD,
+      start: RULER,
+      breadth: geo.breadth,
+      sizes: SIZES.slice(geo.w < 700 ? 3 : 0),
+      text: short,
+      width: nameWidth,
+      tags: scene.zoom >= MIN_TAG_ZOOM,
+    }
+    const fitted = fitNames(scene.bands, scene.frame, options)
+    const info = selectedId ? scene.entities[selectedId] : undefined
+    const band = scene.bands.find((b) => b.id === selectedId)
+    if (!band || !info?.spans?.length || fitted.some((n) => n.id === selectedId && !n.tag)) return [fitted, null]
+    // a selected state too thin for its name gets a note beside it, and other names make way
+    const [name, life] = [info.n, formatSpan([info.spans[0][0], info.spans[info.spans.length - 1][1]])]
+    const w = nameWidth(`${name} ${life}`, 15) + NOTE_PAD * 2
+    const at = calloutFor(band, scene.frame, options, w, NOTE_H)
+    if (!at) return [fitted, null]
+    const clear = fitted.filter((n) => {
+      const [nw, nh] = n.upright ? [n.size, n.w] : [n.w, n.size]
+      return n.id !== selectedId && (Math.abs(n.x - at.x - w / 2) > (nw + w) / 2 + 4 || Math.abs(n.y - at.y - NOTE_H / 2) > (nh + NOTE_H) / 2 + 2)
+    })
+    return [clear, { ...at, w, name, life }]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, geo, selectedId, lettering])
+  const markers = useMemo(() => clusterEvents(EVENTS, toPx, geo.w, EVENT_GAP), [toPx, geo])
 
   // keep the playhead on screen when the year moves by itself
   const scrubbing = useRef(false)
@@ -491,29 +487,28 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
         setView(clampView(v.from + d, v.to + d))
         return
       }
-      const at = ((vertical ? e.clientY - r.top : e.clientX - r.left) - PAD) / length
+      const at = (e.clientX - r.left - PAD) / length
       setView(zoomView(v, Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.0022)), Math.max(0, Math.min(1, at))))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [vertical, length])
+  }, [length])
 
   const pointers = useRef(new Map<number, [number, number]>())
   const drag = useRef<{ start: [number, number]; year: number; marker: Marker | null; moved: boolean; pinched: boolean } | null>(null)
-  if (!scene || !axis || !overviewScene || !timeline)
+  if (!scene || !axis || !timeline)
     return <div className="ribbon-wrap" ref={wrapRef} />
 
   const localPoint = (e: React.PointerEvent): [number, number] => {
     const r = wrapRef.current!.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
-  const timeOf = ([x, y]: [number, number]) => (vertical ? y : x)
   const yearAt = (p: [number, number]) => {
-    const u = (timeOf(p) - PAD) / length
+    const u = (p[0] - PAD) / length
     return axis.toYear(view.from + Math.max(0, Math.min(1, u)) * (view.to - view.from))
   }
   const idAt = (p: [number, number]): string | null => {
-    const share = ((vertical ? p[0] : p[1]) - geo.gutter) / geo.breadth
+    const share = (p[1] - RULER) / geo.breadth
     if (share < 0 || share > 1) return null
     return bandAt(bands, indexAt(timeline.dates, yearAt(p)), share)?.id ?? null
   }
@@ -523,7 +518,7 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
   }
   const pinch = (): { span: number; mid: number } => {
     const [a, b] = [...pointers.current.values()]
-    return { span: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), mid: (timeOf(a) + timeOf(b)) / 2 }
+    return { span: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), mid: (a[0] + b[0]) / 2 }
   }
 
   return (
@@ -620,10 +615,10 @@ export default function Ribbon({ orientation }: { orientation: Orientation }) {
         }}
       >
         <Highlight scene={scene} />
-        <Furniture scene={scene} toPx={toPx} labels={labels} markers={markers} selectedId={selectedId} linear={mode === 'linear'} />
+        <Furniture scene={scene} toPx={toPx} markers={markers} linear={mode === 'linear'} />
         <Playhead geo={geo} toPx={toPx} />
+        <Names scene={scene} names={names} note={note} selectedId={selectedId} />
       </svg>
-      <Overview scene={overviewScene} axis={axis} />
     </div>
   )
 }

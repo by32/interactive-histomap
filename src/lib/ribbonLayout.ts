@@ -262,7 +262,7 @@ export interface LabelOptions {
   /** allow tags on bands too thin to hold text */
   tags?: boolean
 }
-const CHAR_W = 0.55 // rough serif advance per px of font size
+const CHAR_W = 0.55 // rough advance per px of font size
 const TAG_SIZE = 8.5
 
 /**
@@ -357,11 +357,11 @@ export interface Marker {
   lane: number
   events: HistoricalEvent[]
 }
-/** closest two markers may sit, px */
+/** closest two dots may sit, px, unless the caller draws bigger ones */
 export const DOT_GAP = 12.5
 
 /** group events that would touch; events of a single year fan out sideways */
-export function clusterEvents(events: HistoricalEvent[], toPx: (year: number) => number, extent: number): Marker[] {
+export function clusterEvents(events: HistoricalEvent[], toPx: (year: number) => number, extent: number, gap = DOT_GAP): Marker[] {
   const shown = events
     .map((e) => ({ e, time: toPx(e.y) }))
     .filter(({ time }) => time >= 0 && time <= extent)
@@ -369,10 +369,10 @@ export function clusterEvents(events: HistoricalEvent[], toPx: (year: number) =>
   const groups: { e: HistoricalEvent; time: number }[][] = []
   for (const item of shown) {
     const group = groups[groups.length - 1]
-    if (group && item.time - group[0].time < DOT_GAP) group.push(item)
+    if (group && item.time - group[0].time < gap) group.push(item)
     else groups.push([item])
   }
-  // every marker sits at its first event, so markers are always DOT_GAP apart
+  // every marker sits at its first event, so markers are always `gap` apart
   return groups.flatMap((group): Marker[] => {
     const { time } = group[0]
     const sameYear = group.every(({ e }) => e.y === group[0].e.y)

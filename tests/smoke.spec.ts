@@ -199,8 +199,9 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   await page.goto('about:blank')
   await page.goto('#y=1815')
   await expect(page.locator('.year-label')).toHaveText('1815', { timeout: 20_000 })
+  const map = (await page.locator('.map-view').boundingBox())!
   await expect(async () => {
-    await page.touchscreen.tap(136, 190) // Waterloo
+    await page.touchscreen.tap(map.x + map.width / 2 - 126, map.y + map.height / 2 - 124) // Waterloo
     await expect(note).toContainText('Waterloo', { timeout: 1_000 })
   }).toPass({ timeout: 20_000 })
   const other = (await page.locator('.event-markers .event-dot').first().boundingBox())!

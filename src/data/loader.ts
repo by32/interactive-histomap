@@ -2,6 +2,7 @@ import { feature } from 'topojson-client'
 import type { MultiPolygon, Position } from 'geojson'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { Disputes, EntityIndex, Polity, Timeline, TimelineFile } from '../types'
+import { retune } from '../lib/colour'
 import { indexAt, makeTimeline, peoplesYear } from '../lib/time'
 import { unpack, type PackedShapes } from './eras'
 import { parsePolities, type PolityRow } from './polities'
@@ -35,7 +36,7 @@ export async function loadBoot(): Promise<[Timeline, EntityIndex, Polity[]]> {
     getJson<EntityIndex>('entities.json'),
     getJson<PolityRow[]>('polities.json'),
   ])
-  return [makeTimeline(timeline), entities, parsePolities(polities)]
+  return [...retune(makeTimeline(timeline), entities), parsePolities(polities)]
 }
 
 export const loadDisputes = cached((name: 'disputes.json') => getJson<Disputes>(name))

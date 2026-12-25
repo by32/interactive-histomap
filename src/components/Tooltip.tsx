@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
 import { formatArea, formatShare, formatSpan, formatYear } from '../lib/format'
 import { areaAt, inSpans, shareAt } from '../lib/time'
+import { BattleIcon } from './icons'
 
 /** a cluster lists this many events before saying how many more there are */
 const MAX_EVENTS = 5
@@ -74,7 +75,7 @@ export default function Tooltip() {
         {hoveredEvents.slice(0, MAX_EVENTS).map((ev) => (
           <div key={`${ev.y} ${ev.t}`} className="tooltip-event">
             <strong>
-              {ev.k === 'battle' && '⚔ '}
+              {ev.k === 'battle' && <BattleIcon size={16} />}
               {formatYear(ev.y)}
             </strong>
             <div className="tooltip-sub">

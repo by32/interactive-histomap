@@ -1,8 +1,16 @@
+import { useEffect } from 'react'
 import { useStore } from '../store'
+import { CloseIcon } from './icons'
 
 export default function AboutModal() {
   const open = useStore((s) => s.aboutOpen)
   const setAboutOpen = useStore((s) => s.setAboutOpen)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setAboutOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, setAboutOpen])
   if (!open) return null
   return (
     <div className="modal-backdrop" onClick={() => setAboutOpen(false)}>
@@ -13,8 +21,8 @@ export default function AboutModal() {
         aria-label="About and sources"
         onClick={(e) => e.stopPropagation()}
       >
-        <button className="close-btn" onClick={() => setAboutOpen(false)} aria-label="Close">
-          ×
+        <button className="icon-btn close-btn" onClick={() => setAboutOpen(false)} aria-label="Close" autoFocus>
+          <CloseIcon />
         </button>
         <h2>About this map</h2>
         <p>
@@ -42,7 +50,8 @@ export default function AboutModal() {
             the date it is recorded.
           </li>
           <li>
-            Peoples, cultures and tribal areas are on the map in parchment tones but not in the
+            Peoples, cultures and tribal areas are named on the map, and shaded in pale greys
+            up close, but are not in the
             ribbon. Where that line falls is a judgment call. States that only
             historical-basemaps draws are hatched on the map and not counted.
           </li>

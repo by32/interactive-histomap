@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { buildSearch, search, type Match } from '../lib/search'
+import { SearchIcon } from './icons'
 
 export default function SearchBox() {
   const [query, setQuery] = useState('')
@@ -24,6 +25,7 @@ export default function SearchBox() {
 
   return (
     <div className="search-box">
+      <SearchIcon />
       <input
         ref={inputRef}
         type="search"

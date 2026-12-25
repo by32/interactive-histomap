@@ -1,67 +1,68 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useStore } from '../store'
-import { formatYear } from '../lib/format'
 import { MAX_ZOOM, zoomOf } from '../lib/ribbonLayout'
 import { zoomBy } from '../lib/zoom'
-import { dwellMs, parseYear, stepStop } from '../lib/time'
+import { dwellMs, stepStop } from '../lib/time'
+import { MinusIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PreviousIcon } from './icons'
 
 const SPEED_LABELS: Record<number, string> = { 3000: '½×', 1500: '1×', 700: '2×' }
 
-/** shows the year and takes a new one: "480 BC", "AD 117", "1492" */
-function YearBox() {
-  const year = useStore((s) => s.year)
-  const [draft, setDraft] = useState<string | null>(null)
-  const parsed = draft === null ? year : parseYear(draft)
-  const commit = () => {
-    if (draft !== null && parsed !== null) {
-      useStore.getState().setPlaying(false)
-      useStore.getState().setYear(parsed)
-    }
-    setDraft(null)
-  }
-  return (
-    <input
-      className={`year-box${parsed === null ? ' invalid' : ''}`}
-      value={draft ?? formatYear(year)}
-      aria-label="Go to year"
-      aria-invalid={parsed === null}
-      title="Type a year, such as 480 BC or 1492"
-      spellCheck={false}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-        if (e.key === 'Escape') setDraft(null)
-      }}
-    />
-  )
-}
-
-/** what the ribbon shows, as opposed to where in time it is */
-export function ViewToggles() {
+/** how the ribbon is drawn, as opposed to where in time it is */
+export function ViewControls() {
   const timeScaleMode = useStore((s) => s.timeScaleMode)
   const showDisputes = useStore((s) => s.showDisputes)
+  const zoom = useStore((s) => zoomOf(s.view))
   const { setTimeScaleMode, setShowDisputes } = useStore.getState()
+  const other = timeScaleMode === 'linear' ? 'compressed' : 'linear'
   return (
-    <div className="view-toggles">
+    <div className="view-controls">
+      <span className="ctrl-group zoom-group">
+        <span className="ctrl-name">Zoom timeline</span>
+        <button className="icon-btn" onClick={() => zoomBy(0.5)} disabled={zoom <= 1.001} title="Zoom the timeline out (−)" aria-label="Zoom out">
+          <MinusIcon />
+        </button>
+        <input
+          className="zoom-slider"
+          type="range"
+          min={0}
+          max={Math.log2(MAX_ZOOM)}
+          step={0.01}
+          value={Math.log2(zoom)}
+          aria-label="Timeline zoom"
+          aria-valuetext={`${zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)} times`}
+          title="Zoom the timeline, or scroll over it"
+          onChange={(e) => zoomBy(2 ** Number(e.target.value) / zoom)}
+        />
+        <button className="icon-btn" onClick={() => zoomBy(2)} disabled={zoom >= MAX_ZOOM * 0.999} title="Zoom the timeline in (+), or scroll over it" aria-label="Zoom in">
+          <PlusIcon />
+        </button>
+      </span>
+      <span className="ctrl-group">
+        <span className="ctrl-name" id="scale-name">
+          Time scale
+        </span>
+        {/* a switch with two ends: pressing either one flips it */}
+        <span className="scale-switch" role="group" aria-labelledby="scale-name" title="Linear: distance is real time. Compressed: every recorded change gets equal space.">
+          {(['linear', 'compressed'] as const).map((mode) => (
+            <button
+              key={mode}
+              className={mode === timeScaleMode ? 'scale-toggle' : undefined}
+              aria-pressed={mode === timeScaleMode}
+              onClick={() => setTimeScaleMode(other)}
+            >
+              {mode}
+            </button>
+          ))}
+        </span>
+      </span>
       <button
-        aria-label={`Time axis: ${timeScaleMode}`}
-        className={`scale-toggle${timeScaleMode === 'compressed' ? ' compressed' : ''}`}
-        onClick={() => setTimeScaleMode(timeScaleMode === 'linear' ? 'compressed' : 'linear')}
-        title="Linear: distance is real time. Compressed: every recorded change gets equal space."
-      >
-        {timeScaleMode}
-      </button>
-      <button
-        className={`hatch-toggle${showDisputes ? ' on' : ''}`}
+        className="text-btn hatch-toggle"
         onClick={() => setShowDisputes(!showDisputes)}
         aria-pressed={showDisputes}
-        aria-label="Hatch disputed areas"
         title="Hatching marks where our two sources differ by more than 25% on a state's area"
       >
         <span className="hatch-swatch" />
-        <span className="label-long">disputed</span>
+        Hatch disputed areas
       </button>
     </div>
   )
@@ -70,7 +71,6 @@ export function ViewToggles() {
 export default function TimeControls() {
   const playing = useStore((s) => s.playing)
   const speedMs = useStore((s) => s.speedMs)
-  const zoom = useStore((s) => zoomOf(s.view))
   const { togglePlay, cycleSpeed, step } = useStore.getState()
 
   useEffect(() => {
@@ -96,32 +96,23 @@ export default function TimeControls() {
 
   return (
     <div className="time-controls">
-      <button className="ctrl-btn" onClick={() => step(-1)} title="Previous change on the map (←)" aria-label="Previous change">
-        ‹
+      <button className="icon-btn" onClick={() => step(-1)} title="Previous change on the map (←)" aria-label="Previous change">
+        <PreviousIcon />
       </button>
-      <button className="ctrl-btn play-btn" onClick={togglePlay} title="Play through history (space)" aria-label={playing ? 'Pause' : 'Play'}>
-        {playing ? '❚❚' : '▶'}
+      <button className="play-btn" onClick={togglePlay} title="Play through history (space)" aria-label={playing ? 'Pause' : 'Play'}>
+        {playing ? <PauseIcon /> : <PlayIcon />}
       </button>
-      <button className="ctrl-btn" onClick={() => step(1)} title="Next change on the map (→)" aria-label="Next change">
-        ›
+      <button className="icon-btn" onClick={() => step(1)} title="Next change on the map (→)" aria-label="Next change">
+        <NextIcon />
       </button>
       <button
-        className="ctrl-btn speed-btn"
+        className="icon-btn speed-btn"
         onClick={cycleSpeed}
         title="Playback speed (½× slow · 1× normal · 2× fast)"
         aria-label={`Playback speed ${SPEED_LABELS[speedMs]}`}
       >
         {SPEED_LABELS[speedMs] ?? '1×'}
       </button>
-      <YearBox />
-      <span className="ctrl-group">
-        <button className="ctrl-btn" onClick={() => zoomBy(0.5)} disabled={zoom <= 1.001} title="Zoom the ribbon out (−)" aria-label="Zoom out">
-          −
-        </button>
-        <button className="ctrl-btn" onClick={() => zoomBy(2)} disabled={zoom >= MAX_ZOOM * 0.999} title="Zoom the ribbon in (+), or scroll over it" aria-label="Zoom in">
-          +
-        </button>
-      </span>
     </div>
   )
 }
