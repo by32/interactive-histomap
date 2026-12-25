@@ -237,6 +237,10 @@ export default function MapView() {
   /** the view the names were last placed for */
   const placedFor = useRef<{ zoom: number; center: LngLat } | null>(null)
   const frame = useRef(0)
+  /** the states of a new year are on their way, and their names with them */
+  const waiting = useRef(false)
+  /** whether the map shows peoples alone, with no state among them */
+  const alone = useRef(false)
   /** who chose the part of the world on screen: the app, a selected state, or the reader */
   const framing = useRef<'opening' | 'state' | 'reader'>('opening')
   /** the state was picked on the map itself, so it is already in view */
@@ -285,8 +289,8 @@ export default function MapView() {
       map.addImage('hatch', hatchTile().getContext('2d')!.getImageData(0, 0, 14, 14), { pixelRatio: 2 })
       // cut with the usual margin around each tile, this coast floods Iberia and west Africa between zooms 3 and 4
       map.addSource('sea', { type: 'geojson', data: EMPTY, buffer: 64 })
-      for (const id of ['coast', 'names', 'leaders'])
-        map.addSource(id, { type: 'geojson', data: EMPTY })
+      // the names with their lines, and the cities, are one source: each one sent makes the map draw again
+      for (const id of ['coast', 'names']) map.addSource(id, { type: 'geojson', data: EMPTY })
       // every state of an entity shares its id, so hovering lights all of them
       for (const id of ['peoples', 'polities']) map.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
       // peoples and cultures, then states only historical-basemaps draws, then states
@@ -385,11 +389,11 @@ export default function MapView() {
       )
       // historical cities, under every name: each is marked, and named where there is room
       map.addImage('city-icon', cityIcon(), { pixelRatio: 2 })
-      map.addSource('cities', { type: 'geojson', data: EMPTY })
       map.addLayer({
         id: 'cities-dot',
         type: 'symbol',
-        source: 'cities',
+        source: 'names',
+        filter: ['==', ['get', 'kind'], 'city'],
         layout: {
           'icon-image': 'city-icon',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 1.4, 0.4, 3, 0.8, 5, 1],
@@ -400,7 +404,8 @@ export default function MapView() {
       map.addLayer({
         id: 'cities-label',
         type: 'symbol',
-        source: 'cities',
+        source: 'names',
+        filter: ['==', ['get', 'kind'], 'city'],
         minzoom: CITY_NAMES,
         layout: {
           'symbol-sort-key': ['get', 'f'],
@@ -432,14 +437,15 @@ export default function MapView() {
       map.addLayer({
         id: 'leaders',
         type: 'line',
-        source: 'leaders',
+        source: 'names',
+        filter: ['==', ['get', 'kind'], 'line'],
         layout: { 'line-cap': 'round' },
         paint: { 'line-color': INK, 'line-width': 1.1 },
       })
       map.addLayer({
         ...nameLayer,
         id: 'labels-cultures',
-        filter: ['!=', ['get', 'kind'], 's'],
+        filter: ['in', ['get', 'kind'], ['literal', ['b', 'c']]],
         layout: { ...nameLayer.layout, 'text-font': QUIET_NAMES },
         paint: {
           'text-color': QUIET_INK,
@@ -584,28 +590,24 @@ export default function MapView() {
     }
     const placed = placeMapNames([...states, ...peoples], lands, screen, selectedId)
     placedFor.current = { zoom: screen.zoom, center: map.getCenter() }
-    ;(map.getSource('cities') as GeoJSONSource).setData(
-      collect(
-        cities.map((p) => {
+    ;(map.getSource('names') as GeoJSONSource).setData(
+      collect([
+        ...cities.map((p) => {
           const [x, y] = toPx([p.x, p.y])
           const reach = 10 + nameWidth(p.n) * 12
           // near the edge or a control the ring stands alone
           const label = isClear([x - reach, y - 24, x + reach, y + 24], { w, h, covered }) ? p.n : ''
-          return shape({ ...p, label }, { type: 'Point', coordinates: [p.x, p.y] })
+          return shape({ ...p, kind: 'city', label }, { type: 'Point', coordinates: [p.x, p.y] })
         }),
-      ),
-    )
-    ;(map.getSource('names') as GeoJSONSource).setData(
-      collect(placed.names.map(({ name, size, em, at }) => shape({ n: name.n, kind: name.kind, size, em }, { type: 'Point', coordinates: at }))),
-    )
-    ;(map.getSource('leaders') as GeoJSONSource).setData(
-      collect(placed.leaders.map((coordinates) => shape({}, { type: 'LineString', coordinates }))),
+        ...placed.names.map(({ name, size, em, at }) => shape({ n: name.n, kind: name.kind, size, em }, { type: 'Point', coordinates: at })),
+        ...placed.leaders.map((coordinates) => shape({ kind: 'line' }, { type: 'LineString', coordinates })),
+      ]),
     )
   }, [])
   /** however many things have changed, the names are placed once, before the next frame */
   const writeNames = useCallback(() => {
     cancelAnimationFrame(frame.current)
-    frame.current = requestAnimationFrame(placeNames)
+    if (!waiting.current) frame.current = requestAnimationFrame(placeNames)
   }, [placeNames])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
@@ -665,6 +667,7 @@ export default function MapView() {
     const map = mapRef.current
     if (!map || !ready || !timeline || !entities || mapYear === null || basemapYear === null) return
     let cancelled = false
+    waiting.current = true
     // without the peoples underneath, the states are still worth drawing
     Promise.all([loadStates(timeline, mapYear), loadPeoples(basemapYear).catch(() => [])])
       .then(([states, peoples]) => {
@@ -695,13 +698,19 @@ export default function MapView() {
           ...(['c', 'b'] as const).flatMap((kind) => here.filter((p) => kindOf(p) === kind).map((p) => ({ kind, shape: p }))),
           ...states.map((s) => ({ kind: 's' as const, shape: s })),
         ]
-        writeNames()
+        // sent along with the borders, so that the map draws both at once
+        waiting.current = false
+        cancelAnimationFrame(frame.current)
+        placeNames()
         // before the first state the map is about the peoples
-        const alone = !states.length
-        map.setPaintProperty('peoples-fill', 'fill-color', alone ? PEOPLES_CLEAR : ['get', 'c'])
-        map.setPaintProperty('peoples-fill', 'fill-opacity', alone ? 1 : PEOPLES_FAINT)
-        map.setLayoutProperty('peoples-outline', 'visibility', alone ? 'visible' : 'none')
-        map.setPaintProperty('labels-cultures', 'text-color', alone ? INK : QUIET_INK)
+        const only = !states.length
+        if (only !== alone.current) {
+          alone.current = only
+          map.setPaintProperty('peoples-fill', 'fill-color', only ? PEOPLES_CLEAR : ['get', 'c'])
+          map.setPaintProperty('peoples-fill', 'fill-opacity', only ? 1 : PEOPLES_FAINT)
+          map.setLayoutProperty('peoples-outline', 'visibility', only ? 'visible' : 'none')
+          map.setPaintProperty('labels-cultures', 'text-color', only ? INK : QUIET_INK)
+        }
         // the peoples stay put over most state borders: only resend them when they change
         const key = `${basemapYear} ${here.map((p) => p.id).join()}`
         if (key === peoplesKey.current) return
@@ -711,12 +720,17 @@ export default function MapView() {
         )
         useStore.getState().setPeoplesNow({ year: basemapYear, km2: new Map(here.map((p) => [p.id, p.km2])) })
       })
-      .catch((err) => console.error(err))
+      .catch((err) => {
+        console.error(err)
+        if (cancelled) return
+        waiting.current = false
+        writeNames()
+      })
     prefetchAround(timeline, mapYear)
     return () => {
       cancelled = true
     }
-  }, [ready, timeline, entities, polities, mapYear, basemapYear, writeNames])
+  }, [ready, timeline, entities, polities, mapYear, basemapYear, placeNames, writeNames])
 
   const era = year < 1650 ? 0 : year < 1815 ? 1 : 2
   useEffect(() => {
@@ -845,7 +859,9 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready || !placesLoaded) return
-    now.current.cities = (placesRef.current ?? []).filter((p) => year >= p.f && (p.t === undefined || year <= p.t))
+    const cities = (placesRef.current ?? []).filter((p) => year >= p.f && (p.t === undefined || year <= p.t))
+    if (cities.length === now.current.cities.length && cities.every((p, i) => p === now.current.cities[i])) return
+    now.current.cities = cities
     writeNames()
   }, [ready, placesLoaded, year, writeNames])
   useEffect(() => {
