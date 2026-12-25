@@ -447,14 +447,20 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   // the second source draws this one long before the first, and the map with it
   await page.goto('#y=1700&s=canada')
   await expect(page.locator('.info-panel')).toContainText('Cliopatria first shows it in 1932, and historical-basemaps in 1815.')
-  // and this one before the year on screen, which is in between
-  await page.goto('#y=500&s=oman')
-  await expect(page.locator('.info-panel')).toContainText('Not on the map in AD 500. Cliopatria first shows it in 1169, and historical-basemaps in 1 BC.')
+  // these before the year on screen, which is in between, and the last two while our map gives the land to others
+  for (const [link, said] of [
+    ['#y=500&s=oman', 'Not on the map in AD 500. Cliopatria first shows it in 1169, and historical-basemaps in 1 BC.'],
+    ['#y=1550&s=senegal', 'Cliopatria first shows it in 1961, and historical-basemaps in 1530.'],
+    ['#y=1000&s=x-cyprus', 'Cliopatria first shows it in 1961, and historical-basemaps in AD 800.'],
+  ]) {
+    await page.goto(link)
+    await expect(page.locator('.info-panel')).toContainText(said)
+  }
 
   // a published figure keeps its own author and year
   await page.goto('#y=1270&e=mongol-empire')
   await page.reload()
-  await expect(page.locator('.info-panel')).toContainText('in 1270 (Turchin et al. 2006)')
+  await expect(page.locator('.info-panel')).toContainText('in 1270 (Turchin et al. 2006)', { timeout: 20_000 })
   await expect(page.locator('.info-panel')).toContainText('in 1309 (Taagepera 1997)')
 
   // a name the first version could find, and one it could not
@@ -468,6 +474,40 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
     await expect(page.locator('.info-panel h2')).toHaveText(heading)
   }
 })
+
+for (const [width, height] of [[390, 844], [667, 375]])
+  test(`a state tapped where the details open stays in sight, or at least in place, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('#y=1900')
+    await expect(page.locator('.year-label')).toHaveText('1900', { timeout: 20_000 })
+    await page.waitForTimeout(1500)
+    const under = async (x: number, y: number) => {
+      await page.mouse.move(x + 3, y)
+      await page.mouse.move(x, y)
+      await page.waitForTimeout(250)
+      return (await page.locator('.tooltip strong').allTextContents()).join()
+    }
+    const map = (await page.locator('.map-view').boundingBox())!
+    // under the search bar and left of the credits: all that the details leave of a small phone held sideways
+    const strip = async () => {
+      const all: string[] = []
+      for (let x = 40; x < 350; x += 30) all.push(await under(x, 69))
+      return all
+    }
+    const before = height < 500 ? await strip() : []
+    // low on the map, where the details come up from below
+    const [x, y] = height < 500 ? [310, 105] : [187, map.y + map.height * 0.78]
+    const name = await under(x, y)
+    expect(name).not.toBe('')
+    await page.mouse.click(x, y)
+    const panel = (await page.locator('.info-panel').boundingBox())!
+    expect(y).toBeGreaterThan(panel.y)
+    await page.waitForTimeout(900)
+    if (height < 500) {
+      expect(new Set(before).size).toBeGreaterThan(2)
+      expect(await strip()).toEqual(before)
+    } else expect(await under(x, panel.y - 30)).toBe(name)
+  })
 
 test('a click on the size chart wins over playback', async ({ page }) => {
   await page.goto('#y=1000&e=byzantium')

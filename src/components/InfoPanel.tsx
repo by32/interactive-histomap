@@ -5,7 +5,7 @@ import { loadDisputes } from '../data/loader'
 import { colourOf, deep, pale } from '../lib/colour'
 import { CloseIcon, ExternalIcon, TraceIcon } from './icons'
 import { formatArea, formatShare, formatSpan, formatYear, precisionLabel, wikipediaUrl } from '../lib/format'
-import { figureFor, ratioOf } from '../lib/ribbonLayout'
+import { figureFor, firstOnBasemaps, ratioOf } from '../lib/ribbonLayout'
 import { valueIn } from '../lib/search'
 import { areaAt, inSpans, nextYear, shareAt } from '../lib/time'
 import type { Disputes, EntityIndex, Timeline } from '../types'
@@ -140,10 +140,10 @@ function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes |
     const { spans, maps } = entities[id]
     const first = spans?.[0]?.[0] ?? Infinity
     // the second source may draw it before the first records it
-    const drawn = maps?.find((y) => y < first)
+    const drawn = firstOnBasemaps(maps, disputes?.figures[id], disputes?.years ?? [])
     const missing = `Not on the map in ${formatYear(year)}.`
     if (first === Infinity || year >= first) return missing
-    return drawn === undefined
+    return drawn >= first
       ? `${missing} Our source first shows it in ${formatYear(first)}.`
       : `${missing} Cliopatria first shows it in ${formatYear(first)}, and historical-basemaps in ${formatYear(drawn)}.`
   }

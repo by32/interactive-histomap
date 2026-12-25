@@ -183,8 +183,9 @@ const collect = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCol
 const clearOfPanels = (map: MapLibreMap) => {
   const { clientWidth: w, clientHeight: h } = map.getContainer()
   const panel = document.querySelector<HTMLElement>('.info-panel')
-  // on a phone held sideways there is only a strip between the search bar and the timeline
-  if (h < 240) return { top: 66, right: (panel?.offsetWidth ?? 0) + 20, bottom: 4, left: 150 }
+  // on a phone held sideways there is only a strip between the search bar and the timeline,
+  // with the details beside it, or over it if it is a small one
+  if (h < 240) return { top: 66, right: (w < 700 ? 0 : (panel?.offsetWidth ?? 0)) + 20, bottom: 4, left: w < 700 ? 20 : 150 }
   if (w < 700) return { top: 76, right: 20, bottom: Math.min(h * 0.6, (panel?.offsetHeight ?? 0) + 30), left: 20 }
   return { top: 84, right: panel ? panel.offsetWidth + 40 : 48, bottom: 40, left: 48 }
 }
@@ -206,10 +207,12 @@ const travel = (map: MapLibreMap, whole: Corners, heart: Corners, maxZoom: numbe
 /** move the map by just enough to bring a spot out from behind the details */
 const uncover = (map: MapLibreMap, spot: LngLat) => {
   const { x, y } = map.project(spot)
-  const { clientWidth: w, clientHeight: h } = map.getContainer()
-  const { right, bottom } = clearOfPanels(map)
-  if (coveredParts(map, '.info-panel').some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1))
-    map.panBy([Math.max(0, x - (w - right)), Math.max(0, y - (h - bottom))], { duration: still() ? 0 : 400 })
+  const under = coveredParts(map, '.info-panel').find(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1)
+  if (!under) return
+  const [left, top] = under
+  // to the left of details that stand beside the map, and above a sheet, if the search bar leaves room there
+  const by: [number, number] = left > map.getContainer().clientWidth / 3 ? [x - left + 24, 0] : [0, top > 120 ? y - top + 30 : 0]
+  map.panBy(by, { duration: still() ? 0 : 400 })
 }
 const YEAR = '.year-readout'
 const PANELS = '.header, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib'
