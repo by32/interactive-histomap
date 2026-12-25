@@ -167,8 +167,8 @@ export class Air {
         const life = 13, offset = (j / 7 + hash(f + 3)) * life
         const cycle = Math.floor((t + offset) / life), u = (t + offset) / life - cycle, seed = hash(f * 1.7 + j * 9.1 + cycle * 3.3)
         const age = u * life
-        this.puff(this.hearths[f] + WIND.x * age * (0.5 + u) + (seed - 0.5) * 3 * u, this.hearths[f + 1] + 1.2 + 17 * Math.pow(u, 0.85),
-          this.hearths[f + 2] + WIND.z * age * (0.5 + u), 1 + 7.5 * u, 0.2 * Math.min(1, u * 9) * Math.pow(1 - u, 1.6), seed * 6.28 + u * 0.8, SMOKE, seed)
+        this.puff(this.hearths[f] + WIND.x * age * (0.5 + u) + (seed - 0.5) * 3 * u, this.hearths[f + 1] + 1.2 + 25 * Math.pow(u, 0.85),
+          this.hearths[f + 2] + WIND.z * age * (0.5 + u), 1.1 + 9 * u, 0.36 * Math.min(1, u * 9) * Math.pow(1 - u, 1.4), seed * 6.28 + u * 0.8, SMOKE, seed)
       }
     }
     if (m.fires > 0.05) {

@@ -16,6 +16,9 @@ SHA-256 sums, are listed in `scripts/blender/scenery.lock.json`.
 | grass | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01), [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) | Rob Tuytel, Rico Cilliers |
 | rocks | [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03), [05](https://polyhaven.com/a/namaqualand_boulder_05), [Boulders 01](https://polyhaven.com/a/namaqualand_boulders_01), [Rock 07](https://polyhaven.com/a/rock_07) | Jenelle van Heerden, Dario Barresi, Greg Zaal |
 
+`gear.glb` (tents, wagons, animals, boats and stores) is not made from scans. It is modelled for
+this page by `node scripts/thermopylae/blender.mjs gear` (`scripts/blender/gear/`).
+
 The scans are reduced to detail: each ground texture keeps only how the surface
 varies, and the map's own colours (bare rock, worn earth, summer grass) come from
 the page. The plants are stand-ins chosen for their shape. They are not the

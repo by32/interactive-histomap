@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
 import { CLOSE_ROWS, EXTENT, GRID, STRIP_ROWS, cornerHeight, gridRow, rowShare } from './terrain'
 
 /**
@@ -105,20 +106,30 @@ export function inMountainShade(shader: THREE.WebGLProgramParametersWithUniforms
     .replace('#include <lights_fragment_begin>', `float sunHere = sunAt(${at});\n${LIT}`)
 }
 
-/** The same for a plain material that has no shader of its own */
-export function shaded<M extends THREE.MeshStandardMaterial>(material: M): M {
+/** The same for a plain material that has no shader of its own; `warmed`: camp fires light it by night, too */
+export function shaded<M extends THREE.MeshStandardMaterial>(material: M, warmed = false): M {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWhere;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWhere; varying float vRise;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 where = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           where = instanceMatrix * where;
+          vRise = where.y - instanceMatrix[3].y;
+        #elif defined( USE_BATCHING )
+          where = batchingMatrix * where;
+          vRise = where.y - batchingMatrix[3].y;
+        #else
+          vRise = 0.0;
         #endif
         vWhere = (modelMatrix * where).xyz;`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWhere;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWhere; varying float vRise;${warmed ? GLSL_FIRELIGHT : ''}`)
+    if (warmed) {
+      Object.assign(shader.uniforms, FIRELIGHT)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vWhere) * 1.5 * exp(-max(0.0, vRise - 1.5) / 4.0);\n#include <opaque_fragment>')
+    }
     inMountainShade(shader, 'vWhere')
   }
-  material.customProgramCacheKey = () => 'in-mountain-shade-v1'
+  material.customProgramCacheKey = () => `in-mountain-shade-v2${warmed ? '-warmed' : ''}`
   return material
 }

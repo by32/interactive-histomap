@@ -6,6 +6,7 @@ import { GROUPS } from '../src/thermopylae/script'
 import type { RigJoints } from '../src/thermopylae/soldier'
 import { Armies } from '../src/thermopylae/units'
 import { UNIT_KEYS } from '../src/thermopylae/film'
+import { at } from '../src/thermopylae/timeline'
 
 // The soldiers modelled in Blender (scripts/blender/models.py) must keep the
 // contract of the page's vertex rig in src/thermopylae/soldier.ts.
@@ -158,7 +159,7 @@ test('the armies adopt the models and the film still samples', async () => {
   const armies = new Armies()
   armies.useModels(meshes)
   armies.prepareFilm(UNIT_KEYS)
-  armies.sampleFilm(130)
+  armies.sampleFilm(at('advance', 10))
   for (const g of GROUPS) {
     const mesh = armies.root.getObjectByName(g.id) as THREE.InstancedMesh
     for (const a of ['gait', 'metal', 'weight', 'motion', 'battle']) expect(mesh.geometry.getAttribute(a), `${g.id}.${a}`).toBeTruthy()

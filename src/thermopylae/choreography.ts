@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Armies } from './units'
+import { Armies, keysOf } from './units'
 import { FILM_CHAPTERS, UNIT_KEYS } from './film'
 import { GROUPS } from './script'
 import { FILM_DURATION } from './timeline'
@@ -174,17 +174,19 @@ export function auditFilm(fps = 24, chapters: readonly [number, number] = [0, FI
   }
 
   // key by key: formations hold together, and travel doesn't turn back
-  const last = GROUPS.map((g) => new Float32Array(g.count * 2))
-  let chapterSeen = -1
-  for (let k = 0; k + 1 < UNIT_KEYS.length; k++) {
-    const a = UNIT_KEYS[k], b = UNIT_KEYS[k + 1], span = b.time - a.time, chapter = chapterAt(a.time)
-    if (span < .01 || a.time < begins || a.time >= ends) continue
-    if (chapter !== chapterSeen) { last.forEach((l) => l.fill(0)); chapterSeen = chapter }
-    const start = read(a.time), end = read(b.time)
-    GROUPS.forEach((def, g) => {
+  const seen = new Map<number, Frame[]>()
+  const standing = (time: number) => { const known = seen.get(time) ?? read(time); seen.set(time, known); return known }
+  GROUPS.forEach((def, g) => {
+    const last = new Float32Array(def.count * 2)
+    let chapterSeen = -1
+    const keys = keysOf(UNIT_KEYS, def.id)
+    for (let k = 0; k + 1 < keys.length; k++) {
+      const a = keys[k], b = keys[k + 1], span = b.time - a.time, chapter = chapterAt(a.time)
+      if (span < .01 || a.time < begins || a.time >= ends) continue
+      if (chapter !== chapterSeen) { last.fill(0); chapterSeen = chapter }
       const from = a.units[def.id] ?? { kind: 'hidden' }, to = b.units[def.id] ?? { kind: 'hidden' }
-      if (from.kind === 'hidden' || to.kind === 'hidden') return
-      const s = start[g], e = end[g], n = def.count
+      if (from.kind === 'hidden' || to.kind === 'hidden') continue
+      const s = standing(a.time)[g], e = standing(b.time)[g], n = def.count
       const r = row(chapter, g)
       if (from.kind === to.kind && (to.kind === 'block' || to.kind === 'ring' || to.kind === 'scatter')) {
         // each man against the mean of the men within 6 m of him as the move begins
@@ -207,13 +209,13 @@ export function auditFilm(fps = 24, chapters: readonly [number, number] = [0, FI
       for (let i = 0; i < n; i++) {
         const dx = e.x[i] - s.x[i], dz = e.z[i] - s.z[i], d = Math.hypot(dx, dz)
         if (d < 1 || d / span < .25) continue
-        const lx = last[g][i * 2], lz = last[g][i * 2 + 1]
+        const lx = last[i * 2], lz = last[i * 2 + 1]
         if (lx * dx + lz * dz < -.5 * d) reversals++
-        last[g][i * 2] = dx / d; last[g][i * 2 + 1] = dz / d
+        last[i * 2] = dx / d; last[i * 2 + 1] = dz / d
       }
       if (!feint) r.reversals += reversals
-    })
-  }
+    }
+  })
 
   const ordered = [...rows.values()]
   const failures: string[] = []

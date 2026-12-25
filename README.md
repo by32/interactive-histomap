@@ -54,14 +54,14 @@ are Herodotus' where the narration says so and modern estimates otherwise. All o
 stated in the page's legend. Source lives in `src/thermopylae/` (`terrain.ts` is the
 heightfield, `script.ts` the steps and narration, `units.ts` the armies).
 
-**Watch the whole battle** opens a 192-second film in fourteen chapters. It covers the first
-two days of assaults, the night march, the allies' withdrawal, the final advance, Leonidas's
+**Watch the whole battle** opens a 226-second film in seventeen chapters. It covers the two
+camps, the first two days of assaults, the night march, the allies' withdrawal, the final advance, Leonidas's
 death, the retreat to Kolonos, the missile volleys and the Persian victory. Directed shots,
 articulated combat, marching, falling defenders and changing light share one seekable clock.
 Play/pause, scrub, replay, select 0.5–2× speed or drag the scene to pause and explore;
 **Follow camera** rejoins the directed view. Arrow keys seek five seconds, Home/End seek
 the endpoints, Space plays/pauses and Escape returns to the walkthrough. Shared links
-such as `thermopylae.html#s=10&film=164` open paused at that moment. Reduced-motion settings
+such as `thermopylae.html#s=10&film=198` open paused at that moment. Reduced-motion settings
 start with a stationary overview and free camera. The contemporary terrain remains
 available in the walkthrough and its previous setting is restored when leaving the film.
 
@@ -88,6 +88,7 @@ npm run setup:blender      # one-time: a venv with the pinned bpy wheel (Blender
 npm run blender:selftest   # Cycles + OpenImageDenoise, the glTF exporter, camera alignment with three.js
 npm run build:models       # re-model the soldiers -> public/thermopylae/models/soldiers.glb
 node scripts/thermopylae/blender.mjs scenery   # rebuild the scanned ground, plants and rocks -> public/thermopylae/scenery/
+node scripts/thermopylae/blender.mjs gear      # re-model the tents, wagons, animals and boats -> public/thermopylae/scenery/gear.glb
 ```
 
 The ground, trees, shrubs, grass and boulders come from CC0 scans by Poly Haven, reduced to a
@@ -115,6 +116,15 @@ then.
 sample the film with them. Set `$BLENDER` to a Blender binary (for example a GPU machine's
 install) to run the same scripts under full Blender instead of the Python module.
 
+**The camps.** `scripts/blender/gear/` models what the armies brought with them, one file to a
+trade: tents and the king's pavilion (`cloth.py`), wagons and carts, animals, boats, and stores.
+Each is a few hundred to a few thousand triangles, coloured by vertex, with a plain version for
+far off. `src/thermopylae/support.ts` lays them out: both camps, the picket lines, the villages, the
+galley that waited to carry news to the fleet (Herodotus 8.21) and the seat the king watched from
+(7.212). The camps' plans are our own; Herodotus gives none. Men, trees and grass keep out of
+their way, and each step or chapter names the sets it shows. `gear.ts` draws them on the page and
+the exporter hands the same list to Blender.
+
 ```sh
 npm run bake:terrain       # terrain colour + ambient occlusion -> public/thermopylae/terrain/ (about 4 min on 4 cores)
 npm run render:stills      # Cycles stills of every step -> .cache/thermopylae/stills/ (-- --only wall for one)
@@ -134,7 +144,7 @@ light with the page's own sun, sky, ground, plants and sea; `common/finish.py` t
 page's haze, dust, smoke, flames, bloom, tone curve and grade to each picture. When a step settles and the camera has not been
 touched, the still fades in over the live view (**Cinematic** chip, `C` key, `#c=0` to turn it
 off); any drag or scroll returns to the live scene. A still is shown only while it lines up:
-its step fingerprint (camera, formations, terrain, field of view, the moment it shows, the dyes
+its step fingerprint (camera, formations, the camps, terrain, field of view, the moment it shows, the dyes
 and the look) must match, the camera must be at the step's viewpoint, and the window may be no
 wider than the render (1920×810, 2.37:1). Marching columns hold at the moment the still was taken.
 
@@ -143,21 +153,21 @@ both the stills and the film again. That means any change to models, materials, 
 on the page or only in `scripts/blender/`. It is the one part of the fingerprints that must be
 changed by hand: without it, old pictures still count as current and are shown over the new scene.
 
-**The rendered film.** `.github/workflows/render-film.yml` renders the page's 192-second
+**The rendered film.** `.github/workflows/render-film.yml` renders the page's 226-second
 battle film in Cycles on a farm of GitHub-hosted runners. It is manually dispatched from the
-Actions tab. The 4,608 frames are split into 40 ranges, rendered 20 at a time (an
+Actions tab. The 5,424 frames are split into 40 ranges, rendered 20 at a time (an
 estimated one to one and a half minutes a frame on a 4-core runner, night scenes the slowest,
 with a lighter path budget than the stills; four to six hours for the whole film), then stitched into MP4 and WebM with a poster and chapter track, published as the
 `thermopylae-film` release and deployed with the site (a cut with `frames` set is never
 published; `publish-film.yml` publishes a finished run's film later). The Pages deploy downloads
 that release into the site, and the film controls then offer a **Cycles render** button, as long as
 the film's fingerprint (its keys, chapters, formations, camera path, field of view, light keys, terrain, the dyes
-and the look) still matches the page. Try a short cut first (frames `1440-1679`, the
+and the look) still matches the page. Try a short cut first (frames `2256-2495`, the
 night march, with 4 shards). On a machine with a GPU the same frames render locally:
 
 ```sh
-npm run export:scene -- --film 0-4607
-node scripts/thermopylae/blender.mjs film --start 0 --end 4607 --device OPTIX   # or CUDA, HIP, METAL
+npm run export:scene -- --film 0-5423
+node scripts/thermopylae/blender.mjs film --start 0 --end 5423 --device OPTIX   # or CUDA, HIP, METAL
 node scripts/thermopylae/stitch.mjs    # needs ffmpeg
 ```
 
@@ -231,7 +241,7 @@ Settings → Pages → Source: *GitHub Actions*).
 
 ### Thermopylae visual reconstruction
 
-The Thermopylae page opens on the complete three-day battle in fourteen shots. Chapter cuts compress elapsed historical time while each close tracking shot keeps the troops moving at walking speed. The original eleven-step walkthrough and ancient/modern coast comparison remain available.
+The Thermopylae page opens on the complete three-day battle in seventeen shots. Chapter cuts compress elapsed historical time while each close tracking shot keeps the troops moving at walking speed. The original eleven-step walkthrough and ancient/modern coast comparison remain available.
 
 The landscape uses world-space limestone detail, water with integrated, filtered shoreline foam, multisampled scene edges, soft shadows, a sky with atmospheric sunlight, and night-time torch lighting. Near the camera, detailed Greek and Persian models replace distant figures; the colour and shadow rigs animate legs, thrusting spears, drawn swords, surrender and falling figures. Final-stand groups face outwards, with opposing Persian formations on either side. Losses are illustrative, not numerical casualty estimates. On devices without WebGL, an animated shaded-relief atlas preserves the story, playback controls and evidence gallery.
 

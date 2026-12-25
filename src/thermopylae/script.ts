@@ -5,6 +5,9 @@
  * at runtime.
  */
 
+import { at } from './timeline'
+import type { GearSet } from './support'
+
 export type Side = 'greek' | 'persian'
 
 export interface GroupDef {
@@ -75,7 +78,7 @@ export type Placement =
       /** the way the men face, when they turn about in their places (a feigned retreat) */
       face?: number
     })
-  | (Spot & { kind: 'scatter'; rx: number; rz: number; /** a common facing; each man's own otherwise */ face?: number })
+  | (Spot & { kind: 'scatter'; rx: number; rz: number; /** a common facing; each man's own otherwise */ face?: number; /** in camp: most of them round the fires there (support.ts) */ camped?: true })
   | (Spot & { kind: 'ring'; rMin: number; rMax: number; facing?: 'in' | 'out'; startAngle?: number; endAngle?: number })
   | {
       kind: 'column'
@@ -135,8 +138,20 @@ export const phalanx = (id: string, front: number, cols: number, f = MID, face?:
 export const column = (id: string, front: number, f = MID) => line(id, front, EAST, PERSIAN_FILES[id], 2.2, 2.25, f)
 /** metres from where two fronts meet to either front rank: spears cross, men do not */
 export const REACH = 1.95
+/** where the fronts meet before the wall on the first two days, x */
+export const GATE = -121
+/**
+ * The Spartans' feigned retreat (Herodotus 7.211), in seconds from the start of its chapter: they
+ * break off, run, halt and face about, and the Immortals, slow to see it and then all in a rush,
+ * come on to their spears. `ground`: how far back the fight has moved, metres.
+ */
+export const FEINT = { breaks: 2.5, runs: 3.6, chase: 5.6, halts: 10.2, faces: 11.3, meets: 15.4, ground: 19.5 } as const
+
+/** the road through the Persian camp, kept clear of tents: how far across the plain it runs, from the foot of the mountain (0) to the sea (1) */
+export const CAMP_ROAD = .24
 
 const scatter = (x: number, f: number, rx: number, rz: number): Placement => ({ kind: 'scatter', x, f, rx, rz })
+const camped = (x: number, f: number, rx: number, rz: number): Placement => ({ kind: 'scatter', x, f, rx, rz, camped: true })
 const HIDDEN: Placement = { kind: 'hidden' }
 
 const PHOCIAN_POST: Placement = { kind: 'scatter', x: 300, z: 1420, rx: 90, rz: 60 }
@@ -146,15 +161,15 @@ const greeksAtWall: Record<string, Placement> = {
   spartans: phalanx('spartans', -46, 12),
   thespians: block(130, WEST, 10),
   thebans: block(200, WEST, 8, 2.6),
-  allies: scatter(620, MID, 280, 120),
+  allies: camped(620, MID, 280, 120),
   phocians: PHOCIAN_POST,
 }
 
-// three camps side by side on the Spercheios plain, not one inside another
+// three camps side by side on the Spercheios plain, not one inside another: the king and his guard nearest the mountain (support.ts lays out their tents)
 const CAMP = {
-  host: scatter(-2980, 0.3, 420, 480),
-  medes: scatter(-2350, 0.85, 200, 180),
-  immortals: scatter(-2980, 0.62, 260, 200),
+  host: camped(-2990, 0.36, 420, 345),
+  medes: camped(-2455, 0.61, 175, 180),
+  immortals: camped(-2820, 0.117, 240, 225),
 }
 const persianCamp: Record<string, Placement> = { ...CAMP }
 
@@ -188,8 +203,8 @@ export const STAGES: Stage[] = [
     kicker: 'The Persian camp',
     title: 'Xerxes waits at Trachis',
     text:
-      'The Great King camps on the Spercheios plain beneath Trachis, across the river Asopos. Herodotus counts 1,700,000 foot soldiers; modern estimates run from 70,000 to 300,000, and any of them dwarfs the 7,000 Greeks. A mounted scout rides up to the pass and reports Spartans exercising and combing their long hair. Demaratus, the exiled Spartan king in Xerxes’ train, explains what it means: they are preparing to die. Xerxes waits four days for the Greeks to run away.',
-    camera: { pos: [-1250, -1700, 520], target: [-2900, -500, 40] },
+      'The Great King camps on the Spercheios plain beneath Trachis, across the river Asopos. Herodotus counts 1,700,000 foot soldiers; modern estimates run from 70,000 to 300,000, and any of them dwarfs the 7,000 Greeks. The Immortals bring covered wagons for their households, and camels and pack animals to carry their food. A mounted scout rides up to the pass and reports Spartans exercising and combing their long hair. Demaratus, the exiled Spartan king in Xerxes’ train, explains what it means: they are preparing to die. Xerxes waits four days for the Greeks to run away.',
+    camera: { pos: [-2540, -470, 48], target: [-2850, -345, 0] },
     light: 'day',
     units: { ...greeksAtWall, ...persianCamp },
   },
@@ -198,7 +213,7 @@ export const STAGES: Stage[] = [
     kicker: 'The Greek position',
     title: 'The Middle Gate and the Phocian Wall',
     text:
-      'Leonidas holds the middle gate. Herodotus describes even tighter, wagon-width approaches elsewhere along the pass. The Phocians had once built a wall here against Thessalian raids; the Greeks rebuild it and pitch camp behind. Roughly 7,000 hoplites: 300 Spartans, each chosen because he had a living son; 700 Thespians; 400 Thebans; some 2,800 other Peloponnesians; the Opuntian Locrians in full force; and 1,000 Phocians, posted on the mountain. The hot springs bubble a few hundred paces to the west.',
+      'Leonidas holds the middle gate. Herodotus describes even tighter, wagon-width approaches elsewhere along the pass. The Phocians had once built a wall here against Thessalian raids; the Greeks rebuild it and pitch camp behind. Roughly 7,000 hoplites: 300 Spartans, each chosen because he had a living son; 700 Thespians; 400 Thebans; some 2,800 other Peloponnesians; the Opuntian Locrians in full force; and 1,000 Phocians, posted on the mountain. The hot springs bubble a few hundred paces to the west. Food comes up from the village of Alpeni, and on the beach a thirty-oared galley lies ready to carry news to the fleet at Artemisium.',
     camera: { pos: [-150, -450, 45], target: [50, -285, 5] },
     light: 'day',
     units: { ...greeksAtWall, ...persianCamp },
@@ -211,15 +226,15 @@ export const STAGES: Stage[] = [
       'On the fifth day Xerxes attacks. The Medes and Cissians come first and, in Herodotus’ words, are <em>roughly handled</em>: on a front a few dozen men wide, numbers count for nothing, and Greek spears out-reach Persian ones. The allied contingents fight in rotation, city by city, and the Spartans stage feigned retreats that draw the Persians on to their spears. When told that Persian arrows would hide the sun, the Spartan Dieneces answered that they would fight in the shade.',
     camera: { pos: [-470, -560, 120], target: [-160, -250, 5] },
     light: 'day',
-    moment: 28,
+    moment: at('medes', 12),
     units: {
-      spartans: phalanx('spartans', -121 + REACH, 20),
+      spartans: phalanx('spartans', GATE + REACH, 20),
       thespians: phalanx('thespians', -103, 20),
       thebans: block(40, WEST, 8, 2.6),
-      allies: scatter(560, MID, 260, 110),
+      allies: camped(560, MID, 260, 110),
       phocians: PHOCIAN_POST,
-      host: scatter(-2750, 0.3, 550, 480),
-      medes: column('medes', -121 - REACH),
+      host: camped(-2750, 0.3, 550, 480),
+      medes: column('medes', GATE - REACH),
       immortals: scatter(-1300, MID, 230, 120),
     },
   },
@@ -231,16 +246,16 @@ export const STAGES: Stage[] = [
       'Xerxes sends in the Immortals: Hydarnes’ 10,000, the royal guard, so called because a fallen man was replaced at once. In the gate their shorter spears and restricted frontage put them at a disadvantage, and the phalanx holds. Watching from a throne set on the slope, the king is said to have leapt to his feet three times in fear for his army.',
     camera: { pos: [-380, -440, 38], target: [-170, -280, 6] },
     light: 'day',
-    moment: 45.5,
+    moment: at('immortals', 18),
     units: {
-      spartans: phalanx('spartans', -113.5 + REACH, 20),
+      spartans: phalanx('spartans', GATE + FEINT.ground + REACH, 20),
       thespians: block(10, WEST, 10),
       thebans: block(160, WEST, 8, 2.6),
-      allies: scatter(560, MID, 260, 110),
+      allies: camped(560, MID, 260, 110),
       phocians: PHOCIAN_POST,
-      host: scatter(-2750, 0.3, 550, 480),
+      host: camped(-2750, 0.3, 550, 480),
       medes: scatter(-1200, MID, 300, 130),
-      immortals: column('immortals', -113.5 - REACH),
+      immortals: column('immortals', GATE + FEINT.ground - REACH),
     },
   },
   {
@@ -251,15 +266,15 @@ export const STAGES: Stage[] = [
       'The Persians try once more, hoping wounds and exhaustion will tell. They do not: the wall, the rotation of fresh contingents and the discipline of the phalanx hold. Xerxes is, Herodotus says, <em>at a loss</em> — until a Malian from Trachis, Ephialtes son of Eurydemus, asks to see him. He knows a path over the mountain, and he wants to be paid for it.',
     camera: { pos: [-140, 20, 160], target: [-220, -260, 5] },
     light: 'day',
-    moment: 57,
+    moment: at('day-two', 9),
     units: {
       spartans: block(100, WEST, 8),
-      thespians: phalanx('thespians', -121 + REACH, 20),
+      thespians: phalanx('thespians', GATE + REACH, 20),
       thebans: block(10, WEST, 8, 2.6),
-      allies: scatter(560, MID, 260, 110),
+      allies: camped(560, MID, 260, 110),
       phocians: PHOCIAN_POST,
       host: block(-760, EAST, 70, 2.8),
-      medes: column('medes', -121 - REACH),
+      medes: column('medes', GATE - REACH),
       immortals: scatter(-1300, MID, 230, 120),
     },
   },
@@ -269,7 +284,7 @@ export const STAGES: Stage[] = [
     title: 'Ephialtes leads the Immortals over the mountain',
     text:
       'At the hour when the lamps are lit, Hydarnes and the Immortals leave camp with Ephialtes as their guide. The Anopaea path climbs from the gorge of the Asopos, follows the spine of Kallidromo through oak forest, and comes down behind the East Gate at Alpeni. They march all night. Leonidas knew of the path: it is why the 1,000 Phocians were posted near its summit, on ground of their own choosing.',
-    camera: { pos: [-3300, -1300, 950], target: [-1200, 900, 0] },
+    camera: { pos: [-3520, -1640, 880], target: [-1500, 500, -40] },
     light: 'night',
     path: true,
     units: {
@@ -324,7 +339,7 @@ export const STAGES: Stage[] = [
       'Knowing the end, the Greeks advance past the wall into the wider ground and fight Xerxes’ frontal assault until their spears splinter. Persian officers drive their men on with whips; many are trampled, or forced into the sea. Leonidas falls. The Greeks recover his body and, Herodotus says, drive back the attackers four times. When the Immortals appear at their backs the survivors retreat to this mound and fight with swords, then hands and teeth, until the Persians, Herodotus writes, <em>buried them under missiles</em>. The Thebans surrender. Xerxes has Leonidas’ head cut off and his body impaled.',
     camera: { pos: [230, -430, 70], target: [350, -140, 12] },
     light: 'day',
-    moment: 166,
+    moment: at('missiles', 2),
     units: {
       ...LAST_STAND,
       allies: HIDDEN,
@@ -336,10 +351,10 @@ export const STAGES: Stage[] = [
     kicker: 'Aftermath',
     title: '“Go, tell the Spartans”',
     text:
-      'The pass is open. The fleet withdraws from Artemisium; Athens is evacuated and burned; the war is decided at Salamis that September and at Plataea the following summer. On this mound the Amphictyons later set up Simonides’ epitaph: <em>Stranger, tell the Spartans that here we lie, obedient to their words.</em> In 1939 Spyridon Marinatos found Persian bronze arrowheads scattered over Kolonos — the spot where the missiles fell.',
+      'The pass is open. The fleet withdraws from Artemisium, and Xerxes’ sailors take every boat they can find to come and look at the dead; Athens is evacuated and burned; the war is decided at Salamis that September and at Plataea the following summer. On this mound the Amphictyons later set up Simonides’ epitaph: <em>Stranger, tell the Spartans that here we lie, obedient to their words.</em> In 1939 Spyridon Marinatos found Persian bronze arrowheads scattered over Kolonos — the spot where the missiles fell.',
     camera: { pos: [432, -103, 20], target: [345, -108, 2] },
     light: 'dusk',
-    moment: 180,
+    moment: at('aftermath', 4),
     units: {
       spartans: LAST_STAND.spartans,
       thespians: LAST_STAND.thespians,
@@ -363,6 +378,8 @@ export interface LabelDef {
   minor?: boolean
   /** shown only in one topography; both when omitted */
   mode?: 'ancient' | 'modern'
+  /** shown only while this stands (support.ts) */
+  set?: GearSet
 }
 
 export const LABELS: LabelDef[] = [
@@ -386,6 +403,9 @@ export const LABELS: LabelDef[] = [
   { text: 'Anthela', x: -1100, z: -250, up: 8, minor: true },
   { text: 'Trachis', x: -3050, z: 220, up: 14 },
   { text: 'Persian camp', x: -2950, z: -700, up: 10, minor: true },
+  { text: 'Xerxes’ pavilion', x: -2816, z: -300, up: 17, minor: true, mode: 'ancient' },
+  { text: 'Xerxes’ throne', x: -140, z: -184, up: 9, minor: true, mode: 'ancient', set: 'throne' },
+  { text: 'Galley for Artemisium', x: 612, z: -372, up: 15, minor: true, mode: 'ancient', set: 'galley' },
   { text: 'Asopos gorge', x: -2480, z: 420, up: 14, minor: true },
   { text: 'Anopaea path', x: -1300, z: 1280, up: 24 },
   { text: 'Phocian post', x: 300, z: 1420, up: 16, minor: true },

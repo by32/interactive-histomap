@@ -31,9 +31,9 @@ test('the Thermopylae page opens on the film and returns to the walkthrough', as
   await expect(page.locator('#cinema')).toBeVisible()
   // chapters step forward and back from the transport
   await page.getByRole('button', { name: 'Next chapter' }).click()
-  await expect(page.locator('#film-number')).toHaveText('02 / 14')
+  await expect(page.locator('#film-number')).toHaveText('02 / 17')
   await page.getByRole('button', { name: 'Previous chapter' }).click()
-  await expect(page.locator('#film-number')).toHaveText('01 / 14')
+  await expect(page.locator('#film-number')).toHaveText('01 / 17')
   await page.getByRole('button', { name: 'Back to walkthrough' }).click()
   await expect(page.locator('body')).not.toHaveAttribute('data-mode', 'film')
   await expect(page.locator('#panel')).toBeVisible()

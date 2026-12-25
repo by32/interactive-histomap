@@ -48,7 +48,7 @@ class Scene:
         self.leaf = lambda kind: leaf_material(kind, look)
         self.stone = stone_material("Stone", STONE, 1.1)
         build.scatter(data, self.plants, scenery["scatter"], self.leaf, self.stone)
-        build.instanced(data, scenery["tents"], painted_material("Cloth"), smooth=True)
+        self.gear = build.gear(data, build.scenery_models(build.GEAR), scenery["gear"], painted_material("Gear", 0.92))
         build.instanced(data, scenery["hearths"], painted_material("Hearth", 1.0))
         build.generic_meshes(data, scenery["wall"], stone_material("Masonry", MASONRY, 2.3))
         build.generic_meshes(data, scenery["springs"], painted_material("Spring", 0.15, 0.85, fades=True))
@@ -70,7 +70,10 @@ class Scene:
         self.grass, self.grass_id = build.scatter(self.data, self.plants, entries, self.leaf, self.stone, tag="near-"), key
 
     def set_moment(self, m):
-        """m: rows, stride, light, eye, target, time, puffs, flames, arrows"""
+        """m: rows, stride, light, eye, target, time, puffs, flames, arrows, and the sets of gear that stand there"""
+        for name, objs in self.gear.items():
+            for o in objs:
+                o.hide_render = name not in m["sets"]
         r = self.scene.render
         self.armies.build(m["rows"], m["stride"], m["eye"], m["target"], r.resolution_x / r.resolution_y)
         for o in (self.arrows, self.staves):
@@ -142,7 +145,7 @@ def main(argv):
         moment = dict(
             rows=data.army(data.f32(stage["armies"])), stride=stage["marchTime"], time=stage["marchTime"], light=data["lights"][stage["light"]],
             eye=stage["camera"]["pos"], target=stage["camera"]["target"],
-            puffs=data.f32(stage["puffs"]), flames=data.f32(stage["flames"]), arrows=data.f32(stage["arrows"]),
+            puffs=data.f32(stage["puffs"]), flames=data.f32(stage["flames"]), arrows=data.f32(stage["arrows"]), sets=stage["sets"],
         )
         t = time.time()
         world_scene.plant_grass(stage["id"], stage["grass"])

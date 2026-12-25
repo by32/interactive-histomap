@@ -6,6 +6,7 @@ import { FILM_CHAPTERS, LIGHT_KEYS, UNIT_KEYS } from './film'
 import { FilmCamera } from './film-camera'
 import { DYES, OWN_DYE } from './soldier'
 import { FILM_DURATION } from './timeline'
+import { gearHash, setsAt, setsOfStep } from './support'
 
 /** FNV-1a over a string, as 8 hex digits */
 export function fnv(text: string): string {
@@ -58,8 +59,8 @@ const LOOK = 3
 
 /**
  * What a step's rendered still depends on for lining up with the live view:
- * its camera, formations, the terrain, the field of view, the moment the still
- * is taken, the dyes and the look. A still is shown only while this matches.
+ * its camera, formations, the camps, the terrain, the field of view, the moment
+ * the still is taken, the dyes and the look. A still is shown only while this matches.
  */
 const stageFingerprints = new WeakMap<Stage, string>()
 export function stageFingerprint(stage: Stage): string {
@@ -71,6 +72,7 @@ export function stageFingerprint(stage: Stage): string {
       units: stage.units,
       moment: stage.moment,
       formations: formationHash(stage.units),
+      gear: gearHash(setsOfStep(stage.id)),
       fov: CAMERA_FOV,
       still: STILL_SECONDS,
       groups: GROUPS.map((g) => [g.id, g.count]),
@@ -85,7 +87,7 @@ export function stageFingerprint(stage: Stage): string {
 
 /**
  * What the rendered film depends on: its keys, where every formation in them
- * stands, the camera's path and field of view, the terrain, the dyes and the look. The page
+ * stands, the camps, the camera's path and field of view, the terrain, the dyes and the look. The page
  * offers a rendered film only while this matches, so a changed battle, or one
  * that now looks different, never plays an old render. (A change to how the
  * film moves between its keys alone does not show here: re-render after one.)
@@ -108,6 +110,7 @@ export function filmFingerprint(): string {
     light: LIGHT_KEYS,
     chapters: FILM_CHAPTERS.map((c) => [c.id, c.time]),
     formations,
+    gear: FILM_CHAPTERS.map((c) => gearHash(setsAt(c.time))),
     camera: path,
     fov: CAMERA_FOV,
     groups: GROUPS.map((g) => [g.id, g.count]),

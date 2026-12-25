@@ -3,7 +3,7 @@
   .cache/blender-venv/bin/python scripts/blender/run.py <command> [options]
   blender -b --factory-startup -P scripts/blender/run.py -- <command> [options]
 
-Commands: selftest, scenery, models, bake, stills, film
+Commands: selftest, scenery, gear, models, bake, stills, film
 """
 import os
 import sys
@@ -39,6 +39,10 @@ def main(argv):
         import scenery
 
         return scenery.main(rest)
+    if command == "gear":
+        import gear
+
+        return gear.main(rest)
     if command == "models":
         import models
 

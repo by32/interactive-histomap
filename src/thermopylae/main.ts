@@ -13,7 +13,9 @@ import { GRADE } from './grade'
 import { frugalGround, loadGround } from './ground'
 import { Pace } from './pace'
 import { Scenery } from './scenery'
-import { buildCamps, buildWall } from './props'
+import { buildHearths, buildWall, campFires } from './props'
+import { Gear } from './gear'
+import { setsAt, setsOfStep } from './support'
 import { BattleEffects } from './battle'
 import { arrowTime } from './arrow-time'
 import { AtlasRenderer } from './atlas-renderer'
@@ -130,14 +132,15 @@ let groundAt: (x: number, z: number) => number = heightAt
 const water = flowingWater(sky.uniforms)
 const stars = nightSky()
 scene.add(water.mesh, stars.mesh)
-const camps = buildCamps()
-scene.add(camps.root)
+scene.add(buildHearths())
+const gear = new Gear()
+scene.add(gear.root)
 // scanned ground, trees, shrubs, stones and grass arrive after the first frame
 const scenery = new Scenery()
 scene.add(scenery.root)
 document.body.dataset.scenery = 'loading'
 if (gpu) {
-  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small)])
+  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small), gear.load()])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -173,7 +176,7 @@ fetchSoldiers()
   .finally(() => { armies.root.visible = true })
 const battleEffects = new BattleEffects()
 scene.add(battleEffects.root)
-const effects = new Effects(armies, camps.fires)
+const effects = new Effects(armies, campFires())
 scene.add(effects.root)
 const film = new FilmClock()
 let filmActive = false
@@ -270,7 +273,7 @@ const labelEls = LABELS.map((l) => {
   el.textContent = l.text
   labelLayer.appendChild(el)
   const ground = l.mode === 'modern' ? modernHeightAt : heightAt
-  return { el, minor: l.minor ?? false, size: null as [number, number] | null, mode: l.mode, pos: new THREE.Vector3(l.x, ground(l.x, l.z) + (l.up ?? 6), l.z) }
+  return { el, minor: l.minor ?? false, set: l.set, size: null as [number, number] | null, mode: l.mode, pos: new THREE.Vector3(l.x, ground(l.x, l.z) + (l.up ?? 6), l.z) }
 })
 // the places the story turns on get their names first; a lesser one gives way
 labelEls.sort((a, b) => Number(a.minor) - Number(b.minor))
@@ -299,7 +302,7 @@ function updateLabels() {
   const story = storyBoxes.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
   for (const label of labelEls) {
     const { el, pos, mode } = label
-    if (!labelsOn || (mode && mode !== (modern ? 'modern' : 'ancient'))) {
+    if (!labelsOn || (mode && mode !== (modern ? 'modern' : 'ancient')) || (label.set && !gear.shows(label.set))) {
       el.style.display = 'none'
       continue
     }
@@ -364,6 +367,7 @@ function go(i: number, fly = true) {
   prevBtn.disabled = idx === 0
   nextBtn.disabled = idx === STAGES.length - 1
   armies.setStage(stage.units, false, stage.moment ?? null)
+  gear.show(setsOfStep(stage.id))
   arriveStill(stage)
   lightFrom = clonePreset(lightNow)
   lightTo = LIGHTS[stage.light]
@@ -422,6 +426,7 @@ function setModern(on: boolean) {
   }
   modern = on
   armies.standOnToday(on)
+  gear.standOnToday(on)
   groundAt = on ? modernHeightAt : heightAt
   terrainAncient.visible = !on
   modernCoastGhost.visible = !on && !filmActive
@@ -575,6 +580,7 @@ function renderFilm(force = false) {
     controls.update()
   }
   battleEffects.sample(film.time,true,camera.position)
+  gear.show(setsAt(film.time))
   const chapterIndex = FILM_CHAPTERS.findLastIndex((chapter) => film.time >= chapter.time)
   const chapter = FILM_CHAPTERS[chapterIndex]
   if (filmChapter !== chapterIndex) {
@@ -723,7 +729,7 @@ let environmentTime = 0
 function easeOff() {
   const ratio = renderer.getPixelRatio()
   if (ratio <= 1 && !scenery.frugal) {
-    scenery.frugal = true
+    scenery.frugal = gear.frugal = true
     frugalGround.value = 1
     shadowTexels(1024)
   } else if (ratio > 0.5) {
@@ -738,7 +744,7 @@ function tryAgain() {
   pace.restart()
   if (!gpu || inSoftware || secondChance || !document.body.dataset.eased) return
   secondChance = true
-  scenery.frugal = false
+  scenery.frugal = gear.frugal = false
   frugalGround.value = 0
   renderer.setPixelRatio(SHARPNESS)
   composer!.setPixelRatio(SHARPNESS)
@@ -824,6 +830,7 @@ function frame() {
     armies.updateDetail(camera.position)
     scenery.time = time
     scenery.update(camera.position, controls.target)
+    gear.update(camera.position)
     const moment = STAGES[current]?.moment
     if (!filmActive) battleEffects.sample(arrowTime(moment ?? 0, armies.sinceArrival), moment !== undefined, camera.position)
     effects.sample({
