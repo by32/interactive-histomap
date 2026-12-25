@@ -41,7 +41,7 @@ function Sparkline({ id }: { id: string }) {
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Area from ${formatYear(from)} to ${formatYear(last)}. Click to go to a year.`}
+        aria-label={`Area from ${formatYear(from)} to ${formatYear(last)}, at its largest ${formatArea(max)} in ${formatYear(top)}. Click to go to a year.`}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           useStore.getState().setYear(from + ((e.clientX - r.left) / r.width) * (to - from))
@@ -65,6 +65,23 @@ function Sparkline({ id }: { id: string }) {
 
 const nameOf = (entities: EntityIndex, id: string) => entities[id]?.n ?? 'another state'
 
+/** how far apart the two sources are, in as few words as will do */
+const times = (ratio: number) => `${ratio.toFixed(ratio < 9.95 ? 1 : 0)}×`
+
+/** the outcome of the comparison in one line, beside the figure it is about; on a phone it pulls the details up */
+function SourceNote({ id, year, disputes, onClick }: { id: string; year: number; disputes: Disputes; onClick: () => void }) {
+  const figure = figureFor(disputes.figures[id], disputes.years, year)
+  if (!figure) return null
+  const [i, ours, theirs] = figure
+  const ratio = ratioOf(figure)
+  const agree = ratio <= disputes.ratio
+  return (
+    <button className={`source-note${agree ? ' agree' : ''}`} onClick={onClick} title={`Compared in ${formatYear(disputes.years[i])}`}>
+      {agree ? 'Sources agree' : ours && theirs ? `Sources differ ${times(ratio)}` : 'In only one source'}
+    </button>
+  )
+}
+
 /** what the second source says about this state at the nearest date both cover */
 function CrossCheck({ id, year, disputes, entities }: { id: string; year: number; disputes: Disputes; entities: EntityIndex }) {
   const figure = figureFor(disputes.figures[id], disputes.years, year)
@@ -76,7 +93,7 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
   const verdict = agree
     ? 'The sources agree within 25%.'
     : ours && theirs
-      ? `The sources differ by ${ratio.toFixed(1)}×.`
+      ? `The sources differ by ${times(ratio)}.`
       : `Only ${ours ? 'Cliopatria' : 'historical-basemaps'} shows this state${
           holder ? `; ${ours ? 'historical-basemaps' : 'Cliopatria'} gives the land to ${nameOf(entities, holder)}` : ''
         }.`
@@ -95,7 +112,7 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
         ))}
       </dl>
       <p>
-        {verdict} {!agree && ours > 0 && 'The ribbon uses Cliopatria.'}
+        {verdict} {!agree && ours > 0 && 'The timeline uses Cliopatria.'}
       </p>
       {ruling && (
         <p>
@@ -210,7 +227,8 @@ export default function InfoPanel() {
           {recorded ? (
             <p className="now">
               <strong>{formatArea(areaAt(timeline, selectedId, year))}</strong>
-              <span>
+              {disputes && <SourceNote id={selectedId} year={year} disputes={disputes} onClick={() => setRaised(true)} />}
+              <span className="share">
                 {formatShare(shareAt(timeline, selectedId, year))} of state-held land in {formatYear(year)}
               </span>
             </p>
@@ -225,7 +243,8 @@ export default function InfoPanel() {
           <Sparkline id={selectedId} />
         </div>
         <div className="info-body">
-          <dl>
+          {disputes && <CrossCheck id={selectedId} year={year} disputes={disputes} entities={entities} />}
+          <dl className="facts">
             {member && (
               <>
                 <dt>Shown here</dt>
@@ -243,7 +262,7 @@ export default function InfoPanel() {
             {info.k === 'c' && (
               <>
                 <dt>Type</dt>
-                <dd>People, culture or region: on the map but not counted in the ribbon</dd>
+                <dd>People, culture or region: on the map but not counted in the timeline</dd>
               </>
             )}
             {recorded && (
@@ -284,7 +303,6 @@ export default function InfoPanel() {
               </>
             )}
           </dl>
-          {disputes && <CrossCheck id={selectedId} year={year} disputes={disputes} entities={entities} />}
         </div>
       </div>
       <button className="icon-btn close-btn" onClick={() => setSelected(null)} aria-label="Close details">

@@ -39,6 +39,9 @@
   --radius: 14px;
   /* the part of the map a phone's details sheet covers */
   --sheet: 0px;
+  --details-width: 380px;
+  /* tall enough to read as a chart, but always less than the map */
+  --timeline: clamp(min(300px, 62vh), 40vh, 470px);
 
   font-family: 'Instrument Sans', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -51,6 +54,12 @@
 @media (max-width: 700px) {
   :root {
     --gap: 8px;
+  }
+}
+/* a short phone needs room for the details as well */
+@media (max-width: 700px) and (max-height: 740px) {
+  :root {
+    --timeline: max(210px, 45vh);
   }
 }
 
@@ -153,7 +162,7 @@ a:hover {
 .app {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) var(--timeline) / minmax(0, 1fr);
   height: 100%;
 }
 .map-wrap {
@@ -174,7 +183,7 @@ a:hover {
   grid-area: 2 / 1;
   align-self: start;
   justify-self: center;
-  z-index: 5;
+  z-index: 26;
   width: 100%;
   height: 14px;
   margin-top: -6px;
@@ -183,6 +192,12 @@ a:hover {
   cursor: row-resize;
   touch-action: none;
   user-select: none;
+}
+@media (pointer: coarse) {
+  .split-divider {
+    height: 22px;
+    margin-top: -10px;
+  }
 }
 .divider-grip {
   width: 44px;
@@ -294,11 +309,15 @@ a:hover {
 .search-results {
   left: 0;
   right: 0;
-  /* six and a half: enough to choose from, and plainly not the end */
-  max-height: 278px;
+  /* all ten where the window is tall enough, and whole rows where it is not */
+  max-height: calc(100dvh - 90px);
+  max-height: calc(round(down, 100dvh - 102px, var(--row)) + 12px);
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
+}
+.header {
+  --row: 40px;
 }
 .search-results button,
 .menu-item {
@@ -306,7 +325,7 @@ a:hover {
   align-items: center;
   gap: 11px;
   width: 100%;
-  min-height: 40px;
+  min-height: var(--row);
   padding: 0 10px;
   border-radius: 9px;
   font-size: 15px;
@@ -314,9 +333,8 @@ a:hover {
   text-decoration: none;
 }
 @media (max-width: 700px), (pointer: coarse) {
-  .search-results button,
-  .menu-item {
-    min-height: 46px;
+  .header {
+    --row: 46px;
   }
 }
 .search-results button:hover,
@@ -342,6 +360,8 @@ a:hover {
 .popover {
   right: 0;
   width: 290px;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
 }
 .menu-title {
   margin: 6px 10px 10px;
@@ -386,12 +406,18 @@ a:hover {
 }
 
 /* ---------- over the map ---------- */
+/* lines up with the timeline below it; the map can be pressed through the figures */
 .year-readout {
   position: absolute;
-  left: calc(var(--gap) + 8px);
-  bottom: calc(var(--sheet) + 14px);
+  left: 16px;
+  bottom: calc(var(--sheet) + 10px);
   z-index: 10;
   pointer-events: none;
+}
+.year-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
 }
 .year-label,
 .year-box {
@@ -403,22 +429,9 @@ a:hover {
   white-space: nowrap;
 }
 .year-label {
-  position: relative;
-  pointer-events: auto;
-  cursor: text;
-  border-radius: 8px;
   /* the same white edge the names on the map have, for when they meet */
   paint-order: stroke;
-  -webkit-text-stroke: 0.05em rgb(255 255 255 / 0.62);
-}
-.year-label:focus-visible {
-  outline-offset: 10px;
-}
-/* room for a finger, however small the year is set */
-.year-label::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
+  -webkit-text-stroke: 2.4px rgb(255 255 255 / 0.7);
 }
 .year-label small {
   font-size: 0.34em;
@@ -426,22 +439,13 @@ a:hover {
   font-weight: 600;
   white-space: pre;
 }
-/* says that the year can be typed; always there where nothing hovers */
-.year-label .icon {
-  position: absolute;
-  left: calc(100% + 10px);
-  bottom: 0;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+/* the year can be typed */
+.year-edit {
+  pointer-events: auto;
+  margin-bottom: -10px;
 }
-.year-label:hover .icon,
-.year-label:focus-visible .icon {
-  opacity: 1;
-}
-@media (hover: none) {
-  .year-label .icon {
-    opacity: 1;
-  }
+.year-edit:hover {
+  background: rgb(255 255 255 / 0.7);
 }
 .year-box {
   pointer-events: auto;
@@ -467,23 +471,76 @@ a:hover {
   align-items: center;
   gap: 8px;
   width: max-content;
-  margin-bottom: 18px;
   font-size: 13px;
   font-weight: 500;
+  paint-order: stroke;
+  -webkit-text-stroke: 2.4px rgb(255 255 255 / 0.8);
 }
-.precision-note path {
+.map-key {
+  display: grid;
+  gap: 4px;
+}
+.map-key:not(:empty),
+.year-readout > .year-note {
+  margin-bottom: 16px;
+}
+.dash-sample {
+  fill: none;
   stroke: var(--ink);
   stroke-width: 1.6;
-  stroke-dasharray: 5 3.4;
 }
-/* a low phone has no room between the search bar and the details: the details name the year */
+.map-key .hatch-swatch {
+  width: 30px;
+  height: 12px;
+  border: 0;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, rgb(20 24 29 / 0.5) 0 1px, transparent 1px 4.4px), #dcd6cc;
+}
+/* what happened around the year */
+.nearby {
+  display: grid;
+  justify-items: start;
+  margin: 12px 0 0 -8px;
+  font-size: 14px;
+}
+.nearby button {
+  pointer-events: auto;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  text-align: left;
+  paint-order: stroke;
+  -webkit-text-stroke: 2.4px rgb(255 255 255 / 0.85);
+}
+/* keeps its line, so that nothing above it moves */
+.nearby button[hidden] {
+  visibility: hidden;
+}
+.nearby button:hover {
+  background: rgb(255 255 255 / 0.8);
+}
+.nearby b {
+  display: inline-block;
+  min-width: 4ch;
+  margin-right: 3px;
+  font-weight: 650;
+}
+.nearby .icon {
+  display: inline-block;
+  margin-left: 3px;
+  vertical-align: -3px;
+}
+/* a low phone has no room between the search bar and the details: the details name the year,
+   and the chart waits until they are pulled up */
 @media (max-width: 700px) and (max-height: 760px) {
-  .map-wrap:has(.info-panel) .year-readout {
-    visibility: hidden;
+  .map-wrap:has(.info-panel) .year-readout,
+  .map-wrap:has(.info-panel) .year-readout button,
+  .info-panel:not(.raised) .chart {
+    display: none;
   }
 }
 /* the results come first where a low window has no room for both */
-@media (max-height: 760px) {
+@media (max-height: 1000px) {
   .app:has(.search-results) .year-readout {
     visibility: hidden;
   }
@@ -532,7 +589,7 @@ a:hover {
   top: var(--gap);
   right: var(--gap);
   z-index: 20;
-  width: 364px;
+  width: var(--details-width);
   max-height: calc(100% - 2 * var(--gap));
   display: flex;
   flex-direction: column;
@@ -576,13 +633,46 @@ a:hover {
 .now strong {
   display: block;
   color: var(--ink);
-  font-size: 31px;
+  font-size: 28px;
   font-weight: 680;
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
 .now.absent {
   color: var(--ink);
+}
+.now:not(.absent) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 10px;
+}
+.now .share {
+  flex: 1 0 100%;
+}
+.source-note {
+  position: relative;
+  padding: 2px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+  /* the timeline's hatching, for the same thing */
+  background: repeating-linear-gradient(135deg, rgb(20 24 29 / 0.13) 0 0.9px, transparent 0.9px 5px), var(--state-pale);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+/* room for a finger */
+.source-note::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+.source-note.agree {
+  background: none;
+  padding-inline: 0;
+  color: var(--ink-2);
+  font-weight: 400;
 }
 .info-panel .close-btn {
   position: absolute;
@@ -657,9 +747,9 @@ a:hover {
 .info-panel dd {
   margin: 0;
 }
-.cross-check {
-  margin-top: 12px;
-  padding-top: 11px;
+.cross-check + .facts:not(:empty) {
+  margin-top: 13px;
+  padding-top: 12px;
   border-top: 1px solid var(--hair);
 }
 .cross-check h3 {
@@ -722,12 +812,15 @@ a:hover {
 /* the map's own controls and credits step aside for it */
 @media (min-width: 701px) {
   .map-wrap:has(.info-panel) .map-view .maplibregl-ctrl-bottom-right {
-    right: calc(364px + var(--gap));
+    right: calc(var(--details-width) + var(--gap));
   }
 }
 
 /* ---------- timeline ---------- */
+/* its menu opens over the map, and over the details there */
 .ribbon-panel {
+  position: relative;
+  z-index: 25;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -740,10 +833,11 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 9px var(--gap) 5px;
+  padding: 9px 16px 5px;
 }
 .time-controls {
   flex: none;
+  margin-left: -10px; /* the arrow, not its button, lines up with the timeline */
   display: flex;
   align-items: center;
   gap: 4px;
@@ -960,7 +1054,7 @@ a:hover {
 /* an edge of the band's own colour lifts a name off the playhead and the hatching */
 .stream-label text {
   paint-order: stroke;
-  stroke-width: 4px;
+  stroke-width: 2.5px;
   stroke-linejoin: round;
 }
 .stream-label rect {
@@ -1012,11 +1106,14 @@ a:hover {
   pointer-events: none;
 }
 
-.playhead line {
+/* measured in lineAround (Ribbon.tsx), which stops it short of each name */
+.playhead-line,
+.playhead-edge {
+  fill: none;
   stroke: var(--ink);
   stroke-width: 2;
 }
-.playhead .playhead-edge {
+.playhead-edge {
   stroke: #fff;
   stroke-width: 4.5;
 }
@@ -1033,47 +1130,27 @@ a:hover {
   stroke-width: 1.5;
 }
 
-.event {
-  cursor: pointer;
-}
+/* what happened, one mark each: bars for events, crosses for battles */
 .track-title {
   fill: var(--ink-2);
   font-size: 12px;
 }
-.event-dot {
-  fill: var(--ink);
-  stroke: var(--ink);
-  stroke-width: 1;
-  stroke-linejoin: round;
-}
-.event-dot.battle {
+.event-marks {
   fill: none;
-  stroke-width: 1.8;
+  stroke: var(--ink);
+  stroke-width: 1.5;
   stroke-linecap: round;
+  pointer-events: none;
 }
-.event:hover .event-dot {
-  scale: 1.25;
+.event-marks .battle {
+  stroke-width: 1.2;
 }
 /* opens a walkthrough */
-.event-dot.walkthrough {
-  stroke-width: 2.4;
+.event-marks .walkthrough {
+  stroke-width: 2.6;
 }
-.event-cluster {
-  cursor: zoom-in;
-}
-.event-count {
-  fill: var(--tint-2);
-}
-.event-cluster:hover .event-count {
-  fill: var(--ink);
-}
-.event-cluster text {
-  font-size: 12px;
-  font-weight: 600;
-  fill: var(--ink);
-}
-.event-cluster:hover text {
-  fill: #fff;
+.event-marks.pointed path {
+  stroke-width: 3.4;
 }
 
 /* ---------- tooltip ---------- */
@@ -1165,7 +1242,18 @@ a:hover {
 }
 
 /* ---------- narrower timelines ---------- */
-@container (max-width: 1100px) {
+@container (max-width: 1400px) {
+  .transport.with-overview {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .with-overview .overview {
+    order: 3;
+    flex: 1 0 100%;
+    height: 20px;
+  }
+}
+@container (max-width: 1200px) {
   .view-controls {
     gap: 12px;
   }
@@ -1174,12 +1262,13 @@ a:hover {
   }
 }
 /* the options fold into a button */
-@container (max-width: 900px) {
+@container (max-width: 1080px) {
   .transport {
-    padding: 8px 8px 4px;
+    padding: 10px 8px 4px;
   }
   .time-controls {
     gap: 2px;
+    margin-left: 0;
   }
   .ribbon-title {
     padding-right: 4px;
@@ -1230,9 +1319,23 @@ a:hover {
 }
 
 /* the credits reach the year once the details take their corner */
-@media (max-width: 1100px) {
+@media (min-width: 701px) and (max-width: 1100px) {
   .map-wrap:has(.info-panel) .year-readout {
-    bottom: calc(var(--sheet) + 40px);
+    bottom: 34px;
+  }
+}
+/* a phone held sideways: the year alone, and no room above the timeline for its menu, which opens over it */
+@media (max-height: 500px) {
+  .map-key,
+  .nearby {
+    display: none;
+  }
+  .year-label,
+  .year-box {
+    font-size: 48px;
+  }
+  .view-menu.open .view-controls {
+    bottom: 0;
   }
 }
 
@@ -1250,10 +1353,22 @@ a:hover {
     font-size: clamp(60px, 19vw, 92px);
   }
   .year-readout {
-    bottom: calc(var(--sheet) + 40px);
+    bottom: calc(var(--sheet) + 30px);
+    right: 60px; /* the zoom buttons */
   }
-  .year-note {
+  .map-key:not(:empty),
+  .year-readout > .year-note {
     margin-bottom: 12px;
+  }
+  .nearby {
+    margin-top: 6px;
+  }
+  .nearby button {
+    display: none;
+    min-height: 44px;
+  }
+  .nearby .nearer {
+    display: block;
   }
   .popover {
     left: 0;
@@ -1268,7 +1383,10 @@ a:hover {
   .map-wrap:has(.info-panel) .year-box {
     font-size: 40px;
   }
-  .map-wrap:has(.info-panel) .precision-note,
+  .map-wrap:has(.info-panel) .map-key,
+  .map-wrap:has(.info-panel) .nearby,
+  .map-wrap:has(.info-panel) .year-edit,
+  .app:has(.info-panel) .split-divider,
   .map-wrap:has(.info-panel) .maplibregl-ctrl-group,
   .map-wrap:has(.info-panel.raised) .year-readout {
     display: none;
@@ -1276,11 +1394,11 @@ a:hover {
   .info-panel {
     inset: auto 0 0;
     width: auto;
-    max-height: none;
+    max-height: calc(100% - 72px); /* clear of the search bar */
     border-radius: 18px 18px 0 0;
   }
   .info-panel.raised {
-    height: calc(100% - 100px);
+    height: calc(100% - 72px);
   }
   .info-panel:not(.raised) .info-body,
   .info-panel:not(.raised) .info-scroll::after {
@@ -1293,10 +1411,6 @@ a:hover {
     padding: 22px 56px 0 16px;
   }
   .now {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    column-gap: 10px;
     padding: 5px 16px 9px;
     font-size: 13px;
   }

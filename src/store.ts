@@ -32,7 +32,7 @@ interface HistomapState {
   showDisputes: boolean
   /** hovered historical city (map) */
   hoveredCity: { n: string; f: number; t?: number; w?: string } | null
-  /** hovered event markers (ribbon or map); a cluster holds several */
+  /** hovered events (ribbon or map); too close together to choose between, there are several */
   hoveredEvents: HistoricalEvent[]
   /** those events were tapped, not hovered: nothing in their note is clickable */
   tapped: boolean
@@ -70,7 +70,7 @@ export const useStore = create<HistomapState>((set, get) => ({
   timeline: null,
   entities: null,
   polities: [],
-  year: -2000,
+  year: 1700,
   hoveredId: null,
   hoveredPolity: null,
   hoveredOn: 'map',
@@ -79,7 +79,7 @@ export const useStore = create<HistomapState>((set, get) => ({
   peoplesNow: null,
   playing: false,
   speedMs: 1500,
-  timeScaleMode: 'linear',
+  timeScaleMode: 'recent',
   view: FULL_VIEW,
   aboutOpen: false,
   showCities: true,
@@ -122,7 +122,9 @@ export const useStore = create<HistomapState>((set, get) => ({
   setShowDisputes: (showDisputes) => set({ showDisputes }),
   setHoveredCity: (hoveredCity) => set({ hoveredCity }),
   setHoveredEvents: (events) => {
-    if (events.length || get().hoveredEvents.length) set({ hoveredEvents: events.length ? events : NONE, tapped: false })
+    const { hoveredEvents: now, tapped } = get()
+    const same = events.length === now.length && events.every((e, i) => e === now[i])
+    if (!same || (tapped && now.length)) set({ hoveredEvents: events.length ? events : NONE, tapped: false })
   },
   noteEvents: (events) => {
     clearTimeout(noteTimer)

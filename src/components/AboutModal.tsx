@@ -41,23 +41,28 @@ export default function AboutModal() {
           map you can scrub through time.
         </p>
 
-        <h3>How the ribbon is computed</h3>
+        <h3>How the timeline is computed</h3>
         <ul>
           <li>
-            Each band&rsquo;s width is that state&rsquo;s{' '}
+            Each band&rsquo;s height is that state&rsquo;s{' '}
             <strong>share of all the land held by states</strong> at the time. The map and the
-            ribbon change on 508 dates between 3400&nbsp;BC and 2024, and each change is drawn at
+            timeline change on 508 dates between 3400&nbsp;BC and 2024, and each change is drawn at
             the date it is recorded.
           </li>
           <li>
-            Peoples, cultures and tribal areas are named on the map, and shaded in pale greys
-            up close, but are not in the
-            ribbon. Where that line falls is a judgment call. States that only
+            Far more is recorded of recent centuries, so they are drawn wider: the time scale is
+            halfway between real time and one equal step per recorded change. <em>Linear</em> shows
+            real time.
+          </li>
+          <li>
+            Peoples, cultures and tribal areas are on the map in pale greys, but are not in the
+            timeline. Where that line falls is a judgment call. States that only
             historical-basemaps draws are hatched on the map and not counted.
           </li>
           <li>
             Bands are grouped into families of related states, one hue each, as in the 1931
-            original. Every state that ever held 1.5% of state land has a band, and so do some
+            original. With all of history on screen, bands too thin to see share their
+            family&rsquo;s colour; zoom in for their own. Every state that ever held 1.5% of state land has a band, and so do some
             pivotal smaller ones (France, Japan, the Aztecs&hellip;). The rest add up to
             &ldquo;Other states&rdquo;, and search finds them all.
           </li>
@@ -91,8 +96,9 @@ export default function AboutModal() {
               historical-basemaps
             </a>
             , which also supplies the coastline, the peoples, and the maps before 3400&nbsp;BC. The{' '}
-            <em>disputed</em> switch hatches the ribbon where they differ by more than 25%, and
-            each state&rsquo;s details show both figures.
+            <em>Hatch where sources differ</em> switch marks the bands where they differ by more than
+            25%, and each state&rsquo;s details show both figures. Areas are rounded to three
+            figures.
           </li>
           <li>
             <strong>Gaps stay visible.</strong> Before 1000&nbsp;BC the record has only 23 dates.

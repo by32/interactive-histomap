@@ -24,11 +24,8 @@ const esc = (s: string) =>
 /** `face` is the address of the typeface: a picture cannot use the fonts of the page around it */
 export function buildPosterSvg(timeline: Timeline, entities: EntityIndex, face: string): string {
   const H = HEADER_H + CHART_H + FOOTER_H
-  const linear = makeAxis(timeline, 'linear')
-  const compressed = makeAxis(timeline, 'compressed')
-  // halfway between real time and one row per change, so that antiquity keeps
-  // its length and the busy recent centuries stay readable
-  const posOf = (year: number) => ((linear.toUnit(year) + compressed.toUnit(year)) / 2) * CHART_H
+  const axis = makeAxis(timeline, 'recent')
+  const posOf = (year: number) => axis.toUnit(year) * CHART_H
   const frame = layoutFrame(timeline, posOf, CHART_H)
   const bands = stackBands(timeline)
   const at = (time: number, share: number): [number, number] => [GUTTER + share * STREAM_W, HEADER_H + time]

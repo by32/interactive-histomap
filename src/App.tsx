@@ -11,8 +11,6 @@ import { initUrlState, syncUrlState } from './lib/urlState'
 import { zoomBy } from './lib/zoom'
 import { nextYear, prevYear } from './lib/time'
 
-/** tall enough to read as a chart, but always less than the map */
-const DEFAULT_HEIGHT = 'clamp(min(300px, 62vh), 40vh, 470px)'
 const HEIGHT_KEY = 'histomap-timeline-h'
 const storedHeight = (): number | null => {
   try {
@@ -32,7 +30,7 @@ const storeHeight = (h: number | null) => {
 export default function App() {
   const [error, setError] = useState<string | null>(null)
   const loaded = useStore((s) => s.timeline !== null)
-  // null follows the window
+  // null leaves it to the stylesheet, which follows the window
   const [height, setHeight] = useState(storedHeight)
   const dragging = useRef(false)
   const clampHeight = (h: number) => Math.max(210, Math.min(Math.round(window.innerHeight * 0.65), Math.round(h)))
@@ -40,8 +38,8 @@ export default function App() {
   useEffect(() => {
     loadBoot()
       .then(([timeline, entities, polities]) => {
-        // opens where the 1931 original does (the store's default year) unless
-        // the URL pins one; deep time, back to 10,000 BC, is a scrub away
+        // opens at the store's year, when most of the world's states can be seen,
+        // unless the URL pins one; deep time, back to 10,000 BC, is a scrub away
         useStore.getState().setData(timeline, entities, polities)
         initUrlState()
         return syncUrlState()
@@ -89,7 +87,7 @@ export default function App() {
       </div>
     )
   return (
-    <div className="app" style={{ gridTemplateRows: `minmax(0, 1fr) ${height === null ? DEFAULT_HEIGHT : `${clampHeight(height)}px`}` }}>
+    <div className="app" style={height === null ? undefined : ({ '--timeline': `${clampHeight(height)}px` } as React.CSSProperties)}>
       <Header />
       <RibbonPanel />
       <div

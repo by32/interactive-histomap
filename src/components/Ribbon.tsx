@@ -4,13 +4,16 @@ import { loadDisputes } from '../data/loader'
 import { hatchTile, prepare, useSize } from '../lib/canvas'
 import { colourOf, deep, familyColour, quiet } from '../lib/colour'
 import { formatSpan, formatYear } from '../lib/format'
+import { openEvent } from '../lib/openEvent'
 import { indexAt } from '../lib/time'
 import {
   bandAt,
   clampView,
-  clusterEvents,
   disputedYears,
+  eventsNear,
   layoutFrame,
+  legible,
+  LINED,
   makeAxis,
   reveal,
   stackBands,
@@ -24,7 +27,6 @@ import {
   zoomView,
   type Band,
   type Frame,
-  type Marker,
 } from '../lib/ribbonLayout'
 import { calloutFor, fitNames, type Callout, type Name, type NameOptions } from '../lib/ribbonNames'
 import type { Disputes, EntityIndex, HistoricalEvent, Timeline } from '../types'
@@ -32,11 +34,11 @@ import eventsJson from '../data/events.json'
 
 const EVENTS = eventsJson as HistoricalEvent[]
 
-const PAD = 12 // px kept clear at both ends of the time axis
+const PAD = 16 // px kept clear at both ends of the time axis
 const RULER = 38 // px for the years and the playhead's handle, above the bands
 const HANDLE = 19 // px from the top to that handle, clear of the years
-const EVENT_TRACK = 30 // px for the events, below them
-const EVENT_GAP = 28 // closest two event markers may sit, px
+const EVENT_TRACK = 30 // px for the events, below them: battles on their own line
+const LANES = { event: 9, battle: 22 } // px from the bands down to the middle of each line
 const MIN_TAG_ZOOM = 1.8 // names of thin bands appear once there is room for them
 
 /** time runs across; the bands stack downwards between the ruler and the events */
@@ -63,27 +65,6 @@ interface Scene {
   zoom: number
 }
 
-/** thinner than this and a line around a band would be most of what is seen, px */
-const LINED = 6
-/** the shortest stretch worth drawing by itself, px */
-const BRIEF = 4
-
-/** the stretches of a band that are at least `thin` px thick */
-function legible(band: Band, { frame, geo }: Scene, thin: number): [number, number][] {
-  const out: [number, number][] = []
-  for (const [first, last] of band.runs) {
-    let from = -1
-    for (let d = Math.max(first, frame.first); d <= Math.min(last, frame.last) + 1; d++) {
-      const thick = d <= Math.min(last, frame.last) && (band.a1[d] - band.a0[d]) * geo.breadth >= thin
-      if (thick && from < 0) from = d
-      if (thick || from < 0) continue
-      if (frame.pos[d] - frame.pos[from] >= BRIEF) out.push([from, d - 1])
-      from = -1
-    }
-  }
-  return out
-}
-
 function drawBands(
   canvas: HTMLCanvasElement,
   scene: Scene,
@@ -99,9 +80,9 @@ function drawBands(
   pattern?.setTransform(new DOMMatrix().scale(0.5))
   const familyOf = (b: Band) => entities[b.id]?.f ?? b.id
 
-  // with all of history on screen, slivers of one family run together as its own
-  // colour; closer in, every state is drawn however thin
-  const thin = zoom < 1.5 ? 4 : zoom < 4 ? 2 : 0
+  // from afar the slivers of a family run together in its own colour; closer in,
+  // every state is drawn however thin
+  const thin = zoom < 4 ? 2 : 0
   for (let i = 0; thin && i < bands.length; ) {
     let j = i
     while (j + 1 < bands.length && familyOf(bands[j + 1]) === familyOf(bands[i])) j++
@@ -116,7 +97,7 @@ function drawBands(
   }
   for (const band of bands) {
     const mine = band.id === selectedId
-    const runs = mine ? band.runs : legible(band, scene, band.id === '_other' ? 0 : thin)
+    const runs = mine ? band.runs : legible(band, frame, geo.breadth, band.id === '_other' ? 0 : thin)
     if (!runs.length) continue
     const path = new Path2D()
     traceBand(path, { ...band, runs }, frame, geo.at)
@@ -175,7 +156,7 @@ function drawBands(
       for (const band of bands) traceTurn(blur, band, frame, i, geo.at)
   ctx.strokeStyle = `rgba(255,255,255,${selectedId ? 0.1 : 0.18})`
   ctx.lineCap = 'round'
-  for (const width of [15, 11, 7, 3.5]) {
+  for (const width of [7, 3.5]) {
     ctx.lineWidth = width
     ctx.stroke(blur)
   }
@@ -205,43 +186,23 @@ const nameWidth = (text: string, size: number): number => {
   return w * size
 }
 
-/** crossed swords for a battle, a diamond for anything else */
-const SWORDS = 'M-5.4,-5.4 4.6,4.6M5.4,-5.4 -4.6,4.6M1.4,5.2 5.2,1.4M-1.4,5.2 -5.2,1.4'
-const DIAMOND = 'M0,-5.6 5.6,0 0,5.6 -5.6,0Z'
+/** a cross for a battle, a bar for anything else, each at its own year */
+const EventMark = ({ event, x, foot }: { event: HistoricalEvent; x: number; foot: number }) => (
+  <path
+    className={`event-mark${event.k ? ' battle' : ''}${event.w ? ' walkthrough' : ''}`}
+    data-year={event.y}
+    d={event.k === 'battle' ? `M${x - 3},${foot + LANES.battle - 3}l6,6m0,-6l-6,6` : `M${x},${foot + LANES.event - 4.5}v9`}
+  />
+)
+const onScreen = (x: number, geo: Geometry) => x >= 0 && x <= geo.w
 
-/** what happened, under the bands it happened to; `title` is the room before the first state, px */
-function EventMarks({ markers, h, title }: { markers: Marker[]; h: number; title: number }) {
-  const name = title > 96 ? 'Battles & events' : title > 40 ? 'Events' : ''
-  const middle = h - EVENT_TRACK / 2
+/** the events being pointed at, here or on the map, drawn heavier */
+function PointedEvents({ geo, toPx }: { geo: Geometry; toPx: (year: number) => number }) {
+  const events = useStore((s) => s.hoveredEvents)
   return (
-    <>
-      {name && (
-        <text className="track-title" x={title > 96 ? PAD : 6} y={middle} dy="0.35em">
-          {name}
-        </text>
-      )}
-      <g className="event-markers">
-        {markers.map((m, i) => {
-          const [first] = m.events
-          return (
-            <g key={i} data-marker={i} transform={`translate(${m.time} ${middle - m.lane * 13})`} className={m.events.length > 1 ? 'event-cluster' : 'event'}>
-              {/* a target wider than the mark */}
-              <rect x={-EVENT_GAP / 2} y={m.lane ? -6.5 : -EVENT_TRACK / 2} width={EVENT_GAP} height={m.lane ? 13 : EVENT_TRACK} fill="transparent" />
-              {m.events.length > 1 ? (
-                <>
-                  <rect className="event-count" x={-11.5} y={-9} width={23} height={18} rx={9} />
-                  <text dy="0.35em" textAnchor="middle">
-                    {m.events.length}
-                  </text>
-                </>
-              ) : (
-                <path className={`event-dot${first.k === 'battle' ? ' battle' : ''}${first.w ? ' walkthrough' : ''}`} d={first.k === 'battle' ? SWORDS : DIAMOND} />
-              )}
-            </g>
-          )
-        })}
-      </g>
-    </>
+    <g className="event-marks pointed">
+      {events.map((e) => onScreen(toPx(e.y), geo) && <EventMark key={e.t} event={e} x={toPx(e.y)} foot={geo.h - EVENT_TRACK} />)}
+    </g>
   )
 }
 
@@ -249,13 +210,9 @@ function EventMarks({ markers, h, title }: { markers: Marker[]; h: number; title
 const Furniture = memo(function Furniture({
   scene,
   toPx,
-  markers,
-  linear,
 }: {
   scene: Scene
   toPx: (year: number) => number
-  markers: Marker[]
-  linear: boolean
 }) {
   const { timeline, geo, frame } = scene
   const { w, h, breadth } = geo
@@ -289,7 +246,7 @@ const Furniture = memo(function Furniture({
         {changes.map((p) => (
           <line key={p} x1={p} x2={p} y1={RULER - 5} y2={RULER - 1} className="snapshot-tick" />
         ))}
-        {linear && prehistory > 0 && start > 0 && start < w && (
+        {prehistory > 0 && start > 0 && start < w && (
           <g className="axis-break">
             {[0, 5].map((d) => (
               <line key={d} x1={start + d - 9} x2={start + d - 14} y1={RULER - 8} y2={RULER + 4} />
@@ -303,12 +260,26 @@ const Furniture = memo(function Furniture({
           <tspan x={start - prehistory / 2} dy="1.25em">first farmers</tspan>
         </text>
       )}
-      <EventMarks markers={markers} h={h} title={start - PAD} />
+      {prehistory > 24 && prehistory <= 88 && breadth > 170 && start > 8 && (
+        <text className="prehistory-caption" transform={`translate(${start - prehistory / 2} ${RULER + breadth / 2}) rotate(-90)`} dy="0.35em" textAnchor="middle">
+          foragers &amp; first farmers
+        </text>
+      )}
+      {/* before the first state there is room to say what the two lines are */}
+      {start - PAD > 46 &&
+        (['event', 'battle'] as const).map((lane) => (
+          <text key={lane} className="track-title" x={PAD} y={foot + LANES[lane]} dy="0.35em">
+            {lane === 'event' ? 'Events' : 'Battles'}
+          </text>
+        ))}
+      <g className="event-marks">
+        {EVENTS.map((e) => onScreen(toPx(e.y), geo) && <EventMark key={e.t} event={e} x={toPx(e.y)} foot={foot} />)}
+      </g>
     </>
   )
 })
 
-/** the bands' names, over the playhead, which passes behind them */
+/** the bands' names; the year's line stops short of each */
 const Names = memo(function Names({ scene, names, note, selectedId }: { scene: Scene; names: Name[]; note: Note | null; selectedId: string | null }) {
   const { entities } = scene
   return (
@@ -343,16 +314,35 @@ const Names = memo(function Names({ scene, names, note, selectedId }: { scene: S
   )
 })
 
+/** the stretches of the year's line that no name is in the way of */
+function lineAround(x: number, names: Name[], top: number, foot: number): [number, number][] {
+  const inWay = names
+    .map((n) => ({ n, along: n.upright ? n.size / 2 : n.w / 2, across: n.upright ? n.w / 2 : n.tag ? 9 : n.size / 2 }))
+    .filter(({ n, along }) => Math.abs(n.x - x) < along + 3)
+    .map(({ n, across }) => [n.y - across - 3, n.y + across + 3])
+    .sort((a, b) => a[0] - b[0])
+  const out: [number, number][] = []
+  let from = top
+  for (const [y0, y1] of [...inWay, [foot, foot]]) {
+    if (y0 - from > 1) out.push([from, y0])
+    from = Math.max(from, y1)
+  }
+  return out
+}
+
 /** the only part of the ribbon that redraws while scrubbing */
-function Playhead({ geo, toPx }: { geo: Geometry; toPx: (year: number) => number }) {
+function Playhead({ geo, toPx, names }: { geo: Geometry; toPx: (year: number) => number; names: Name[] }) {
   const year = useStore((s) => s.year)
   const timeline = useStore((s) => s.timeline)!
   const p = toPx(year)
   if (p < -8 || p > geo.w + 8) return null
+  const line = lineAround(p, names, HANDLE + 12, geo.h - EVENT_TRACK)
+    .map(([y0, y1]) => `M0,${y0.toFixed(1)}V${y1.toFixed(1)}`)
+    .join('')
   return (
     <g className="playhead" transform={`translate(${p} 0)`}>
-      <line className="playhead-edge" y1={HANDLE + 12} y2={geo.h - EVENT_TRACK} />
-      <line y1={HANDLE + 12} y2={geo.h - EVENT_TRACK} />
+      <path className="playhead-edge" d={line} />
+      <path className="playhead-line" d={line} />
       <g
         className="slider-thumb"
         role="slider"
@@ -458,7 +448,6 @@ export default function Ribbon() {
     return [clear, { ...at, w, name, life }]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, geo, selectedId, lettering])
-  const markers = useMemo(() => clusterEvents(EVENTS, toPx, geo.w, EVENT_GAP), [toPx, geo])
 
   // keep the playhead on screen when the year moves by itself
   const scrubbing = useRef(false)
@@ -495,7 +484,7 @@ export default function Ribbon() {
   }, [length])
 
   const pointers = useRef(new Map<number, [number, number]>())
-  const drag = useRef<{ start: [number, number]; year: number; marker: Marker | null; moved: boolean; pinched: boolean } | null>(null)
+  const drag = useRef<{ start: [number, number]; year: number; events: HistoricalEvent[]; moved: boolean; pinched: boolean } | null>(null)
   if (!scene || !axis || !timeline)
     return <div className="ribbon-wrap" ref={wrapRef} />
 
@@ -512,9 +501,11 @@ export default function Ribbon() {
     if (share < 0 || share > 1) return null
     return bandAt(bands, indexAt(timeline.dates, yearAt(p)), share)?.id ?? null
   }
-  const markerAt = (e: React.PointerEvent): Marker | null => {
-    const el = (e.target as Element).closest('[data-marker]')
-    return el ? (markers[Number(el.getAttribute('data-marker'))] ?? null) : null
+  /** what a press or a pointer on the event lines means; a finger is less exact than a mouse */
+  const eventsAt = (e: React.PointerEvent): HistoricalEvent[] => {
+    const [x, y] = localPoint(e)
+    if (y < geo.h - EVENT_TRACK) return []
+    return e.pointerType === 'touch' ? eventsNear(EVENTS, toPx, x, 22, 14) : eventsNear(EVENTS, toPx, x, 10, 3)
   }
   const pinch = (): { span: number; mid: number } => {
     const [a, b] = [...pointers.current.values()]
@@ -543,21 +534,21 @@ export default function Ribbon() {
             }
             return
           }
-          // looked up now: once captured, later events all target the svg itself
-          const marker = markerAt(e)
+          const events = eventsAt(e)
           const s = useStore.getState()
-          drag.current = { start: p, year: s.year, marker, moved: false, pinched: false }
+          drag.current = { start: p, year: s.year, events, moved: false, pinched: false }
           scrubbing.current = true
           s.setPlaying(false)
-          if (!marker) s.setYear(yearAt(p))
+          if (!events.length) s.setYear(yearAt(p))
         }}
         onPointerMove={(e) => {
           const p = localPoint(e)
           const s = useStore.getState()
           if (!drag.current) {
-            const marker = markerAt(e)
-            s.setHoveredEvents(marker?.events ?? [])
-            s.setHovered(marker ? null : idAt(p), null, 'ribbon')
+            const events = eventsAt(e)
+            s.setHoveredEvents(events)
+            s.setHovered(idAt(p), null, 'ribbon')
+            e.currentTarget.style.cursor = events.length ? 'pointer' : ''
             return
           }
           if (pointers.current.size > 1) {
@@ -582,21 +573,16 @@ export default function Ribbon() {
           scrubbing.current = false
           if (!was || was.moved || was.pinched) return
           const s = useStore.getState()
-          const { marker } = was
-          if (marker) {
+          const { events } = was
+          if (events.length) {
             // touch screens never hover: show the note briefly on tap
-            if (e.pointerType === 'touch') s.noteEvents(marker.events)
+            if (e.pointerType === 'touch') s.noteEvents(events)
             else s.setHoveredEvents([])
-            if (marker.events.length > 1) {
-              const years = marker.events.map((ev) => ev.y)
-              s.setView(viewOfYears(axis, Math.min(...years), Math.max(...years)))
-              return
-            }
-            const [ev] = marker.events
-            s.setYear(ev.y)
-            if (ev.e) s.setSelected(ev.e)
-            // a battle with a walkthrough opens it alongside
-            if (ev.w) window.open(`${import.meta.env.BASE_URL}${ev.w}`, '_blank', 'noreferrer')
+            const years = events.map((ev) => ev.y)
+            // too close together to choose between: spread them out
+            if (years.some((y) => y !== years[0])) s.setView(viewOfYears(axis, Math.min(...years), Math.max(...years)))
+            else if (events.length > 1) s.setYear(years[0])
+            else openEvent(events[0])
             return
           }
           const id = idAt(localPoint(e))
@@ -615,8 +601,9 @@ export default function Ribbon() {
         }}
       >
         <Highlight scene={scene} />
-        <Furniture scene={scene} toPx={toPx} markers={markers} linear={mode === 'linear'} />
-        <Playhead geo={geo} toPx={toPx} />
+        <Furniture scene={scene} toPx={toPx} />
+        <PointedEvents geo={geo} toPx={toPx} />
+        <Playhead geo={geo} toPx={toPx} names={names} />
         <Names scene={scene} names={names} note={note} selectedId={selectedId} />
       </svg>
     </div>

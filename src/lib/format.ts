@@ -5,9 +5,13 @@ export const formatYear = (year: number): string => {
   return String(year)
 }
 
-const numberFormat = new Intl.NumberFormat('en-US')
+const areaFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 })
 
-export const formatArea = (km2: number): string => `${numberFormat.format(Math.round(km2))} km²`
+/** to three figures: the sources are not good to more */
+export const formatArea = (km2: number): string => {
+  const rounded = Number(km2.toPrecision(3))
+  return rounded >= 1e6 ? `${areaFormat.format(rounded / 1e6)} million km²` : `${areaFormat.format(rounded)} km²`
+}
 
 export const formatShare = (fraction: number): string =>
   fraction >= 0.1 ? `${(fraction * 100).toFixed(0)}%` : `${(fraction * 100).toFixed(1)}%`

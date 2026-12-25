@@ -25,11 +25,11 @@ function MenuItems({ close }: { close: () => void }) {
         <strong>The Interactive Histomap</strong>
         twelve thousand years of territorial history
       </p>
-      <Switch on={showCities} onChange={setShowCities} icon={<CityIcon />} title="Toggle historical cities (dots appear when a city exists; zoom in for names)">
-        Cities
+      <Switch on={showCities} onChange={setShowCities} icon={<CityIcon />} title="Each city is marked while it exists; zoom in for names">
+        Cities on the map
       </Switch>
-      <Switch on={showBattles} onChange={setShowBattles} icon={<BattleIcon />} title="Toggle battle markers (each appears at its moment in time)">
-        Battles
+      <Switch on={showBattles} onChange={setShowBattles} icon={<BattleIcon />} title="Each battle is marked around its own year">
+        Battles on the map
       </Switch>
       <hr />
       <a

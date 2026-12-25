@@ -7,13 +7,17 @@ import { MinusIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PreviousIcon } from
 
 const SPEED_LABELS: Record<number, string> = { 3000: '½×', 1500: '1×', 700: '2×' }
 
+const SCALES = [
+  ['linear', 'linear', 'Distance is real time'],
+  ['recent', 'recent wider', 'Later centuries, with more changes on record, get more room'],
+] as const
+
 /** how the ribbon is drawn, as opposed to where in time it is */
 export function ViewControls() {
   const timeScaleMode = useStore((s) => s.timeScaleMode)
   const showDisputes = useStore((s) => s.showDisputes)
   const zoom = useStore((s) => zoomOf(s.view))
   const { setTimeScaleMode, setShowDisputes } = useStore.getState()
-  const other = timeScaleMode === 'linear' ? 'compressed' : 'linear'
   return (
     <div className="view-controls">
       <span className="ctrl-group zoom-group">
@@ -41,16 +45,16 @@ export function ViewControls() {
         <span className="ctrl-name" id="scale-name">
           Time scale
         </span>
-        {/* a switch with two ends: pressing either one flips it */}
-        <span className="scale-switch" role="group" aria-labelledby="scale-name" title="Linear: distance is real time. Compressed: every recorded change gets equal space.">
-          {(['linear', 'compressed'] as const).map((mode) => (
+        <span className="scale-switch" role="group" aria-labelledby="scale-name">
+          {SCALES.map(([mode, name, title]) => (
             <button
               key={mode}
               className={mode === timeScaleMode ? 'scale-toggle' : undefined}
               aria-pressed={mode === timeScaleMode}
-              onClick={() => setTimeScaleMode(other)}
+              title={title}
+              onClick={() => mode !== timeScaleMode && setTimeScaleMode(mode)}
             >
-              {mode}
+              {name}
             </button>
           ))}
         </span>
@@ -59,10 +63,10 @@ export function ViewControls() {
         className="text-btn hatch-toggle"
         onClick={() => setShowDisputes(!showDisputes)}
         aria-pressed={showDisputes}
-        title="Hatching marks where our two sources differ by more than 25% on a state's area"
+        title="Hatching marks where our two sources differ by more than 25% on a state's area; zoom in to see it on thin bands"
       >
         <span className="hatch-swatch" />
-        Hatch disputed areas
+        Hatch where sources differ
       </button>
     </div>
   )

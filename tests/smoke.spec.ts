@@ -16,26 +16,40 @@ test('the histomap loads, renders, and responds', async ({ page }) => {
     .poll(async () => Number(await page.locator('.ribbon-canvas').getAttribute('data-bands')), { timeout: 20_000 })
     .toBeGreaterThan(100)
 
-  // it opens where Sparks' original does
+  // it opens at 1700, and says what happened around then
   const year = page.locator('.year-label')
-  await expect(year).toHaveText('2000 BC')
+  await expect(year).toHaveText('1700')
+  await expect(page.locator('.nearby .past')).toHaveText(/^1683 Ottomans turned back at Vienna/)
+  await expect(page.locator('.nearby .next')).toHaveText(/^1707 England and Scotland unite/)
+  await page.locator('.nearby .next').click()
+  await expect(year).toHaveText('1707')
+  await page.getByRole('button', { name: 'Close details' }).click()
 
   // clicking the ribbon scrubs the year
   const ribbon = page.locator('svg.ribbon')
   const rb = (await ribbon.boundingBox())!
   await page.mouse.click(rb.x + rb.width * 0.6, rb.y + rb.height * 0.5)
-  await expect(year).not.toHaveText('2000 BC')
+  await expect(year).not.toHaveText('1707')
   const afterScrub = await year.textContent()
 
   // the step button moves to the next recorded change
   await page.getByRole('button', { name: 'Next change' }).click()
   await expect(year).not.toHaveText(afterScrub!)
 
-  // time-scale toggle switches modes
-  const toggle = page.locator('.scale-toggle')
-  await expect(toggle).toHaveText('linear')
-  await toggle.click()
-  await expect(toggle).toHaveText('compressed')
+  // the time scale switches, and pressing the one in use changes nothing
+  const scale = page.locator('.scale-toggle')
+  await expect(scale).toHaveText('recent wider')
+  await scale.click()
+  await expect(scale).toHaveText('recent wider')
+  await page.getByRole('button', { name: 'linear', exact: true }).click()
+  await expect(scale).toHaveText('linear')
+
+  // the map can be pressed through the year's figures, and the pencil beside them takes a typed one
+  await expect(year).toHaveCSS('pointer-events', 'none')
+  await page.getByRole('button', { name: 'Go to a year' }).click()
+  await page.getByRole('textbox', { name: 'Go to year' }).fill('480 BC')
+  await page.keyboard.press('Enter')
+  await expect(year).toHaveText('480 BC')
 
   // search selects an entity and opens the info panel
   await page.fill('.search-box input', 'roman emp')
@@ -61,7 +75,7 @@ test('any year can be linked, disputed areas show both sources, and the ribbon z
   await expect(check.getByRole('link')).toHaveAttribute('href', 'https://en.wikipedia.org/wiki/Merina_Kingdom')
 
   // hatching can be switched off and on
-  const hatch = page.getByRole('button', { name: 'Hatch disputed areas' })
+  const hatch = page.getByRole('button', { name: 'Hatch where sources differ' })
   const on = await hatch.getAttribute('aria-pressed')
   await hatch.click()
   await expect(hatch).toHaveAttribute('aria-pressed', on === 'true' ? 'false' : 'true')
@@ -72,7 +86,30 @@ test('any year can be linked, disputed areas show both sources, and the ribbon z
   await page.getByRole('button', { name: 'Zoom in', exact: true }).first().click()
   await page.getByRole('button', { name: 'Zoom in', exact: true }).first().click()
   await expect(page.locator('.overview-window')).toHaveCount(1)
+  await expect(page.locator('.ribbon-title')).toBeVisible()
   await expect(page.locator('.year-label')).toHaveText('1641')
+})
+
+test('on a short phone the details keep clear of the search bar', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 553 })
+  for (const link of ['#y=1530&s=ottoman', '#y=1950&s=x-east-germany', '#y=1250&s=mongol-empire']) {
+    await page.goto(link)
+    await page.reload()
+    const title = page.locator('.info-panel h2')
+    await expect(title).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(300)
+    const bar = (await page.locator('.header').boundingBox())!
+    for (const pulledUp of [false, true]) {
+      if (pulledUp) await page.locator('.sheet-grip').click()
+      expect((await title.boundingBox())!.y, `${link}${pulledUp ? ', pulled up' : ''}`).toBeGreaterThanOrEqual(bar.y + bar.height)
+    }
+  }
+  // what the two sources say is there without pulling anything up
+  await page.goto('#y=1530&s=ottoman')
+  await page.reload()
+  await expect(page.locator('.source-note')).toHaveText('Sources differ 1.9×')
+  await page.locator('.source-note').click()
+  await expect(page.locator('.cross-check')).toContainText('5.28 million km²')
 })
 
 test('mobile layout: horizontal ribbon below the map', async ({ page }) => {
@@ -174,10 +211,10 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   await page.goto('#y=1500')
-  // the note belongs to the dot itself: a lone event, not a cluster to zoom into
-  const dot = page.locator('.event-markers .event-dot').first()
-  await expect(dot).toBeAttached({ timeout: 20_000 })
-  const at = (await dot.boundingBox())!
+  // on a phone a press means the events around it: near 3100 BC there is only one
+  const mark = page.locator('.event-mark[data-year="-3100"]')
+  await expect(mark).toBeAttached({ timeout: 20_000 })
+  const at = (await mark.boundingBox())!
   await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
   const note = page.locator('.tooltip-event')
   await expect(note.first()).toBeVisible()
@@ -189,10 +226,9 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   await expect(note).toHaveCount(0, { timeout: 1_000 })
   // the last round year is on the axis even here
   await expect(page.locator('.tick-text', { hasText: /^2000$/ })).toHaveCount(1)
-  // a cluster lists its first events, without telling a finger to click
-  const cluster = page.locator('.event-cluster', { hasText: /^[1-9]\d$/ }).first()
-  const box = (await cluster.boundingBox())!
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+  // where many are close together, the note lists the first of them, without telling a finger to click
+  const box = (await page.locator('.event-mark[data-year="1863"]').first().boundingBox())!
+  await page.touchscreen.tap(box.x, box.y + box.height / 2)
   await expect(page.locator('.tooltip')).toContainText(/and \d+ more$/)
   // after a tap on a battle on the map, the browser reports the pointer leaving
   // the map as the ribbon is tapped: that must not close the ribbon's note
@@ -204,7 +240,7 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
     await page.touchscreen.tap(map.x + map.width / 2 - 126, map.y + map.height / 2 - 124) // Waterloo
     await expect(note).toContainText('Waterloo', { timeout: 1_000 })
   }).toPass({ timeout: 20_000 })
-  const other = (await page.locator('.event-markers .event-dot').first().boundingBox())!
+  const other = (await mark.boundingBox())!
   await page.touchscreen.tap(other.x + other.width / 2, other.y + other.height / 2)
   await expect(note).toHaveCount(1)
   await expect(note).not.toContainText('Waterloo')

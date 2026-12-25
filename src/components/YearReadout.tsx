@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { formatYear } from '../lib/format'
 import { parseYear } from '../lib/time'
 import { EditIcon } from './icons'
+import Nearby from './Nearby'
 
 /** the field the year turns into when it is pressed: takes "480 BC", "AD 117", "1492" */
 function YearField({ done }: { done: () => void }) {
@@ -39,36 +40,58 @@ function YearField({ done }: { done: () => void }) {
   )
 }
 
-/** the year as the map's own title, with the era set small beside the figures; press it to type another */
+/** a line as the map draws a border, and what it means */
+const Note = ({ dash, children }: { dash: string; children: string }) => (
+  <span className="year-note">
+    <svg className="dash-sample" width="30" height="8" viewBox="0 0 30 8" aria-hidden="true">
+      <path d="M1 4h28" strokeDasharray={dash} />
+    </svg>
+    {children}
+  </span>
+)
+
+/** what to know to read the map this year */
+function Key() {
+  const firstBorder = useStore((s) => s.timeline!.dates[0])
+  const year = useStore((s) => s.year)
+  const hatched = useStore((s) => [...(s.peoplesNow?.km2.keys() ?? [])].some((id) => s.entities?.[id]?.k === 's'))
+  return (
+    <div className="map-key">
+      {year >= firstBorder && year < 1650 && <Note dash="5 3.4">borders approximate</Note>}
+      {year >= 1650 && year < 1815 && <Note dash="2.6 2">borders partly surveyed</Note>}
+      {hatched && (
+        <span className="year-note">
+          <span className="hatch-swatch" />
+          only in our second source
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** the year as the map's own title, with the era set small beside the figures, and what happened around it */
 export default function YearReadout() {
   const year = useStore((s) => s.year)
   const [typing, setTyping] = useState(false)
   const [, before, figures, after] = /^(AD )?([\d,]+)( BC)?$/.exec(formatYear(year))!
   return (
-    <div className="year-readout" aria-live="polite">
-      {typing ? (
-        <span className="year-note">such as 480 BC, AD 117 or 1492</span>
-      ) : (
-        year < 1650 && (
-          <span className="year-note precision-note">
-            {/* a border as the map draws it before 1650 */}
-            <svg width="30" height="8" viewBox="0 0 30 8" aria-hidden="true">
-              <path d="M1 4h28" />
-            </svg>
-            borders approximate
-          </span>
-        )
-      )}
+    <div className="year-readout">
+      {typing ? <span className="year-note">such as 480 BC, AD 117 or 1492</span> : <Key />}
       {typing ? (
         <YearField done={() => setTyping(false)} />
       ) : (
-        <button className="year-label" onClick={() => setTyping(true)} title="Type a year">
-          {before && <small>{before}</small>}
-          {figures}
-          {after && <small>{after}</small>}
-          <EditIcon />
-        </button>
+        <div className="year-line">
+          <span className="year-label" aria-live="polite">
+            {before && <small>{before}</small>}
+            {figures}
+            {after && <small>{after}</small>}
+          </span>
+          <button className="icon-btn year-edit" onClick={() => setTyping(true)} aria-label="Go to a year" title="Type a year">
+            <EditIcon />
+          </button>
+        </div>
       )}
+      <Nearby />
     </div>
   )
 }

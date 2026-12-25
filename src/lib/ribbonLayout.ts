@@ -25,12 +25,15 @@ const piecewise = (xs: number[], ys: number[], x: number): number => {
 
 /**
  * linear: distance is real time, except prehistory, which is squeezed into a
- * short lead-in. compressed: every recorded change gets the same space.
+ * short lead-in. recent: halfway between that and one equal step per recorded
+ * change, so antiquity keeps its length and the busy recent centuries can be read.
  */
 export function makeAxis(t: Timeline, mode: TimeScaleMode): Axis {
-  const years = mode === 'linear' ? [t.first, t.dates[0], t.last + 1] : [...t.stops, t.last + 1]
+  const real = [t.first, t.dates[0], t.last + 1]
+  const linear = [0, t.first < t.dates[0] ? DEEP_SHARE : 0, 1]
+  const years = mode === 'linear' ? real : [...t.stops, t.last + 1]
   const units =
-    mode === 'linear' ? [0, t.first < t.dates[0] ? DEEP_SHARE : 0, 1] : years.map((_, i) => i / (years.length - 1))
+    mode === 'linear' ? linear : years.map((year, i) => (piecewise(real, linear, year) + i / (years.length - 1)) / 2)
   return {
     toUnit: (year) => piecewise(years, units, year),
     toYear: (unit) => {
@@ -208,6 +211,32 @@ export function traceBand(sink: PathSink, band: Band, f: Frame, at: (time: numbe
     sink.closePath()
   }
 }
+/** a band this thick can be seen for what it is, however briefly it lasted, px */
+export const LINED = 6
+/** the shortest stretch of a thinner one worth drawing by itself, px */
+const BRIEF = 4
+
+/** the stretches of a band to draw in its own colour: at least `thin` px thick, and not mere flecks */
+export function legible(band: Band, f: Frame, breadth: number, thin: number): [number, number][] {
+  const out: [number, number][] = []
+  for (const [first, last] of band.runs) {
+    const end = Math.min(last, f.last)
+    let from = -1
+    let most = 0
+    for (let d = Math.max(first, f.first); d <= end + 1; d++) {
+      const thick = d <= end ? (band.a1[d] - band.a0[d]) * breadth : -1
+      if (thick >= thin) {
+        if (from < 0) [from, most] = [d, 0]
+        most = Math.max(most, thick)
+      } else if (from >= 0) {
+        if (most >= LINED || f.pos[d] - f.pos[from] >= BRIEF) out.push([from, d - 1])
+        from = -1
+      }
+    }
+  }
+  return out
+}
+
 /** trace a band's leading edge, for the lines between families */
 export function traceEdge(sink: PathSink, band: Band, f: Frame, at: (time: number, share: number) => [number, number]): void {
   edge(sink, band.a0, f, f.first, f.last, true, at, true)
@@ -351,37 +380,20 @@ export function placeLabels(bands: Band[], t: Timeline, f: Frame, o: LabelOption
 
 // ---- events ----------------------------------------------------------------
 
-export interface Marker {
-  time: number
-  /** 0 is the outer edge; events of the same year sit side by side */
-  lane: number
-  events: HistoricalEvent[]
-}
-/** closest two dots may sit, px, unless the caller draws bigger ones */
-export const DOT_GAP = 12.5
-
-/** group events that would touch; events of a single year fan out sideways */
-export function clusterEvents(events: HistoricalEvent[], toPx: (year: number) => number, extent: number, gap = DOT_GAP): Marker[] {
-  const shown = events
-    .map((e) => ({ e, time: toPx(e.y) }))
-    .filter(({ time }) => time >= 0 && time <= extent)
-    .sort((a, b) => a.time - b.time)
-  const groups: { e: HistoricalEvent; time: number }[][] = []
-  for (const item of shown) {
-    const group = groups[groups.length - 1]
-    if (group && item.time - group[0].time < gap) group.push(item)
-    else groups.push([item])
+/**
+ * The events a pointer at `x` means: the nearest one within `reach` px, with any
+ * others closer to it than `apart`, too close to choose between.
+ */
+export function eventsNear(events: HistoricalEvent[], toPx: (year: number) => number, x: number, reach: number, apart: number): HistoricalEvent[] {
+  let nearest: number | null = null
+  for (const e of events) {
+    const at = toPx(e.y)
+    if (Math.abs(at - x) <= reach && (nearest === null || Math.abs(at - x) < Math.abs(nearest - x))) nearest = at
   }
-  // every marker sits at its first event, so markers are always `gap` apart
-  return groups.flatMap((group): Marker[] => {
-    const { time } = group[0]
-    const sameYear = group.every(({ e }) => e.y === group[0].e.y)
-    if (sameYear && group.length <= 4) return group.map(({ e }, lane) => ({ time, lane, events: [e] }))
-    return [{ time, lane: 0, events: group.map(({ e }) => e) }]
-  })
+  return nearest === null ? [] : events.filter((e) => Math.abs(toPx(e.y) - nearest) < apart)
 }
 
-/** the view that spreads a cluster out */
+/** the view that spreads the events of these years out */
 export function viewOfYears(axis: Axis, from: number, to: number): View {
   const [a, b] = [axis.toUnit(from), axis.toUnit(nextYear(to))]
   const pad = Math.max((b - a) * 0.35, 0.0005)

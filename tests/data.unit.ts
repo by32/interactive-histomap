@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { againstPublished, errataBlocks, facts, LATE_EVENTS, lateEvents, loadData, withBlocks } from '../scripts/data/accuracy.mjs'
 import { cellArea, eachCell } from '../scripts/data/grid.mjs'
-import { clusterEvents, FULL_VIEW, layoutFrame, makeAxis, placeLabels, stackBands, ticks, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
+import { eventsNear, FULL_VIEW, layoutFrame, legible, LINED, makeAxis, placeLabels, stackBands, ticks, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
 import { areaAt, areaAtIndex, clampYear, dwellMs, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
 import { buildSearch, drawnAs, fold, onMap, search, valueIn } from '../src/lib/search'
 import { linkTo, linkedState, resolveEntity } from '../src/lib/urlState'
-import { formatYear } from '../src/lib/format'
+import { formatArea, formatYear } from '../src/lib/format'
 import { inShape, openSpot } from '../src/lib/shapes'
 import { unpack } from '../src/data/eras'
 import { parsePolities } from '../src/data/polities'
@@ -67,10 +67,15 @@ test('every state can be found by its full name and by the name on the map', () 
   const polities = parsePolities(json('public/data/polities.json'))
   expect(polities.length).toBeGreaterThanOrEqual(1551)
   const index = buildSearch(timeline, entities, polities)
-  // the result must be the state itself, or the band it gives its name to
+  // the result must be the state itself, or the band it gives its name to, or one
+  // that reads the same: that state under this name, with these dates
+  const dated = new Map(index.map((m) => [m.key, m.hint]))
   const missed = polities.flatMap(({ name, label, entity }, i) =>
     [name, label].filter(
-      (q) => !search(index, q).some((m) => m.polity === i || (m.polity === null && m.id === entity && m.name === name)),
+      (q) =>
+        !search(index, q).some(
+          (m) => m.polity === i || (m.id === entity && ((m.polity === null && m.name === name) || (fold(m.name) === fold(q) && m.hint === dated.get(`p${i}`)))),
+        ),
     ),
   )
   expect(missed).toEqual([])
@@ -573,20 +578,57 @@ test('playback is no faster than it was, century by century', () => {
   }
 })
 
-test('zoomed in, no two events overlap and every named band has its name', () => {
-  const axis = makeAxis(timeline, 'linear')
+test('the recent scale lies halfway between real time and one step per change', () => {
+  const [linear, recent] = [makeAxis(timeline, 'linear'), makeAxis(timeline, 'recent')]
+  timeline.stops.forEach((year, i) => {
+    expect(recent.toUnit(year)).toBeCloseTo((linear.toUnit(year) + i / timeline.stops.length) / 2, 6)
+    expect(recent.toYear(recent.toUnit(year))).toBe(year)
+  })
+  // what it is for: the last five centuries get at least twice the room
+  expect(1 - recent.toUnit(1500)).toBeGreaterThan(2 * (1 - linear.toUnit(1500)))
+})
+
+test('areas are given to three figures', () => {
+  expect(formatArea(3_260_091)).toBe('3.26 million km²')
+  expect(formatArea(999_600)).toBe('1 million km²')
+  expect(formatArea(13_045_000)).toBe('13 million km²')
+  expect(formatArea(543_210)).toBe('543,000 km²')
+  expect(formatArea(861)).toBe('861 km²')
+})
+
+test('a band thick enough to see is drawn in its own colour, however briefly it lasted', () => {
   const bands = stackBands(timeline)
-  for (const extent of [390, 820]) {
+  const missing: string[] = []
+  for (const mode of ['linear', 'recent'] as const)
+    for (const [width, breadth] of [[390, 208], [1440, 238]]) {
+      const axis = makeAxis(timeline, mode)
+      const frame = layoutFrame(timeline, (y) => axis.toUnit(y) * width, width)
+      for (const band of bands) {
+        const drawn = legible(band, frame, breadth, 2)
+        dates.forEach((year, d) => {
+          if ((band.a1[d] - band.a0[d]) * breadth >= LINED && !drawn.some(([from, to]) => from <= d && d <= to))
+            missing.push(`${band.id} in ${year} at ${width}px, ${mode}`)
+        })
+      }
+    }
+  expect(missing).toEqual([])
+})
+
+test('every event can be opened, and zoomed in every named band has its name', () => {
+  const axis = makeAxis(timeline, 'recent')
+  const bands = stackBands(timeline)
+  // a finger on a phone, a mouse on a laptop: as Ribbon.tsx has them
+  for (const [extent, reach, apart] of [[390, 22, 14], [1400, 10, 3]]) {
     const project = (v: { from: number; to: number }) => (y: number) => ((axis.toUnit(y) - v.from) / (v.to - v.from)) * extent
-    // every event: open clusters until it stands alone
     for (const e of events) {
       let view = FULL_VIEW
       for (let step = 0; ; step++) {
-        const markers = clusterEvents(events, project(view), extent)
-        const mine = markers.find((m) => m.events.includes(e))!
-        if (mine.events.length === 1) break
+        const px = project(view)
+        const years = eventsNear(events, px, px(e.y), reach, apart).map((near) => near.y)
+        expect(years, `${e.t} at ${extent}px`).toContain(e.y)
+        if (years.every((y) => y === e.y)) break
         expect(step, `${e.t} at ${extent}px`).toBeLessThan(6)
-        view = viewOfYears(axis, mine.events[0].y, mine.events[mine.events.length - 1].y)
+        view = viewOfYears(axis, Math.min(...years), Math.max(...years))
         expect(zoomOf(view)).toBeLessThanOrEqual(MAX_ZOOM + 1e-6)
       }
     }
