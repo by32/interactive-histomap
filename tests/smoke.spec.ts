@@ -213,6 +213,20 @@ test('a link, a typed year and the keys each do one thing', async ({ page }) => 
   expect(await height()).toBeLessThanOrEqual(low)
 })
 
+test('a link opened just after a change is not written over by it', async ({ page }) => {
+  await page.goto('#y=1700')
+  await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
+  // the address follows a change after a quarter of a second: open the next link at moments all through it
+  for (let wait = 0; wait <= 300; wait += 30) {
+    await page.goto('#y=1000&s=x-cyprus')
+    await expect(page.locator('.info-panel h2')).toHaveText('Cyprus')
+    await page.waitForTimeout(wait)
+    await page.goto('#y=1270&s=mongol-empire')
+    expect(await page.evaluate(() => location.hash), `after ${wait} ms`).toBe('#y=1270&s=mongol-empire')
+    await expect(page.locator('.info-panel h2')).toHaveText('Mongol Empire')
+  }
+})
+
 test('the arrow keys step the year and leave the map where it is', async ({ page }) => {
   await page.goto('')
   const map = page.locator('.maplibregl-canvas')

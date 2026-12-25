@@ -34,18 +34,24 @@ export function initUrlState(hash = location.hash): void {
 /** keep the hash in sync (debounced) so any moment is shareable */
 export function syncUrlState(): () => void {
   let timer: number | undefined
-  // our own updates do not count as a change of address, but one still waiting can replace the new address before this runs
+  /** the address as last written here or followed */
+  let known = location.hash
+  // our own updates do not count as a change of address
   const follow = (e: HashChangeEvent) => {
+    known = new URL(e.newURL).hash
     useStore.getState().setPlaying(false)
-    initUrlState(new URL(e.newURL).hash)
+    initUrlState(known)
   }
   window.addEventListener('hashchange', follow)
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.year === prev.year && state.selectedId === prev.selectedId) return
     clearTimeout(timer)
     timer = window.setTimeout(() => {
+      // a link that has just been opened is about to be followed: it is not written over
+      if (location.hash !== known) return
       const { year, selectedId } = useStore.getState()
       history.replaceState(null, '', linkTo(year, selectedId))
+      known = location.hash
     }, 250)
   })
   return () => {
