@@ -132,7 +132,7 @@ the exporter hands the same list to Blender.
 ```sh
 npm run bake:terrain       # terrain colour + ambient occlusion -> public/thermopylae/terrain/ (about 4 min on 4 cores)
 npm run render:stills      # Cycles stills of every step -> .cache/thermopylae/stills/ (-- --only wall for one)
-npm run encode:stills      # AVIF + WebP for the page -> public/thermopylae/stills/ (leaves out a picture of an earlier scene)
+npm run encode:stills      # AVIF + WebP for the page -> public/thermopylae/stills/ (a step not rendered anew keeps the picture it has, if that still fits)
 ```
 
 **Baked terrain.** `bake.py` bakes the live terrain's colours, multiplied by ambient
@@ -177,7 +177,8 @@ node scripts/thermopylae/stitch.mjs    # needs ffmpeg
 
 To render at a height other than 720, add the same `--height` to both the export and the `film`
 command, and the matching `--width` to `film`: far torches are thinned to suit the height, and
-`film` stops if the two differ.
+`film` stops if the two differ. Frames rendered on several machines go into one folder, along with the
+`render.json` that `film` writes beside them: `stitch.mjs` reads there which battle they show.
 
 ## Development
 
