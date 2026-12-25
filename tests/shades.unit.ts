@@ -1,15 +1,18 @@
 import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { familyColour, LAND, oklch, INK, quiet, retune, SHADES, WATER } from '../src/lib/colour'
 import { unpack } from '../src/data/eras'
 import type { EntityIndex, Timeline } from '../src/types'
 
 // The colours of the states, checked against every map there is: states that share a
-// border have to look different, and every colour has to carry a name in black.
+// border, or that are both large in the same year, have to look different, and every
+// colour has to carry a name in black.
 const json = (file: string) => JSON.parse(readFileSync(`public/data/${file}`, 'utf8'))
 const raw = json('entities.json') as EntityIndex
 const [timeline, entities] = retune(json('timeline.json') as Timeline, raw)
 const polities = json('polities.json') as [string, unknown, string][]
+const eras = readdirSync('public/data/states').map((file) => json(`states/${file}`) as { arcs: string; rings: string; rows: [number, number, number, number, ...unknown[]][] })
 const shades = JSON.parse(readFileSync('src/data/shades.json', 'utf8')) as Record<string, number>
 
 const lab = (hex: string) => {
@@ -31,8 +34,7 @@ const contrast = (a: string, b: string) => {
 /** every two states with a stretch of border in common in some year */
 function neighbours(): [string, string][] {
   const found = new Set<string>()
-  for (const file of readdirSync('public/data/states')) {
-    const packed = json(`states/${file}`) as { arcs: string; rings: string; rows: [number, number, number, ...unknown[]][] }
+  for (const packed of eras) {
     const shape = unpack(packed)
     const along = new Map<string, number[]>()
     packed.rows.forEach((_, row) => {
@@ -59,10 +61,32 @@ test('states that share a border can be told apart', () => {
     pairs
       .filter(([a, b]) => Math.min(entities[a].peak, entities[b].peak) >= area && apart(entities[a].c, entities[b].c) < limit)
       .map((pair) => pair.join(' / '))
-  // no two states of any size are the same colour, and few are even close
-  expect(alike(0.02, 200_000)).toEqual([])
-  expect(alike(0.045, 200_000).length).toBeLessThanOrEqual(6)
-  expect(alike(0.045, 0).length / pairs.length).toBeLessThan(0.02)
+  // no two states of any size are even close, and few of the small ones are
+  expect(alike(0.045, 200_000)).toEqual([])
+  expect(alike(0.045, 0).length / pairs.length).toBeLessThan(0.005)
+})
+
+test('two states that are both large in the same year are never the same colour', () => {
+  const alike = new Set<string>()
+  let most = 0
+  timeline.dates.forEach((year, d) => {
+    const held = new Map<string, number>()
+    for (const { rows } of eras)
+      for (const [polity, from, to, km2] of rows) {
+        const id = polities[polity][2]
+        if (from <= year && year <= to) held.set(id, (held.get(id) ?? 0) + km2)
+      }
+    const large = [...held].filter(([, km2]) => km2 >= 0.01 * timeline.stateArea[d]).map(([id]) => id)
+    most = Math.max(most, large.length)
+    for (const a of large) for (const b of large) if (a < b && apart(entities[a].c, entities[b].c) < 0.02) alike.add(`${a} / ${b}`)
+  })
+  expect(most).toBeGreaterThan(20)
+  expect([...alike]).toEqual([])
+})
+
+test('no two families have the same colour', () => {
+  const alike = timeline.families.flatMap((a, i) => timeline.families.slice(i + 1).filter((b) => apart(a.color, b.color) < 0.03).map((b) => `${a.id} / ${b.id}`))
+  expect(alike).toEqual([])
 })
 
 test('every state colour carries black type and stands off the water and empty land', () => {
@@ -80,4 +104,8 @@ test('the table of shades names every state with a family, and nothing else', ()
   expect(Object.keys(shades).sort()).toEqual(states.sort())
   for (const shade of Object.values(shades)) expect(shade >= 0 && shade < SHADES && Number.isInteger(shade)).toBe(true)
   for (const family of timeline.families) expect(family.color).toBe(familyColour(family.id))
+})
+
+test('the table of shades is what npm run build:shades writes for this data', () => {
+  execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/shades.mjs', '--check'], { stdio: 'pipe' })
 })

@@ -1,8 +1,8 @@
 // One set of colours for the whole app. Each family of states keeps one hue; within
-// it, a state's shade (src/data/shades.json) is chosen so that states which share a
-// border, on the map or in the timeline, can be told apart. The colours are worked out
-// once, as the data is loaded, so the map, the timeline, the swatches, the charts and
-// the poster cannot drift apart.
+// it, a state's shade (src/data/shades.json, written by npm run build:shades) is chosen
+// so that states which share a border, on the map or in the timeline, can be told apart.
+// The colours are worked out once, as the data is loaded, so the map, the timeline, the
+// swatches, the charts and the poster cannot drift apart.
 //
 // Every state colour is light enough to carry black type (at least 4.5:1), and none
 // comes near the pale blue of the water or the pale grey of land without a state.
@@ -62,39 +62,45 @@ export function hexOf([L, C, H]: Oklch): string {
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 
-/** each family's hue, how far its members lean to either side of it, its chroma, and its darkest and lightest shade */
+/**
+ * Each family's hue, how far its members lean to either side of it, its chroma, and its
+ * darkest and lightest shade. The clear shades lean down the colour wheel and the muted
+ * ones up it; India's lean is the other way round, so that its clear shades are gold and
+ * keep away from the oranges of Iberia.
+ */
 const FAMILIES: Record<string, [hue: number, lean: number, chroma: number, dark: number, light: number]> = {
-  americas: [245, 10, 0.112, 0.64, 0.81],
-  iberia: [58, 6, 0.135, 0.72, 0.84],
-  britain: [15, 6, 0.15, 0.63, 0.77],
-  france: [282, 8, 0.115, 0.64, 0.8],
-  germany: [122, 14, 0.112, 0.75, 0.915],
-  'north-europe': [207, 13, 0.09, 0.64, 0.82],
-  italy: [28, 7, 0.14, 0.68, 0.82],
-  greece: [235, 9, 0.105, 0.66, 0.81],
-  byzantium: [337, 4, 0.115, 0.7, 0.78],
-  russia: [146, 9, 0.105, 0.65, 0.83],
-  turks: [41, 6, 0.145, 0.65, 0.76],
-  egypt: [92, 5, 0.135, 0.82, 0.89],
-  mesopotamia: [72, 9, 0.072, 0.67, 0.86],
-  arabia: [181, 10, 0.095, 0.66, 0.86],
-  persia: [307, 10, 0.11, 0.65, 0.83],
-  india: [58, 10, 0.13, 0.69, 0.86],
-  steppe: [265, 14, 0.112, 0.635, 0.86],
-  china: [158, 10, 0.105, 0.65, 0.85],
-  japan: [352, 6, 0.115, 0.69, 0.82],
-  seasia: [198, 12, 0.095, 0.65, 0.84],
-  africa: [50, 10, 0.075, 0.64, 0.82],
+  americas: [248, 11, 0.115, 0.64, 0.82],
+  iberia: [60, 7, 0.135, 0.7, 0.85],
+  britain: [11, 5, 0.135, 0.68, 0.84],
+  france: [289, 10, 0.115, 0.64, 0.82],
+  germany: [119, 10, 0.112, 0.78, 0.91],
+  'north-europe': [219, 12, 0.077, 0.63, 0.81],
+  italy: [27, 5, 0.14, 0.64, 0.8],
+  greece: [233, 8, 0.1, 0.72, 0.84],
+  byzantium: [335, 5, 0.12, 0.69, 0.77],
+  russia: [138, 9, 0.11, 0.66, 0.84],
+  turks: [46, 6, 0.145, 0.64, 0.77],
+  egypt: [99, 5, 0.135, 0.84, 0.91],
+  mesopotamia: [72, 10, 0.075, 0.68, 0.88],
+  arabia: [182, 10, 0.1, 0.63, 0.82],
+  persia: [311, 10, 0.11, 0.66, 0.86],
+  india: [75, -8, 0.135, 0.74, 0.9],
+  steppe: [269, 14, 0.115, 0.65, 0.86],
+  china: [162, 10, 0.105, 0.7, 0.87],
+  japan: [353, 6, 0.105, 0.73, 0.86],
+  seasia: [201, 11, 0.1, 0.67, 0.86],
+  africa: [42, 12, 0.077, 0.64, 0.85],
 }
-/** shades per family: four steps of lightness, each leaning one way or the other in hue */
-export const SHADES = 8
+/** shades per family: six steps of lightness, each clear (even) or muted (odd) */
+export const SHADES = 12
 
 /** a family's own colour, or one of its shades: the lighter ones are also paler, as tints are */
 export function familyColour(family: string, shade?: number): string {
   const [hue, lean, chroma, dark, light] = FAMILIES[family]
   if (shade === undefined) return hexOf([mix(dark, light, 0.5), chroma * 0.9, hue])
-  const step = (shade >> 1) / 3
-  return hexOf([mix(dark, light, step), chroma * (1.06 - 0.3 * step) * (shade & 1 ? 0.92 : 1.04), hue + (shade & 1 ? lean : -lean)])
+  const step = (shade >> 1) / (SHADES / 2 - 1)
+  const muted = shade % 2 === 1
+  return hexOf([mix(dark, light, step), chroma * (1.06 - 0.3 * step) * (muted ? 0.82 : 1.08), hue + (muted ? lean : -lean)])
 }
 
 /** a published state as the app colours it */

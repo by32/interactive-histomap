@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:data": "node scripts/build-data.mjs",
+    "build:shades": "node --experimental-strip-types --no-warnings scripts/shades.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "playwright test",
