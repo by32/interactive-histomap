@@ -3,8 +3,10 @@ import type { EntityIndex, HistoricalEvent, Polity, Timeline, TimeScaleMode } fr
 import { FULL_VIEW, type View } from './lib/ribbonLayout'
 import { clampYear, stepStop } from './lib/time'
 
-/** the playback speeds: ms spent per basemap snapshot interval */
-export const SPEEDS = [3000, 1500, 700]
+/** how long each map stays up during playback at each speed, ms */
+export const SPEEDS = { '½×': 4000, '1×': 2000, '2×': 1000, '4×': 500 }
+export type Speed = keyof typeof SPEEDS
+const speeds = Object.keys(SPEEDS) as Speed[]
 
 interface HistomapState {
   timeline: Timeline | null
@@ -23,7 +25,7 @@ interface HistomapState {
   /** km² of the peoples and basemap-only states now on the map */
   peoplesNow: { year: number; km2: Map<string, number> } | null
   playing: boolean
-  speedMs: number
+  speed: Speed
   timeScaleMode: TimeScaleMode
   /** the part of the time axis the ribbon shows */
   view: View
@@ -86,7 +88,7 @@ export const useStore = create<HistomapState>((set, get) => ({
   selectedPolity: null,
   peoplesNow: null,
   playing: false,
-  speedMs: 1500,
+  speed: '1×',
   timeScaleMode: 'recent',
   view: FULL_VIEW,
   aboutOpen: false,
@@ -121,7 +123,7 @@ export const useStore = create<HistomapState>((set, get) => ({
       set({ year: timeline.first, playing: true })
     else set({ playing: !playing })
   },
-  cycleSpeed: () => set({ speedMs: SPEEDS[(SPEEDS.indexOf(get().speedMs) + 1) % SPEEDS.length] }),
+  cycleSpeed: () => set({ speed: speeds[(speeds.indexOf(get().speed) + 1) % speeds.length] }),
   setTimeScaleMode: (timeScaleMode) => set({ timeScaleMode, view: FULL_VIEW }),
   setView: (view) => set({ view }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),

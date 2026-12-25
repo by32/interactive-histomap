@@ -26,8 +26,9 @@ This version keeps the ribbon and adds the map:
   checks, corrections and known errors are in the in-app *About* panel and [ERRATA.md](ERRATA.md).
 - **Search** every one of the 1,551 states in the source, plus peoples and cultures. Type a year
   ("480 BC") to go there. Share any moment by its URL (`#y=1279&s=mongol-empire`).
-- **Play** through history at three speeds, **focus** on one state to see its footprint through
-  time, and export the whole timeline as a printable **poster**.
+- **Play** through history at four speeds, each map staying up from half a second to four seconds,
+  **focus** on one state to see its footprint through time, and export the whole timeline as a
+  printable **poster**.
 - **136 events** under the timeline, each at its own year and named beside the year on the map; 41
   are battles, which also appear on the map. About 100 **historical cities**, each under the name
   an atlas of that year would give it, or its modern name where no older one is known.

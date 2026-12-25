@@ -4,8 +4,9 @@ import { againstPublished, errataBlocks, facts, LATE_EVENTS, lateEvents, loadDat
 import { cellArea, eachCell } from '../scripts/data/grid.mjs'
 import { eventsNear, FULL_VIEW, layoutFrame, legible, LINED, makeAxis, stackBands, ticks, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
 import { fitNames } from '../src/lib/ribbonNames'
-import { areaAt, areaAtIndex, clampYear, dwellMs, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
+import { areaAt, areaAtIndex, clampYear, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
 import { buildSearch, drawnAs, fold, onMap, search, valueIn } from '../src/lib/search'
+import { SPEEDS } from '../src/store'
 import { linkTo, linkedState, resolveEntity } from '../src/lib/urlState'
 import { formatArea, formatShare, formatYear } from '../src/lib/format'
 import { inShape, openSpot } from '../src/lib/shapes'
@@ -599,22 +600,20 @@ test('years: no year 0, typed dates, single steps and changes', () => {
   expect(areaAt(timeline, 'rome', -751)).toBe(0)
 })
 
-test('playback is no faster than it was, century by century', () => {
-  const speed = 1500
+test('playback leaves time to read, and no century goes by faster than on the first version', () => {
+  expect(SPEEDS).toEqual({ '½×': 4000, '1×': 2000, '2×': 1000, '4×': 500 })
   const { stops, peoples } = timeline
   // ms spent between two years, sharing each map's time over the years it covers
-  const spent = (list: number[], dwell: (a: number, b: number) => number, from: number, to: number) =>
+  const spent = (list: number[], hold: number, from: number, to: number) =>
     list.slice(1).reduce((ms, b, i) => {
       const a = list[i]
-      return ms + (dwell(a, b) * Math.max(0, Math.min(b, to) - Math.max(a, from))) / (b - a)
+      return ms + (hold * Math.max(0, Math.min(b, to) - Math.max(a, from))) / (b - a)
     }, 0)
-  // the old site ended in 2010; compare up to the first map from then on
+  // that one gave each of its maps 1.5 seconds, and ended in 2010
   const end = stops.find((y) => y >= 2010)!
   for (let from = -10000; from < 2010; from += 100) {
     const to = from < 2000 ? from + 100 : end
-    const before = spent(peoples, () => speed, from, to)
-    const now = spent(stops, (a, b) => dwellMs(timeline, a, b, speed), from, to)
-    expect(now, `${from} to ${to}`).toBeGreaterThanOrEqual(before * 0.95)
+    expect(spent(stops, SPEEDS['1×'], from, to), `${from} to ${to}`).toBeGreaterThanOrEqual(spent(peoples, 1500, from, to))
   }
 })
 

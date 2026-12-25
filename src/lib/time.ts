@@ -81,19 +81,3 @@ export function parseYear(text: string): number | null {
   const bc = Boolean(m[2]) || /^b/i.test(m[4] ?? '')
   return n === 0 ? null : bc ? -n : n
 }
-
-/** shortest time a map stays up during playback at 1×, ms */
-const MIN_DWELL = 350
-/**
- * How long playback stays on the map that starts at `from`. The original site
- * gave every basemap snapshot `speedMs`; stretches between them still take at
- * least that long, shared out by years, so no century plays faster than it did.
- */
-export function dwellMs(t: Timeline, from: number, to: number, speedMs: number): number {
-  let ms = 0
-  for (let i = 0; i + 1 < t.peoples.length; i++) {
-    const [a, b] = [t.peoples[i], t.peoples[i + 1]]
-    ms += (speedMs * Math.max(0, Math.min(to, b) - Math.max(from, a))) / (b - a)
-  }
-  return Math.max(ms, (MIN_DWELL * speedMs) / 1500)
-}

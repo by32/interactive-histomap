@@ -1,11 +1,9 @@
 import { useEffect } from 'react'
-import { useStore } from '../store'
+import { SPEEDS, useStore } from '../store'
 import { MAX_ZOOM, zoomOf } from '../lib/ribbonLayout'
 import { zoomBy } from '../lib/zoom'
-import { dwellMs, stepStop } from '../lib/time'
+import { stepStop } from '../lib/time'
 import { MinusIcon, NextIcon, PauseIcon, PlayIcon, PlusIcon, PreviousIcon } from './icons'
-
-const SPEED_LABELS: Record<number, string> = { 3000: '½×', 1500: '1×', 700: '2×' }
 
 const SCALES = [
   ['linear', 'linear', 'Distance is real time'],
@@ -74,30 +72,21 @@ export function ViewControls() {
 
 export default function TimeControls() {
   const playing = useStore((s) => s.playing)
-  const speedMs = useStore((s) => s.speedMs)
+  const speed = useStore((s) => s.speed)
+  // only while it plays: a year chosen meanwhile stays up for its full time too
+  const year = useStore((s) => (s.playing ? s.year : null))
   const { togglePlay, cycleSpeed, step } = useStore.getState()
 
   useEffect(() => {
-    if (!playing) return
-    let timer: number
-    const next = () => {
-      const { year, timeline, setYear, setPlaying } = useStore.getState()
-      if (!timeline) return
-      const to = stepStop(timeline, year, 1)
-      if (to <= year) {
-        setPlaying(false)
-        return
-      }
-      timer = window.setTimeout(() => {
-        // carry on from wherever a click has moved the year in the meantime
-        if (useStore.getState().year === year) setYear(to)
-        next()
-      }, dwellMs(timeline, year, to, speedMs))
-    }
-    next()
+    const { timeline, setYear, setPlaying } = useStore.getState()
+    if (year === null || !timeline) return
+    const to = stepStop(timeline, year, 1)
+    if (to <= year) return setPlaying(false)
+    const timer = window.setTimeout(() => setYear(to), SPEEDS[speed])
     return () => clearTimeout(timer)
-  }, [playing, speedMs])
+  }, [year, speed])
 
+  const seconds = SPEEDS[speed] / 1000
   return (
     <div className="time-controls">
       <button className="icon-btn" onClick={() => step(-1)} title="Previous change on the map (←)" aria-label="Previous change">
@@ -112,10 +101,10 @@ export default function TimeControls() {
       <button
         className="icon-btn speed-btn"
         onClick={cycleSpeed}
-        title="Playback speed (½× slow · 1× normal · 2× fast)"
-        aria-label={`Playback speed ${SPEED_LABELS[speedMs]}`}
+        title={`Playback speed: each map stays up ${seconds === 1 ? '1 second' : `${seconds} seconds`}`}
+        aria-label={`Playback speed ${speed}`}
       >
-        {SPEED_LABELS[speedMs] ?? '1×'}
+        {speed}
       </button>
     </div>
   )

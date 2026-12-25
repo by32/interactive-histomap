@@ -523,10 +523,44 @@ for (const [width, height] of [[390, 844], [667, 375]])
     } else expect(await under(x, panel.y - 30)).toBe(name)
   })
 
+test('each map stays up as long as the speed button says', async ({ page }) => {
+  await page.goto('#y=1700')
+  const label = page.locator('.year-label')
+  await expect(label).toHaveText('1700', { timeout: 20_000 })
+  const speed = page.locator('.speed-btn')
+  await expect(speed).toHaveText('1×')
+  // note when the year changes, by the page's own clock
+  await label.evaluate((el) => {
+    const seen: [string, number][] = ((window as unknown as { seen: [string, number][] }).seen = [])
+    new MutationObserver(() => {
+      if (seen.at(-1)?.[0] !== el.textContent) seen.push([el.textContent!, performance.now()])
+    }).observe(el, { childList: true, characterData: true, subtree: true })
+  })
+  const seen = () => page.evaluate(() => (window as unknown as { seen: [string, number][] }).seen)
+  const holds: [string, string, number][] = [['1×', '2 seconds', 2000], ['2×', '1 second', 1000], ['4×', '0.5 seconds', 500], ['½×', '4 seconds', 4000]]
+  for (const [name, words, hold] of holds) {
+    await expect(speed).toHaveText(name)
+    await expect(speed).toHaveAttribute('title', `Playback speed: each map stays up ${words}`)
+    const from = (await seen()).length
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect.poll(async () => (await seen()).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(from + 3)
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
+    const times = (await seen()).slice(from).map(([, at]) => at)
+    // a slow machine may take longer to draw, but none may cut a map short
+    const gaps = times.slice(1).map((at, i) => at - times[i])
+    expect(Math.max(...gaps), name).toBeGreaterThan(hold * 0.9)
+    expect(gaps.reduce((a, b) => a + b, 0) / gaps.length, name).toBeGreaterThan(hold * 0.8)
+    await speed.click()
+  }
+})
+
 test('a click on the size chart wins over playback', async ({ page }) => {
   await page.goto('#y=1000&e=byzantium')
   const chart = page.locator('.sparkline')
   await expect(chart).toBeVisible({ timeout: 20_000 })
+  // at the fastest speed, where a step is most often on its way
+  const speed = page.locator('.speed-btn')
+  while ((await speed.textContent()) !== '4×') await speed.click()
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   const box = (await chart.boundingBox())!
   // while a step is loading its map, go to the end of the record, in the 1400s
