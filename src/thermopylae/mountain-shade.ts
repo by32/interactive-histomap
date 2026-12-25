@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { EXTENT, GRID, STRIP_ROWS, cornerHeight, gridRow } from './terrain'
+import { CLOSE_ROWS, EXTENT, GRID, STRIP_ROWS, cornerHeight, gridRow, rowShare } from './terrain'
 
 /**
  * The mountain's own shadow. It is far too big for the shadow map that follows
@@ -69,13 +69,13 @@ export function castMountainShade(sun: THREE.Vector3, resting: boolean) {
 }
 
 const f = (n: number) => n.toFixed(4)
-const { from, to, z0, z1 } = STRIP_ROWS
+const { from, to, z0, z1 } = STRIP_ROWS, spread = EXTENT.zMax - z1 - CLOSE_ROWS
 export const GLSL_SHADE = `
   uniform sampler2D shadeMap;
   float sunAt(vec3 p) {
     float row = p.z < ${f(z0)} ? (p.z - ${f(EXTENT.zMin)}) * ${(from / (z0 - EXTENT.zMin)).toExponential(6)}
       : p.z < ${f(z1)} ? ${f(from)} + (p.z - ${f(z0)}) * ${((to - from) / (z1 - z0)).toExponential(6)}
-      : ${f(to)} + (p.z - ${f(z1)}) * ${((1 - to) / (EXTENT.zMax - z1)).toExponential(6)};
+      : ${f(to)} + (sqrt(${f(CLOSE_ROWS ** 2)} + ${f(4 * spread)} * (p.z - ${f(z1)})) - ${f(CLOSE_ROWS)}) * ${((1 - to) / (2 * spread)).toExponential(6)};
     vec2 at = vec2((p.x - ${f(EXTENT.xMin)}) * ${(GRID.nx / (EXTENT.xMax - EXTENT.xMin)).toExponential(6)}, row * ${f(GRID.nz)});
     // the shade is known only on the map: beyond it, the edge's own sinks away, or it would lie on every sunny slope that falls from there
     float beyond = max(0.0, max(max(${f(EXTENT.xMin)} - p.x, p.x - ${f(EXTENT.xMax)}), p.z - ${f(EXTENT.zMax)}));
@@ -84,7 +84,7 @@ export const GLSL_SHADE = `
 
 /** The same out of the shader, for the dust and steam the film's exporter writes out: `over` is from shadeTops. */
 export function sunAt(over: Float32Array, x: number, y: number, z: number): number {
-  const row = z < z0 ? ((z - EXTENT.zMin) * from) / (z0 - EXTENT.zMin) : z < z1 ? from + ((z - z0) * (to - from)) / (z1 - z0) : to + ((z - z1) * (1 - to)) / (EXTENT.zMax - z1)
+  const row = rowShare(z)
   const u = Math.min(W - 1.001, Math.max(0, ((x - EXTENT.xMin) * GRID.nx) / (EXTENT.xMax - EXTENT.xMin))), v = Math.min(H - 1.001, Math.max(0, row * GRID.nz))
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i
   const top = (over[k] * (1 - a) + over[k + 1] * a) * (1 - b) + (over[k + W] * (1 - a) + over[k + W + 1] * a) * b

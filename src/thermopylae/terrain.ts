@@ -215,16 +215,29 @@ export function heightAt(x: number, z: number): number {
 export const GRID = { nx: 760, nz: 460 } as const
 /** Rows are spent unevenly: from the first of these shares to the second they
  * cover the coastal strip, where the gates are a few metres wide, and the rest
- * are left for the gulf and the mountain. */
-export const STRIP_ROWS = { from: 0.3, to: 0.7, z0: -700, z1: 80 }
+ * are left for the gulf and the mountain. Behind the strip they begin as close
+ * and draw apart little by little: at one wide step the beds of the cliff came
+ * out as flat slabs. */
+export const STRIP_ROWS = { from: 108 / GRID.nz, to: 292 / GRID.nz, z0: -700, z1: 80 }
+/** metres those last rows would cover if they stayed as close as the strip's */
+export const CLOSE_ROWS = ((STRIP_ROWS.z1 - STRIP_ROWS.z0) / (STRIP_ROWS.to - STRIP_ROWS.from)) * (1 - STRIP_ROWS.to)
 /** z of the mesh's row `iz` */
 export function gridRow(iz: number, extent = EXTENT): number {
   const u = iz / GRID.nz, { from, to, z0, z1 } = STRIP_ROWS
   if (u < from) return extent.zMin + (u / from) * (z0 - extent.zMin)
   if (u < to) return z0 + ((u - from) / (to - from)) * (z1 - z0)
-  return z1 + ((u - to) / (1 - to)) * (extent.zMax - z1)
+  const s = (u - to) / (1 - to)
+  return z1 + s * (CLOSE_ROWS + s * (extent.zMax - z1 - CLOSE_ROWS))
 }
 const MAPPED = { ...EXTENT }
+/** The share of the mesh's rows that lie before `z`: gridRow the other way round. (mountain-shade.ts has it as a shader too.) */
+export function rowShare(z: number): number {
+  const { from, to, z0, z1 } = STRIP_ROWS
+  if (z < z0) return ((z - MAPPED.zMin) / (z0 - MAPPED.zMin)) * from
+  if (z < z1) return from + ((z - z0) / (z1 - z0)) * (to - from)
+  const spread = MAPPED.zMax - z1 - CLOSE_ROWS
+  return to + ((Math.sqrt(CLOSE_ROWS ** 2 + 4 * spread * (z - z1)) - CLOSE_ROWS) / (2 * spread)) * (1 - to)
+}
 let corners: Float32Array | null = null
 /** The ground at a corner of the terrain mesh, worked out once */
 export function cornerHeight(ix: number, iz: number): number {
@@ -238,18 +251,16 @@ export function cornerHeight(ix: number, iz: number): number {
 export const onTheMap = () => EXTENT.xMin === MAPPED.xMin && EXTENT.xMax === MAPPED.xMax && EXTENT.zMin === MAPPED.zMin && EXTENT.zMax === MAPPED.zMax
 /**
  * The ground under a point as the mesh draws it: flat triangles between corners
- * 9 m apart and more. On the mountain's creases they stand up to 2 m off
+ * 9 m apart and more. On the mountain's creases they stand a metre or two off
  * `heightAt`, so whatever rests on the ground asks here where that is.
  */
 export function drawnHeight(x: number, z: number): number {
-  const { nx, nz } = GRID, { from, to, z0, z1 } = STRIP_ROWS
+  const { nx, nz } = GRID
   if (x < MAPPED.xMin || x > MAPPED.xMax || z < MAPPED.zMin || z > MAPPED.zMax) return heightAt(x, z)
   const gx = ((x - MAPPED.xMin) / (MAPPED.xMax - MAPPED.xMin)) * nx
-  const gz = nz * (z < z0 ? ((z - MAPPED.zMin) / (z0 - MAPPED.zMin)) * from
-    : z < z1 ? from + ((z - z0) / (z1 - z0)) * (to - from)
-      : to + ((z - z1) / (MAPPED.zMax - z1)) * (1 - to))
+  const gz = nz * rowShare(z)
   const ix = Math.min(nx - 1, Math.floor(gx)), iz = Math.min(nz - 1, Math.floor(gz))
-  const u = gx - ix, v = gz - iz
+  const near = gridRow(iz, MAPPED), u = gx - ix, v = (z - near) / (gridRow(iz + 1, MAPPED) - near)
   const b = cornerHeight(ix + 1, iz), c = cornerHeight(ix, iz + 1)
   // each cell is two triangles, parted from its east corner to its south one
   if (u + v <= 1) {
