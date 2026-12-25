@@ -12,6 +12,8 @@ const W = GRID.nx + 1, H = GRID.nz + 1
 const NONE = -200
 /** metres of shade over a thing before it starts to lose the sun, and when it has lost it all: a soft edge, and no speckle on slopes the light only grazes */
 const EDGE = [0.3, 3] as const
+/** metres the shade of the map's edge sinks for each metre beyond it */
+const SINK = 0.5
 
 const rows = Float64Array.from({ length: H }, (_, iz) => gridRow(iz))
 
@@ -75,18 +77,19 @@ export const GLSL_SHADE = `
       : p.z < ${f(z1)} ? ${f(from)} + (p.z - ${f(z0)}) * ${((to - from) / (z1 - z0)).toExponential(6)}
       : ${f(to)} + (p.z - ${f(z1)}) * ${((1 - to) / (EXTENT.zMax - z1)).toExponential(6)};
     vec2 at = vec2((p.x - ${f(EXTENT.xMin)}) * ${(GRID.nx / (EXTENT.xMax - EXTENT.xMin)).toExponential(6)}, row * ${f(GRID.nz)});
-    float sunny = 1.0 - smoothstep(${f(EDGE[0])}, ${f(EDGE[1])}, texture2D(shadeMap, (at + .5) / vec2(${f(W)}, ${f(H)})).r - p.y);
-    // the shade is known only on the map: beyond it, the edge's own shade thins out
-    return mix(sunny, 1.0, smoothstep(0.0, 500.0, max(max(${f(EXTENT.xMin)} - p.x, p.x - ${f(EXTENT.xMax)}), p.z - ${f(EXTENT.zMax)})));
+    // the shade is known only on the map: beyond it, the edge's own sinks away, or it would lie on every sunny slope that falls from there
+    float beyond = max(0.0, max(max(${f(EXTENT.xMin)} - p.x, p.x - ${f(EXTENT.xMax)}), p.z - ${f(EXTENT.zMax)}));
+    return 1.0 - smoothstep(${f(EDGE[0])}, ${f(EDGE[1])}, texture2D(shadeMap, (at + .5) / vec2(${f(W)}, ${f(H)})).r - p.y - ${f(SINK)} * beyond);
   }`
 
-/** The same out of the shader, for the dust the film's exporter writes out: `over` is from shadeTops. */
+/** The same out of the shader, for the dust and steam the film's exporter writes out: `over` is from shadeTops. */
 export function sunAt(over: Float32Array, x: number, y: number, z: number): number {
   const row = z < z0 ? ((z - EXTENT.zMin) * from) / (z0 - EXTENT.zMin) : z < z1 ? from + ((z - z0) * (to - from)) / (z1 - z0) : to + ((z - z1) * (1 - to)) / (EXTENT.zMax - z1)
   const u = Math.min(W - 1.001, Math.max(0, ((x - EXTENT.xMin) * GRID.nx) / (EXTENT.xMax - EXTENT.xMin))), v = Math.min(H - 1.001, Math.max(0, row * GRID.nz))
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i
   const top = (over[k] * (1 - a) + over[k + 1] * a) * (1 - b) + (over[k + W] * (1 - a) + over[k + W + 1] * a) * b
-  const t = Math.min(1, Math.max(0, (top - y - EDGE[0]) / (EDGE[1] - EDGE[0])))
+  const beyond = Math.max(0, EXTENT.xMin - x, x - EXTENT.xMax, z - EXTENT.zMax)
+  const t = Math.min(1, Math.max(0, (top - y - SINK * beyond - EDGE[0]) / (EDGE[1] - EDGE[0])))
   return 1 - t * t * (3 - 2 * t)
 }
 
