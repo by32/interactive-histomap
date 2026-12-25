@@ -9,7 +9,7 @@
  * Coordinates stay in three.js space (x east, y up, z south; metres); the
  * Python side maps them to Blender's Z-up frame in one place.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import * as THREE from 'three'
 import { EXTENT, heightAt, shoreline, BEACH } from '../../src/thermopylae/terrain.ts'
@@ -57,7 +57,11 @@ const pixelOf = (rows: number) => 2 * Math.tan(THREE.MathUtils.degToRad(CAMERA_F
 
 mkdirSync(OUT, { recursive: true })
 const write = (name: string, data: Float32Array | Uint32Array) => {
-  writeFileSync(join(OUT, name), Buffer.from(data.buffer, data.byteOffset, data.byteLength))
+  const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+  // Node writes 2 GB at most in one go, and the armies of the whole film are more
+  const file = openSync(join(OUT, name), 'w')
+  for (let at = 0; at < bytes.length;) at += writeSync(file, bytes, at, Math.min(1 << 30, bytes.length - at))
+  closeSync(file)
   return name
 }
 const hex = (c: THREE.Color) => '#' + c.getHexString()

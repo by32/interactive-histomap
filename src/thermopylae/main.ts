@@ -139,8 +139,15 @@ scene.add(gear.root)
 const scenery = new Scenery()
 scene.add(scenery.root)
 document.body.dataset.scenery = 'loading'
+let campsCome: Promise<void> = Promise.resolve()
 if (gpu) {
-  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small), gear.load()])
+  gear.oneByOne = !gpu.extensions.has('WEBGL_multi_draw')
+  // the camps first: the film opens among their tents
+  campsCome = gear.load()
+    // a dropped connection gets a second chance
+    .catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => gear.load()))
+    .catch((err) => { console.warn('the camps are unavailable', err) })
+  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small), campsCome])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -161,7 +168,7 @@ cinematic.enabled = new URLSearchParams(location.hash.slice(1)).get('c') !== '0'
 document.body.dataset.soldiers = 'loading'
 armies.root.visible = false
 const fetchSoldiers = () => loadSoldierModels(asset('models/soldiers.glb'))
-fetchSoldiers()
+const menCome = fetchSoldiers()
   // a dropped connection gets a second chance
   .catch(() => new Promise((r) => setTimeout(r, 1500)).then(fetchSoldiers))
   .then(({ models, rig }) => {
@@ -174,6 +181,10 @@ fetchSoldiers()
     document.body.dataset.soldiers = 'failed'
   })
   .finally(() => { armies.root.visible = true })
+/** the film waits at its first moment until the men and their tents are there, though never longer than this, s */
+const LONGEST_WAIT = 8
+let castReady = false
+Promise.race([Promise.all([menCome, campsCome]), new Promise((r) => setTimeout(r, LONGEST_WAIT * 1000))]).then(() => { castReady = true })
 const battleEffects = new BattleEffects()
 scene.add(battleEffects.root)
 const effects = new Effects(armies, campFires())
@@ -786,8 +797,9 @@ function frame() {
     controls.target.lerpVectors(camFrom.target, camTo.target, k)
   }
   // never let the eye sink under the ground
+  // (the film's own camera keeps its own distance)
   const floor = groundAt(camera.position.x, camera.position.z) + 3
-  if (camera.position.y < floor) camera.position.y = floor
+  if (camera.position.y < floor && !(filmActive && followCamera)) camera.position.y = floor
   controls.update()
 
   if (lightK < 1) {
@@ -797,7 +809,7 @@ function frame() {
   }
 
   if (filmActive) {
-    film.tick(dt)
+    if (castReady || film.time > 0) film.tick(dt)
     renderFilm()
   } else armies.update(dt)
 

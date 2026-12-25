@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 import * as THREE from 'three'
-import { Air, DUST, FLAME_STRIDE, PUFF_STRIDE } from '../src/thermopylae/effects'
+import { Air, DUST, FLAME_STRIDE, PUFF_STRIDE, SMOKE } from '../src/thermopylae/effects'
 import { Armies } from '../src/thermopylae/units'
 import { UNIT_KEYS } from '../src/thermopylae/film'
-import { at } from '../src/thermopylae/timeline'
+import { at, ending } from '../src/thermopylae/timeline'
 import { FilmCamera } from '../src/thermopylae/film-camera'
 import { clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
-import { GROUPS, STAGES } from '../src/thermopylae/script'
+import { CAMERA_FOV, GROUPS, STAGES } from '../src/thermopylae/script'
 import { battlePose } from '../src/thermopylae/battle'
 import { FIRELIGHT, paintFirelight } from '../src/thermopylae/firelight'
 import { drawnHeight, shoreline } from '../src/thermopylae/terrain'
@@ -53,6 +53,29 @@ test('dust never gathers so thick that a man fades into it', () => {
   expect(puffs).toBeGreaterThan(5000)
   // one pass thins it, so neighbours still overlap a little; unthinned it comes to 1.4
   expect(most).toBeLessThan(0.4)
+})
+
+for (const id of ['camp', 'gates', 'shore', 'aftermath'] as const) test(`no smoke or flame of a camp comes or goes at a stroke while it is in the picture: ${id}`, () => {
+  const { film, eye, target } = set()
+  const lens = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 1, 20000), spot = new THREE.Vector3()
+  let before: Map<string, number[]> | null = null, smoke = 0, most = 0
+  const gone: string[] = []
+  for (let t = at(id); t < ending(id); t += 1 / 24) {
+    const { puffs, flames } = film(t), now = new Map<string, number[]>()
+    // a puff is known by its seed, a fire by its own number: both keep them for life
+    for (let i = 0; i < puffs.length; i += PUFF_STRIDE) if (puffs[i + 6] === SMOKE) now.set(`smoke ${puffs[i + 7]}`, [puffs[i], puffs[i + 1], puffs[i + 2], puffs[i + 4]])
+    for (let i = 0; i < flames.length; i += FLAME_STRIDE) now.set(`flame ${flames[i + 4]}`, [flames[i], flames[i + 1], flames[i + 2], flames[i + 3] / 4])
+    lens.position.copy(eye); lens.lookAt(target); lens.updateMatrixWorld(); lens.updateProjectionMatrix()
+    const shown = (p: number[]) => { spot.set(p[0], p[1], p[2]).project(lens); return Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 && spot.z < 1 }
+    if (before) for (const [from, to] of [[before, now], [now, before]]) for (const [key, p] of from) if (p[3] > 0.05 && shown(p) && !to.has(key)) gone.push(`${key} at ${t.toFixed(2)} s`)
+    smoke = Math.max(smoke, [...now].filter(([key, p]) => key.startsWith('smoke') && shown(p)).length)
+    most = Math.max(most, puffs.length / PUFF_STRIDE)
+    before = now
+  }
+  expect(gone).toEqual([])
+  if (id === 'camp') expect(smoke).toBeGreaterThan(250)
+  // there is room for them all, so none is left out for want of it
+  expect(most).toBeLessThan(1500)
 })
 
 test('a step and a chapter of one name do not share their dust', () => {

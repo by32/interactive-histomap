@@ -2,7 +2,7 @@
 // (plays everywhere) and VP9 WebM (smaller), a poster, WebVTT chapters and a
 // film.json describing them. Needs ffmpeg on the PATH.
 //   node scripts/thermopylae/stitch.mjs [frames dir] [out dir]
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
@@ -11,6 +11,10 @@ const scene = JSON.parse(readFileSync('.cache/thermopylae/scene/scene.json', 'ut
 const { fps, chapters, fingerprint } = scene.film
 const files = readdirSync(frames).filter((f) => /^\d{5}\.png$/.test(f)).sort()
 if (!files.length) throw new Error(`no frames in ${frames}`)
+// film.py notes which battle it drew
+const note = join(frames, 'render.json')
+const drawn = existsSync(note) ? JSON.parse(readFileSync(note, 'utf8')).film : null
+if (drawn !== fingerprint) throw new Error(`the frames show another battle (${drawn}) than the export (${fingerprint})`)
 const numbers = files.map((f) => Number(f.slice(0, 5)))
 const first = numbers[0]
 const missing = []

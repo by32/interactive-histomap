@@ -13,6 +13,8 @@ export class Gear {
   readonly root = new THREE.Group()
   /** for a device that cannot keep up: the simple models but for what is close by, and small things gone sooner */
   frugal = false
+  /** for a browser that must be asked for each piece by itself (Firefox has no WEBGL_multi_draw): small things gone sooner */
+  oneByOne = false
   private batch: THREE.BatchedMesh | null = null
   private pieces: Piece[] = []
   private near: number[] = []
@@ -73,9 +75,9 @@ export class Gear {
     if (sets.length !== this.sets.size || sets.some((s) => !this.sets.has(s))) this.sets = new Set(sets)
   }
 
-  /** whether a set is on show */
+  /** whether a set is there to be seen: asked for, and its models come */
   shows(set: GearSet) {
-    return this.sets.has(set)
+    return this.batch !== null && this.sets.has(set)
   }
 
   /** today's plain lies higher than the beach of 480 BC, and no boat comes near */
@@ -91,7 +93,7 @@ export class Gear {
   update(eye: THREE.Vector3) {
     const { batch, drawn, reach, pieces } = this
     if (!batch) return
-    const seen = this.frugal ? SEEN / 3 : SEEN, close = this.frugal ? DETAIL / 5 : DETAIL
+    const seen = this.frugal || this.oneByOne ? SEEN / 3 : SEEN, close = this.frugal ? DETAIL / 5 : DETAIL
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i], size = reach[i]
       const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)

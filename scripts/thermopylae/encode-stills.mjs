@@ -19,6 +19,12 @@ let total = 0
 for (const stage of scene.stages) {
   const png = join(SRC, `${stage.id}.png`)
   if (!existsSync(png)) continue
+  // stills.py notes which step, as it then was, the picture shows
+  const note = join(SRC, `${stage.id}.json`)
+  if (!existsSync(note) || JSON.parse(readFileSync(note, 'utf8')).fingerprint !== stage.fingerprint) {
+    console.warn(`  ${stage.id}: left out, its picture is of an earlier scene`)
+    continue
+  }
   const meta = await sharp(png).metadata()
   manifest.width = meta.width
   manifest.height = meta.height

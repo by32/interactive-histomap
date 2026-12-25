@@ -67,7 +67,17 @@ const tmpV = new THREE.Vector3()
 const tmpD = new THREE.Vector3()
 const tmpPose = new THREE.Vector4()
 
+/** where each group stands in each placement it has been given; but for a column on the march, whose men walk on from there */
+const layouts = new Map<string, Layout>()
 function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
+  const key = `${group.id} ${seed} ${JSON.stringify(p)}`
+  const known = layouts.get(key)
+  if (known) return known
+  const layout = lay(group, p, seed)
+  if (!layout.march) layouts.set(key, layout)
+  return layout
+}
+function lay(group: GroupDef, p: Placement, seed: number): Layout {
   const n = group.count
   const data = new Float32Array(n * 4)
   const rnd = mulberry(seed)
@@ -549,15 +559,7 @@ export class Armies {
   /** Cache authored arrangements once. Sampling is independent of playback history. */
   prepareFilm(keys: readonly UnitKeyframe[]) {
     this.filmKeys = this.armies.map((a) => keysOf(keys, a.def.id))
-    this.filmLayouts = this.armies.map((a, g) => {
-      const cache = new Map<string, Layout>()
-      return this.filmKeys[g].map((key) => {
-        const placement = key.units[a.def.id] ?? { kind: 'hidden' as const }
-        const id = JSON.stringify(placement)
-        if (!cache.has(id)) cache.set(id, layoutFor(a.def, placement, a.seed))
-        return cache.get(id)!
-      })
-    })
+    this.filmLayouts = this.armies.map((a, g) => this.filmKeys[g].map((key) => layoutFor(a.def, key.units[a.def.id] ?? { kind: 'hidden' }, a.seed)))
     this.filmEasing = this.armies.map((a, g) => this.filmKeys[g].map((_, k, keys) => {
       const next = keys[k + 1]
       if (!next) return linear

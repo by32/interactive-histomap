@@ -51,6 +51,13 @@ test('wherever the page or the README gives the length of the film, it is the le
   expect(page.match(/id="film-number"[^>]*>01 \/ (\d+)</)![1]).toBe(String(FILM_CHAPTERS.length))
 })
 
+test('every caption can be read before its chapter is over', () => {
+  FILM_CHAPTERS.forEach((c, i) => {
+    const words = `${c.title} ${c.caption}`.split(/\s+/).length, minutes = ((FILM_CHAPTERS[i + 1]?.time ?? FILM_DURATION) - c.time) / 60
+    expect(words / minutes, c.id).toBeLessThanOrEqual(165)
+  })
+})
+
 test('the clock pauses, seeks, changes speed and stops at the end', () => {
   const clock = new FilmClock()
   clock.tick(10)

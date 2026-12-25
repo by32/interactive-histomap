@@ -4,7 +4,7 @@ The film is the page's own: its seekable clock, directed camera, unit
 keyframes, lighting keys, combat poses and arrows, exported frame by frame
 by export-scene.mts --film a-b. Frames render independently, so ranges can
 be split across machines (the render-film workflow) and a stopped run
-resumes where it left off.
+resumes where it left off, so long as the battle and the picture's size are the same.
 
   npm run export:scene -- --film 0-107
   python scripts/blender/run.py film --start 0 --end 107 [--width 1280 --height 720]
@@ -13,6 +13,7 @@ resumes where it left off.
 A height other than 720 must be given to both commands: the export thins the
 far torches by how many rows of pixels the film has.
 """
+import json
 import os
 import time
 
@@ -52,6 +53,15 @@ def main(argv):
     rows = fr.get("height", 720)
     if rows != height:
         raise SystemExit(f"frames exported for a height of {rows}, not {height}: npm run export:scene -- --film {first}-{last} --height {height}")
+    # frames left by a render of another battle must not be taken for this one's
+    of = dict(film=data["film"]["fingerprint"], width=width, height=height)
+    note = os.path.join(out, "render.json")
+    if any(name.endswith(".png") for name in os.listdir(out)):
+        old = json.load(open(note)) if os.path.exists(note) else None
+        if old != of:
+            raise SystemExit(f"{out} holds frames of another render ({old or 'of what, it does not say'}): clear it, or give another --out")
+    with open(note, "w") as f:
+        json.dump(of, f)
     todo = [f for f in range(first, last + 1) if not os.path.exists(os.path.join(out, f"{f:05d}.png"))]
     if not todo:
         print("  all frames already rendered")
