@@ -2,6 +2,7 @@ import { feature } from 'topojson-client'
 import type { MultiPolygon, Position } from 'geojson'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { Disputes, EntityIndex, Polity, Timeline, TimelineFile } from '../types'
+import { retune } from '../lib/colour'
 import { indexAt, makeTimeline, peoplesYear } from '../lib/time'
 import { unpack, type PackedShapes } from './eras'
 import { parsePolities, type PolityRow } from './polities'
@@ -13,6 +14,18 @@ const getJson = async <T>(name: string): Promise<T> => {
   const res = await fetch(dataUrl(name))
   if (!res.ok) throw new Error(`Failed to load ${name}: HTTP ${res.status}`)
   return res.json() as Promise<T>
+}
+
+/** a file the whole map depends on is worth a few tries on a poor connection */
+async function getPatiently<T>(name: string): Promise<T> {
+  for (const wait of [500, 2000, 6000]) {
+    try {
+      return await getJson<T>(name)
+    } catch {
+      await new Promise((done) => setTimeout(done, wait))
+    }
+  }
+  return getJson<T>(name)
 }
 
 /** remember results by key; a failed load is forgotten so it can be retried */
@@ -35,7 +48,7 @@ export async function loadBoot(): Promise<[Timeline, EntityIndex, Polity[]]> {
     getJson<EntityIndex>('entities.json'),
     getJson<PolityRow[]>('polities.json'),
   ])
-  return [makeTimeline(timeline), entities, parsePolities(polities)]
+  return [...retune(makeTimeline(timeline), entities), parsePolities(polities)]
 }
 
 export const loadDisputes = cached((name: 'disputes.json') => getJson<Disputes>(name))
@@ -53,7 +66,7 @@ const point = (lon: unknown, lat: unknown): Position | null =>
   lon === null ? null : [lon as number, lat as number]
 
 const loadEraFile = cached(async (from: number): Promise<StateShape[]> => {
-  const file = await getJson<PackedShapes>(`states/${from}.json`)
+  const file = await getPatiently<PackedShapes>(`states/${from}.json`)
   const geometry = unpack(file)
   return file.rows.map((r, i) => ({
     polity: r[0] as number,
@@ -91,18 +104,6 @@ export const loadPeoples = cached(async (mapYear: number): Promise<PeopleShape[]
     geometry: () => geometry(i),
   }))
 })
-
-/** a file the whole map depends on is worth a few tries on a poor connection */
-async function getPatiently<T>(name: string): Promise<T> {
-  for (const wait of [500, 2000, 6000]) {
-    try {
-      return await getJson<T>(name)
-    } catch {
-      await new Promise((done) => setTimeout(done, wait))
-    }
-  }
-  return getJson<T>(name)
-}
 
 export const loadLand = cached(async (name: 'land.json'): Promise<MultiPolygon> => {
   const topo = await getPatiently<Topology<Record<string, GeometryCollection>>>(name)

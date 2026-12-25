@@ -10,25 +10,26 @@ Empires", Rand McNally) — the five-foot chart whose colored bands traced civil
 This version keeps the ribbon and adds the map:
 
 - **A world map** (MapLibre GL) that changes on **508 recorded dates from 3400 BC to 2024**, with
-  four prehistoric maps back to 10,000 BC. It opens at 2000 BC, like the original. There is no
+  four prehistoric maps back to 10,000 BC. It fills the window and opens at 1700. There is no
   tile server, API key or external request.
-- **A histomap-style ribbon**, vertical on desktop with time flowing downwards like the
-  original, where each band's width is that state's **share of all land held by states**. Sparks
-  sized his bands by an undefined feeling of "relative power"; these are measured. Drag it to
-  move through time; scroll, pinch or press +/− to zoom from twelve millennia down to single years.
+- **A histomap as its timeline**, running under the map, where each band's height is that state's
+  **share of all land held by states**. Sparks sized his bands by an undefined feeling of "relative
+  power"; these are measured. Drag it to move through time; scroll, pinch or press +/− to zoom from
+  twelve millennia down to single years. Recent centuries, where far more is recorded, are drawn
+  wider; a linear scale is one click away.
 - **Two sources, cross-checked.** State areas from [Cliopatria](https://zenodo.org/records/24518977)
   are compared with [historical-basemaps](https://github.com/aourednik/historical-basemaps) at 48
-  shared dates. The *disputed* switch hatches the ribbon where they differ by more than 25%, and the
-  details panel shows both figures.
+  shared dates. *Hatch where sources differ* marks the bands where they are more than 25% apart, and
+  the details panel shows both figures.
 - **Honest uncertainty.** Edges blur where the record has a gap of more than 50 years, pre-modern
   borders are dashed, and peoples and cultures are on the map but not counted as states. The
   checks, corrections and known errors are in the in-app *About* panel and [ERRATA.md](ERRATA.md).
 - **Search** every one of the 1,551 states in the source, plus peoples and cultures. Type a year
   ("480 BC") to go there. Share any moment by its URL (`#y=1279&s=mongol-empire`).
 - **Play** through history at three speeds, **focus** on one state to see its footprint through
-  time, and export the whole ribbon as a printable **poster**.
-- **136 events** along the ribbon's margin, 41 of them battles that also appear on the map, and
-  about 105 **historical cities**.
+  time, and export the whole timeline as a printable **poster**.
+- **136 events** under the timeline, each at its own year and named beside the year on the map; 41
+  are battles, which also appear on the map. About 105 **historical cities**.
 
 ## The Thermopylae walkthrough
 
@@ -205,6 +206,7 @@ To regenerate it:
 scripts/fetch-sources.sh .cache/sources     # both sources, pinned and checked; prints the next command
 npm run build:data -- --src .cache/sources/historical-basemaps/geojson --clio .cache/sources/cliopatria.geojson
 node --experimental-strip-types scripts/errata.mjs    # rewrite the tables in ERRATA.md
+npm run build:shades                        # give new or moved states a shade unlike their neighbours'
 npm run test:film                           # includes tests/data.unit.ts
 ```
 
@@ -212,8 +214,9 @@ The pipeline (`scripts/build-data.mjs`, about a minute):
 
 1. corrects documented errors in both sources (`scripts/corrections.json`, each with its reason and
    source) and gives land claimed twice to the smaller state,
-2. groups Cliopatria's 1,551 states into 502 (`scripts/cliopatria.json`), named and coloured in 21
-   families by `scripts/curation.json`,
+2. groups Cliopatria's 1,551 states into 502 (`scripts/cliopatria.json`), named and put in 21 families
+   by `scripts/curation.json` (their colours are in `src/lib/colour.ts`, and each state's shade comes
+   from `npm run build:shades`),
 3. resolves historical-basemaps' labels, separating states from peoples and cultures,
 4. compares both sources' areas at the 48 dates they share. A large conflict must be explained by the
    data or by a written ruling (`scripts/rulings.json`),

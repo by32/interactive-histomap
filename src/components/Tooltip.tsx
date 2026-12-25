@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { useStore } from '../store'
+import { fingers, useStore } from '../store'
 import { formatArea, formatShare, formatSpan, formatYear } from '../lib/format'
 import { areaAt, inSpans, shareAt } from '../lib/time'
+import { BattleIcon } from './icons'
 
-/** a cluster lists this many events before saying how many more there are */
+/** a group lists this many events before saying how many more there are */
 const MAX_EVENTS = 5
 
 // Last known pointer position, tracked even while no tooltip is mounted: on touch
@@ -23,7 +24,8 @@ export default function Tooltip() {
   const polities = useStore((s) => s.polities)
   const entities = useStore((s) => s.entities)
   const timeline = useStore((s) => s.timeline)
-  const year = useStore((s) => s.year)
+  // a band is a state in the year under the pointer, not the one on the map
+  const year = useStore((s) => s.hoveredYear ?? s.year)
 
   useEffect(() => {
     const track = (e: PointerEvent) => {
@@ -35,6 +37,8 @@ export default function Tooltip() {
       track(e)
       const s = useStore.getState()
       if (s.tapped) s.setHoveredEvents([])
+      // a city's stays for the second tap, which is on the map
+      if (s.hoveredCity && fingers() && !(e.target as Element).closest('.map-view')) s.setHoveredCity(null)
     }
     window.addEventListener('pointermove', track)
     window.addEventListener('pointerdown', down, true)
@@ -69,12 +73,14 @@ export default function Tooltip() {
 
   if (hoveredEvents.length) {
     const more = hoveredEvents.length - MAX_EVENTS
+    // events of several years share the spot: a click there spreads them out
+    const zooms = !tapped && hoveredEvents.some((ev) => ev.y !== hoveredEvents[0].y)
     return (
       <div className="tooltip" ref={ref}>
         {hoveredEvents.slice(0, MAX_EVENTS).map((ev) => (
           <div key={`${ev.y} ${ev.t}`} className="tooltip-event">
             <strong>
-              {ev.k === 'battle' && '⚔ '}
+              {ev.k === 'battle' && <BattleIcon size={16} />}
               {formatYear(ev.y)}
             </strong>
             <div className="tooltip-sub">
@@ -83,10 +89,8 @@ export default function Tooltip() {
             </div>
           </div>
         ))}
-        {more > 0 && (
-          <div className="tooltip-sub">
-            and {more} more{!tapped && ' · click to zoom in'}
-          </div>
+        {(more > 0 || zooms) && (
+          <div className="tooltip-sub">{[more > 0 && `and ${more} more`, zooms && 'click to zoom in'].filter(Boolean).join(' · ')}</div>
         )}
       </div>
     )
@@ -98,7 +102,7 @@ export default function Tooltip() {
         <div className="tooltip-sub">
           inhabited from {formatYear(hoveredCity.f)}
           {hoveredCity.t !== undefined && ` to ${formatYear(hoveredCity.t)}`}
-          {hoveredCity.w && ' · click for Wikipedia'}
+          {hoveredCity.w && ` · ${fingers() ? 'tap again' : 'click'} for Wikipedia`}
         </div>
       </div>
     )
@@ -117,6 +121,7 @@ export default function Tooltip() {
       {polity && polity.name !== info.n && <div className="tooltip-sub">counted under {info.n}</div>}
       {km2 > 0 && timeline && (
         <div className="tooltip-sub">
+          {hoveredOn === 'ribbon' && `${formatYear(year)}: `}
           {formatArea(km2)} · {formatShare(shareAt(timeline, hoveredId, year))}
         </div>
       )}

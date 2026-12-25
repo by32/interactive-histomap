@@ -118,4 +118,4 @@ export interface HistoricalEvent {
   w?: string
 }
 
-export type TimeScaleMode = 'linear' | 'compressed'
+export type TimeScaleMode = 'linear' | 'recent'

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from './store'
-import { useOrientation } from './lib/useOrientation'
 import { loadBoot } from './data/loader'
 import Header from './components/Header'
 import MapView from './components/MapView'
@@ -12,55 +11,40 @@ import { initUrlState, syncUrlState } from './lib/urlState'
 import { zoomBy } from './lib/zoom'
 import { nextYear, prevYear } from './lib/time'
 
-const DEFAULT_RIBBON_W = 330
-const DEFAULT_RIBBON_H = 250
-const readStored = (key: string, fallback: number): number => {
+const HEIGHT_KEY = 'histomap-timeline-h'
+const storedHeight = (): number | null => {
   try {
-    const v = Number(localStorage.getItem(key))
-    return Number.isFinite(v) && v > 0 ? v : fallback
+    const v = Number(localStorage.getItem(HEIGHT_KEY))
+    return Number.isFinite(v) && v > 0 ? v : null
   } catch {
-    return fallback
+    return null
   }
+}
+const storeHeight = (h: number | null) => {
+  try {
+    if (h === null) localStorage.removeItem(HEIGHT_KEY)
+    else localStorage.setItem(HEIGHT_KEY, String(h))
+  } catch { /* private mode */ }
 }
 
 export default function App() {
   const [error, setError] = useState<string | null>(null)
   const loaded = useStore((s) => s.timeline !== null)
-  const orientation = useOrientation()
-  const vertical = orientation === 'vertical'
-  const [ribbonW, setRibbonW] = useState(() => readStored('histomap-ribbon-w', DEFAULT_RIBBON_W))
-  const [ribbonH, setRibbonH] = useState(() => readStored('histomap-ribbon-h', DEFAULT_RIBBON_H))
-  const mainRef = useRef<HTMLDivElement>(null)
+  // null leaves it to the stylesheet, which follows the window
+  const [height, setHeight] = useState(storedHeight)
   const dragging = useRef(false)
-
-  const clampW = (w: number) =>
-    Math.max(200, Math.min(Math.round(window.innerWidth * 0.6), Math.round(w)))
-  const clampH = (h: number) =>
-    Math.max(140, Math.min(Math.round(window.innerHeight * 0.65), Math.round(h)))
-
-  const onDividerMove = (e: React.PointerEvent) => {
-    if (!dragging.current || !mainRef.current) return
-    const rect = mainRef.current.getBoundingClientRect()
-    if (vertical) {
-      const w = clampW(e.clientX - rect.left)
-      setRibbonW(w)
-      try {
-        localStorage.setItem('histomap-ribbon-w', String(w))
-      } catch { /* private mode */ }
-    } else {
-      const h = clampH(rect.bottom - e.clientY)
-      setRibbonH(h)
-      try {
-        localStorage.setItem('histomap-ribbon-h', String(h))
-      } catch { /* private mode */ }
-    }
+  /** the map keeps a third of the window, and room for what is written on it, as it does in the stylesheet */
+  const clampHeight = (h: number) => Math.round(Math.max(210, Math.min(window.innerHeight * 0.65, window.innerHeight - 290, h)))
+  const resize = (h: number | null) => {
+    setHeight(h)
+    storeHeight(h)
   }
 
   useEffect(() => {
     loadBoot()
       .then(([timeline, entities, polities]) => {
-        // opens where the 1931 original does (the store's default year) unless
-        // the URL pins one; deep time, back to 10,000 BC, is a scrub away
+        // opens at the store's year, when most of the world's states can be seen,
+        // unless the URL pins one; deep time, back to 10,000 BC, is a scrub away
         useStore.getState().setData(timeline, entities, polities)
         initUrlState()
         return syncUrlState()
@@ -70,13 +54,16 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (useStore.getState().aboutOpen) return
       const target = e.target as HTMLElement
-      // leave focused controls alone: Space on a button must not also toggle playback
-      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(target.tagName) || target.isContentEditable)
-        return
+      // typing is typing, the arrows move a slider, and Space belongs to the button that has the focus
+      const slider = target.matches('input[type=range]')
+      if (target.tagName === 'INPUT' && !(slider && e.key === ' ')) return
+      if (e.key === ' ' && ['BUTTON', 'A'].includes(target.tagName)) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const { step, year, setYear, setPlaying, togglePlay } = useStore.getState()
       const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+      if (delta) e.stopPropagation() // the map would slide away with them
       if (delta && e.shiftKey) {
         // Shift moves a single year, whether or not anything changed in it
         setPlaying(false)
@@ -90,8 +77,8 @@ export default function App() {
         togglePlay()
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
   if (error)
@@ -108,47 +95,38 @@ export default function App() {
       </div>
     )
   return (
-    <div className="app">
+    <div className="app" style={height === null ? undefined : ({ '--timeline': `clamp(210px, ${height}px, max(210px, min(65dvh, 100dvh - 290px)))` } as React.CSSProperties)}>
       <Header />
+      <RibbonPanel />
       <div
-        className="main"
-        ref={mainRef}
-        style={
-          vertical
-            ? { gridTemplateColumns: `${clampW(ribbonW)}px 8px 1fr`, gridTemplateRows: 'minmax(0, 1fr)' }
-            : { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: `minmax(0, 1fr) 8px ${clampH(ribbonH)}px` }
-        }
+        className="split-divider"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the histomap panel (drag, or Up and Down; double-click to reset)"
+        title="Drag to resize · double-click to reset"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          const by = e.key === 'ArrowUp' ? 24 : e.key === 'ArrowDown' ? -24 : 0
+          if (by) resize(clampHeight(document.querySelector('.ribbon-panel')!.clientHeight + by))
+        }}
+        onPointerDown={(e) => {
+          dragging.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerMove={(e) => {
+          if (!dragging.current) return
+          resize(clampHeight(window.innerHeight - e.clientY))
+        }}
+        onPointerUp={() => {
+          dragging.current = false
+        }}
+        onDoubleClick={() => resize(null)}
       >
-        <RibbonPanel />
-        <div
-          className={`split-divider ${vertical ? 'v' : 'h'}`}
-          role="separator"
-          aria-orientation={vertical ? 'vertical' : 'horizontal'}
-          aria-label="Resize the histomap panel (drag; double-click to reset)"
-          title="Drag to resize · double-click to reset"
-          onPointerDown={(e) => {
-            dragging.current = true
-            e.currentTarget.setPointerCapture(e.pointerId)
-          }}
-          onPointerMove={onDividerMove}
-          onPointerUp={() => {
-            dragging.current = false
-          }}
-          onDoubleClick={() => {
-            setRibbonW(DEFAULT_RIBBON_W)
-            setRibbonH(DEFAULT_RIBBON_H)
-            try {
-              localStorage.removeItem('histomap-ribbon-w')
-              localStorage.removeItem('histomap-ribbon-h')
-            } catch { /* private mode */ }
-          }}
-        >
-          <span className="divider-grip" />
-        </div>
-        <div className="map-wrap">
-          <MapView />
-          <InfoPanel />
-        </div>
+        <span className="divider-grip" />
+      </div>
+      <div className="map-wrap">
+        <MapView />
+        <InfoPanel />
       </div>
       <AboutModal />
       <Tooltip />

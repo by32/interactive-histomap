@@ -1,20 +1,27 @@
+import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
+import { CloseIcon } from './icons'
 
 export default function AboutModal() {
   const open = useStore((s) => s.aboutOpen)
   const setAboutOpen = useStore((s) => s.setAboutOpen)
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!open) return
+    // the browser keeps Tab inside, closes it on Escape and leaves everything behind it alone
+    ref.current!.showModal()
+    // the text itself has the focus, so that Space and the arrows scroll it
+    ref.current!.querySelector<HTMLElement>('.modal')!.focus()
+    // what opened it has gone with its menu
+    return () => document.querySelector<HTMLElement>('.main-menu > button')?.focus()
+  }, [open])
   if (!open) return null
+  const close = () => setAboutOpen(false)
   return (
-    <div className="modal-backdrop" onClick={() => setAboutOpen(false)}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="About and sources"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button className="close-btn" onClick={() => setAboutOpen(false)} aria-label="Close">
-          ×
+    <dialog ref={ref} className="modal-backdrop" aria-label="About and sources" onClose={close} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal" tabIndex={-1}>
+        <button className="icon-btn close-btn" onClick={close} aria-label="Close">
+          <CloseIcon />
         </button>
         <h2>About this map</h2>
         <p>
@@ -33,23 +40,29 @@ export default function AboutModal() {
           map you can scrub through time.
         </p>
 
-        <h3>How the ribbon is computed</h3>
+        <h3>How the timeline is computed</h3>
         <ul>
           <li>
-            Each band&rsquo;s width is that state&rsquo;s{' '}
+            Each band&rsquo;s height is that state&rsquo;s{' '}
             <strong>share of all the land held by states</strong> at the time. The map and the
-            ribbon change on 508 dates between 3400&nbsp;BC and 2024, and each change is drawn at
+            timeline change on 508 dates between 3400&nbsp;BC and 2024, and each change is drawn at
             the date it is recorded.
           </li>
           <li>
-            Peoples, cultures and tribal areas are on the map in parchment tones but not in the
-            ribbon. Where that line falls is a judgment call. States that only
+            Far more is recorded of recent centuries, so they are drawn wider: the time scale is
+            halfway between real time and one equal step per recorded change. <em>Linear</em> shows
+            real time from 3400&nbsp;BC on.
+          </li>
+          <li>
+            Peoples, cultures and tribal areas are on the map in pale greys, but are not in the
+            timeline. Where that line falls is a judgment call. States that only
             historical-basemaps draws are hatched on the map and not counted.
           </li>
           <li>
             Bands are grouped into families of related states, one hue each, as in the 1931
-            original. Every state that ever held 1.5% of state land has a band, and so do some
-            pivotal smaller ones (France, Japan, the Aztecs&hellip;). The rest add up to
+            original. With all of history on screen, bands too thin to see share their
+            family&rsquo;s colour; zoom in for their own. Every state that ever held 1.5% of state land has a band, and so do some
+            pivotal smaller ones (Prussia, Venice, the Netherlands, the Aztecs&hellip;). The rest add up to
             &ldquo;Other states&rdquo;, and search finds them all.
           </li>
           <li>
@@ -82,8 +95,9 @@ export default function AboutModal() {
               historical-basemaps
             </a>
             , which also supplies the coastline, the peoples, and the maps before 3400&nbsp;BC. The{' '}
-            <em>disputed</em> switch hatches the ribbon where they differ by more than 25%, and
-            each state&rsquo;s details show both figures.
+            <em>Hatch where sources differ</em> switch marks the bands where they differ by more than
+            25%, and each state&rsquo;s details show both figures. Areas are rounded to three
+            figures.
           </li>
           <li>
             <strong>Gaps stay visible.</strong> Before 1000&nbsp;BC the record has only 23 dates.
@@ -148,6 +162,6 @@ export default function AboutModal() {
           (GPL-3.0). Inspired by the original <em>Histomap</em>, John B. Sparks, 1931.
         </p>
       </div>
-    </div>
+    </dialog>
   )
 }

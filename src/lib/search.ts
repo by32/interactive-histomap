@@ -16,6 +16,10 @@ export interface Match {
   /** where choosing it goes */
   year: number
   hint: string
+  /** another name for the state, which is listed under its own */
+  alias?: true
+  /** which leads to a year the state itself is not recorded in */
+  elsewhen?: boolean
 }
 
 /** the id or title in force in `year` */
@@ -73,7 +77,9 @@ function everything(timeline: Timeline, entities: EntityIndex, polities: Polity[
     for (const [name, year] of elsewhere) {
       const at = drawnAs(id, timeline, entities, year)
       if (!at) continue
-      const { n, c } = entities[at]
+      const { n, c, spans } = entities[at]
+      // the year the source shows it, or as near to it as the state that stands for it is there
+      const there = nearestYear(entities[at], timeline, year)
       out.push({
         key: `${id} ${name}`,
         id: at,
@@ -83,9 +89,10 @@ function everything(timeline: Timeline, entities: EntityIndex, polities: Polity[
         color: c,
         kind: e.k,
         peak: e.peak,
-        // the year the source shows it, or as near to it as the state that stands for it is there
-        year: nearestYear(entities[at], timeline, year),
+        year: there,
         hint: `see ${n}`,
+        alias: true,
+        elsewhen: Boolean(spans?.length) && !inSpans(spans, there),
       })
     }
   }
@@ -137,9 +144,21 @@ export function search(index: SearchIndex, query: string): Match[] {
     .sort((a, b) => rank(a) - rank(b) || (a.kind === b.kind ? b.peak - a.peak : a.kind === 's' ? -1 : 1))
   // a band of several states, known by the name of a large one ("Srivijaya & Majapahit"), gives way to that state
   const [top] = found
-  const own = top?.name.includes(' & ') ? found.findIndex((m) => m.id === top.id && m.folded[0] === q && m.peak > top.peak / 3) : -1
-  if (own > 0) found.unshift(...found.splice(own, 1))
+  const large = top?.name.includes(' & ') ? found.findIndex((m) => m.id === top.id && m.folded[0] === q && m.peak > top.peak / 3) : -1
+  if (large > 0) found.unshift(...found.splice(large, 1))
+  // and another name for a state, from before or after the years it is recorded in, to the state's own
+  const [first] = found
+  const itself = first?.elsewhen ? found.findIndex((m) => m.id === first.id && !m.alias) : -1
+  if (itself > 0) found.unshift(...found.splice(itself, 1))
+  // other names for a state already found, and the same name and dates twice, only take up room
+  const listed = new Set<string>()
+  const own = new Set(found.filter((m) => !m.alias).map((m) => m.id))
   return found
-    .slice(0, 10)
+    .filter((m) => !(m.alias && own.has(m.id) && !m.folded.includes(q)))
     .map((m) => (m.label && m.folded[1].includes(q) && !m.folded[0].includes(q) ? { ...m, name: m.label } : m))
+    .filter((m) => {
+      const key = `${m.id} ${fold(m.name)} ${m.hint}`
+      return !listed.has(key) && listed.add(key)
+    })
+    .slice(0, 10)
 }
