@@ -195,6 +195,8 @@ const collect = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCol
 const clearOfPanels = (map: MapLibreMap) => {
   const { clientWidth: w, clientHeight: h } = map.getContainer()
   const panel = document.querySelector<HTMLElement>('.info-panel')
+  // on a phone held sideways there is only a strip between the search bar and the timeline
+  if (h < 240) return { top: 66, right: (panel?.offsetWidth ?? 0) + 20, bottom: 4, left: 150 }
   if (w < 700) return { top: 76, right: 20, bottom: Math.min(h * 0.6, (panel?.offsetHeight ?? 0) + 30), left: 20 }
   return { top: 84, right: panel ? panel.offsetWidth + 40 : 48, bottom: 40, left: 48 }
 }
@@ -308,7 +310,7 @@ export default function MapView() {
         type: 'fill',
         source: 'peoples',
         filter: ['==', ['get', 'k'], 's'],
-        paint: { 'fill-color': ['get', 'c'], 'fill-opacity': opacity(0.6) },
+        paint: { 'fill-color': ['get', 'c'], 'fill-opacity': opacity(0.8) },
       })
       map.addLayer({
         id: 'basemap-hatch',
@@ -788,8 +790,11 @@ export default function MapView() {
         const duration = still() || !now.current.states.length ? 0 : 900
         if (framing.current !== 'reader') framing.current = 'state'
         // an empire around the world is shown whole, but only once
-        const margin = lands[1][0] - lands[0][0] > 150 ? 0.03 : 0.45
-        map.fitBounds(grown(lands, margin), { padding, duration, maxZoom: 4 })
+        const roomy = lands[1][0] - lands[0][0] > 150 ? 0.03 : 0.45
+        // and no state from so far out that the world repeats, if it fits closer to
+        const whole = Math.log2(w / 512)
+        const far = (map.cameraForBounds(grown(lands, roomy), { padding })?.zoom ?? 0) < whole
+        map.fitBounds(grown(lands, far ? 0.03 : roomy), { padding, duration, maxZoom: far ? whole : 4 })
       })
       .catch(() => {})
     return () => {

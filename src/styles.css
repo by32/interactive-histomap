@@ -525,6 +525,10 @@ a:hover {
   margin-right: 3px;
   font-weight: 650;
 }
+.nearby .more {
+  margin-left: 6px;
+  color: var(--ink-2);
+}
 .nearby .icon {
   display: inline-block;
   margin-left: 3px;

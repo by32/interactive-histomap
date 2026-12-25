@@ -207,6 +207,28 @@ test('the map names no fewer states than the version before it', () => {
     expect(placed(year, DESKTOP).seen.filter(({ name }) => name.kind === 's').length, `states named in ${year}`).toBeGreaterThanOrEqual(before)
 })
 
+test('with the world on screen twice, a state is named on the copy that nothing covers', () => {
+  // British Africa selected in 1900: the copy of America nearest the middle is behind the details
+  const TWICE: Size = {
+    w: 1440, h: 540, zoom: Math.log2(972 / 512), middle: [75, 25],
+    covered: [[16, 16, 436, 64], [992, 435, 1028, 507], [732, 517, 1044, 540], [1044, 16, 1424, 524], [16, 345, 341, 526]],
+  }
+  const { names, screen } = placed(1900, TWICE)
+  const [lon, lat] = names.find(({ name }) => name.n === 'United States')!.at
+  expect(lon > -125 && lon < -70 && lat > 28 && lat < 49, `United States at ${lon}, ${lat}`).toBe(true)
+  // and no copy of any name shows from under the edge of a control
+  const world = 512 * 2 ** screen.zoom
+  const cut = names.filter(({ box: [x0, y0, x1, y1] }) =>
+    [-world, 0, world].some((c) =>
+      TWICE.covered.some(([a, b, d, e]) => {
+        const meets = x0 + c < d && a < x1 + c && y0 < e && b < y1
+        return meets && !(x0 + c >= a && y0 >= b && x1 + c <= d && y1 <= e)
+      }),
+    ),
+  )
+  expect(cut.map(({ name }) => name.n)).toEqual([])
+})
+
 test('peoples are named sparingly beside states, and freely before there are any', () => {
   const peoples = (year: number, size = DESKTOP) => placed(year, size).seen.flatMap(({ name }) => (name.kind === 'c' ? [name.n] : []))
   expect(peoples(1700)).toHaveLength(15)

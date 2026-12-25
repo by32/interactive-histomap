@@ -319,8 +319,12 @@ export function placeMapNames(
   /** clear of the controls and of the names in place: further to the side than above, or two would read as one line */
   const free = (b: Box, above: number) => {
     for (const t of taken) if (touch(b, t, 6, above)) return false
-    return isClear(b, s)
+    return isClear(b, s) && !copies.some((c) => halfHidden([b[0] + c, b[1], b[2] + c, b[3]]))
   }
+  /** far enough out the world is on screen more than once, and every name with it */
+  const copies = world < s.w ? [-world, world] : []
+  const halfHidden = (b: Box) =>
+    s.covered.some((c) => touch(b, c, 0) && !(b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[2] && b[3] <= c[3]))
   const take = (b: Box) => {
     // near the edge of the world a name is also drawn on the next copy of it
     for (const c of [-world, 0, world]) if (b[2] + c > -BEYOND && b[0] + c < s.w + BEYOND) taken.push([b[0] + c, b[1], b[2] + c, b[3]])
@@ -332,11 +336,13 @@ export function placeMapNames(
   const onScreen = (b: Box) => b[2] > 0 && b[0] < s.w && b[3] > 0 && b[1] < s.h
 
   const spots = names.map((name) => {
-    const [x, y] = s.toPx(name.at)
+    const [anywhere, y] = s.toPx(name.at)
+    const x = anywhere - Math.round((anywhere - s.w / 2) / world) * world
     const pxPerKm = world / (40075 * Math.cos((name.at[1] * Math.PI) / 180))
     return {
       name,
-      x: x - Math.round((x - s.w / 2) / world) * world,
+      // the copy nearest the middle, unless something is over it and not over the next
+      x: [x, x - Math.sign(x - s.w / 2) * world].find((v) => v > 0 && v < s.w && isClear(boxAt(v, y, 2, 2), s)) ?? x,
       y,
       land: name.km2 * pxPerKm ** 2,
       mine: indexOf.get(name.shape)!,
@@ -351,6 +357,8 @@ export function placeMapNames(
     cutsOf(name.n, s.width).flatMap(({ em, w, h }) =>
       chosen || w * h * size * size <= land * (minor(name) ? TIGHT : LOOSE) ? [{ em, w: w * size, h: h * size }] : [],
     )
+  /** a distance sideways, the short way round the world */
+  const aside = (dx: number) => dx - Math.round(dx / world) * world
   type Try = { box: Box; em: number; score: number } | null
   /** the best place for a name in this size, and one that will do if there is no better in any size */
   type Tries = [best: Try, spare: Try]
@@ -400,7 +408,7 @@ export function placeMapNames(
             for (let j = 0.5; j < 7; j++) {
               const [cx, cy] = [x0 + ((x1 - x0) * i) / 7, y0 + ((y1 - y0) * j) / 7]
               if (cellAt(cx, cy) !== mine) continue
-              for (const c of sizes) consider(c, cx, cy, LITTLE, 0.35, (0.5 * Math.hypot(cx - x, cy - y)) / (Math.sqrt(land) + 100))
+              for (const c of sizes) consider(c, cx, cy, LITTLE, 0.35, (0.5 * Math.hypot(aside(cx - x), cy - y)) / (Math.sqrt(land) + 100))
             }
         }
     if (!best && !inView) around()

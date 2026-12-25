@@ -32,7 +32,7 @@ export default function Nearby() {
           // what comes next would only flicker by while history plays
           <button key={past ? 'past' : 'next'} className={name} hidden={playing && !past} title={events.map((e) => e.t).join(' · ')} onClick={() => openEvent(first)}>
             <b>{formatYear(first.y)}</b> {first.t}
-            {events.length > 1 && ` and ${events.length - 1} more`}
+            {events.length > 1 && <span className="more">+{events.length - 1} more</span>}
             {first.w && <ExternalIcon />}
           </button>
         )
