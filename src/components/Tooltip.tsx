@@ -37,6 +37,8 @@ export default function Tooltip() {
       track(e)
       const s = useStore.getState()
       if (s.tapped) s.setHoveredEvents([])
+      // a city's stays for the second tap, which is on the map
+      if (s.hoveredCity && fingers() && !(e.target as Element).closest('.map-view')) s.setHoveredCity(null)
     }
     window.addEventListener('pointermove', track)
     window.addEventListener('pointerdown', down, true)

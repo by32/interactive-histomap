@@ -203,6 +203,14 @@ const travel = (map: MapLibreMap, whole: Corners, heart: Corners, maxZoom: numbe
   const [dx, dy] = [((padding.left - padding.right) / 2) * scale, ((padding.top - padding.bottom) / 2) * scale]
   map.easeTo({ center: map.unproject([(a.x + b.x) / 2 - dx, (a.y + b.y) / 2 - dy]), zoom, duration })
 }
+/** move the map by just enough to bring a spot out from behind the details */
+const uncover = (map: MapLibreMap, spot: LngLat) => {
+  const { x, y } = map.project(spot)
+  const { clientWidth: w, clientHeight: h } = map.getContainer()
+  const { right, bottom } = clearOfPanels(map)
+  if (coveredParts(map, '.info-panel').some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1))
+    map.panBy([Math.max(0, x - (w - right)), Math.max(0, y - (h - bottom))], { duration: still() ? 0 : 400 })
+}
 const YEAR = '.year-readout'
 const PANELS = '.header, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib'
 /** the parts of the map something floats over */
@@ -248,8 +256,8 @@ export default function MapView() {
   const alone = useRef(false)
   /** who chose the part of the world on screen: the app, a selected state, or the reader */
   const framing = useRef<'opening' | 'state' | 'reader'>('opening')
-  /** the state was picked on the map itself, so it is already in view */
-  const chosenHere = useRef(false)
+  /** where on the map itself the state was picked, which the reader is looking at */
+  const chosenAt = useRef<LngLat | null>(null)
   /** the home view last gone to: the year decides which it is */
   const home = useRef<Home>('world')
   /** a finger or a mouse button is down */
@@ -558,13 +566,16 @@ export default function MapView() {
         const hit = shapeAt(e)
         const { selectedId: current, selectedPolity, setSelected } = useStore.getState()
         const again = hit?.id === current && (hit?.p ?? null) === selectedPolity
-        chosenHere.current = hit !== null && hit.id !== current
+        chosenAt.current = hit !== null && hit.id !== current ? e.lngLat : null
         setSelected(again ? null : (hit?.id ?? null), hit?.p ?? null)
       })
       typeface().finally(() => mapRef.current === map && setReady(true))
     })
     map.on('movestart', (e) => {
-      if (e.originalEvent) framing.current = 'reader'
+      if (!e.originalEvent) return
+      framing.current = 'reader'
+      // the note of a city that was tapped does not ride along with the finger
+      if (fingers()) useStore.getState().setHoveredCity(null)
     })
     // a move that the wheel starts does not say so
     map.on('wheel', () => {
@@ -802,12 +813,14 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready || !timeline || !yearNow.current) return
-    const onMap = chosenHere.current
-    chosenHere.current = false
+    const chosen = chosenAt.current
+    chosenAt.current = null
     if (!selectedId) {
       if (framing.current === 'state') goHome(map)
       return
     }
+    // picked on the map: the view stays as it is, unless the details have just covered the very spot
+    if (chosen) return uncover(map, chosen)
     let cancelled = false
     const [y, peoplesY] = yearNow.current
     loadStates(timeline, y)
@@ -818,7 +831,10 @@ export default function MapView() {
         const extent = extentOf([mine], [])
         const began = entities?.[selectedId]?.spans?.[0]?.[0]
         // only a state with land outside the frame can have its homeland there
-        return extent?.strays && began !== undefined ? extentOf([mine], own(await loadStates(timeline, began).catch(() => []))) : extent
+        if (!extent?.strays || began === undefined) return extent
+        // the map does not wait long for a file from another age
+        const early = loadStates(timeline, began).catch(() => [])
+        return extentOf([mine], own(await Promise.race([early, new Promise<StateShape[]>((r) => setTimeout(r, 1000, []))])))
       })
       .then((extent) => {
         if (cancelled || !extent || !mapRef.current) return
@@ -828,8 +844,8 @@ export default function MapView() {
         const [a, b] = [map.project(lands[0]), map.project(lands[1])]
         const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
         const inView = x > padding.left && x < w - padding.right && y > padding.top && y < h - padding.bottom
-        // a reader who has moved the map, or picked the state on it, keeps the view
-        if (inView && (onMap || framing.current === 'reader')) return
+        // a reader who has moved the map keeps the view
+        if (inView && framing.current === 'reader') return
         // a state linked to is there from the start; one chosen later is travelled to
         const duration = still() || !now.current.states.length ? 0 : 900
         if (framing.current !== 'reader') framing.current = 'state'

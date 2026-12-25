@@ -355,6 +355,9 @@ a:hover {
 .menu-item:hover {
   background: var(--tint);
 }
+.search-results li {
+  cursor: pointer;
+}
 .search-results [aria-selected='true'] {
   background: var(--tint); /* what Enter chooses */
 }
@@ -529,6 +532,13 @@ a:hover {
 }
 .map-missing:empty {
   display: none;
+}
+/* in the middle of what the details leave of the map */
+@media (min-width: 701px) and (min-height: 501px) {
+  .map-wrap:has(.info-panel) .map-missing {
+    left: calc((100% - var(--details-width) - var(--gap)) / 2);
+    max-width: calc(100% - var(--details-width) - 3 * var(--gap));
+  }
 }
 .nearby {
   display: grid;
