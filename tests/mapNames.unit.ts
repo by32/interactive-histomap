@@ -162,15 +162,16 @@ function astray({ name, box }: PlacedName, lands: Lands, screen: Screen, only?: 
   return other / (across * down)
 }
 
-for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]] as const)
-  test(`names keep to their own land and clear of each other at every date, on a ${device}`, () => {
+for (const [where, size, until] of [['at every date, on a desktop', DESKTOP], ['at every date, on a phone', PHONE], ['in the close view of the first states', FIRST, -551]] as const)
+  test(`names keep to their own land and clear of each other ${where}`, () => {
     test.setTimeout(120_000)
     const faults: string[] = []
     for (const year of timeline.stops) {
+      if (until && (year < timeline.dates[0] || year > until)) continue
       const { seen, leaders, lands, screen } = placed(year, size)
       seen.forEach((a, i) => {
         const who = `${year} ${a.name.n}`
-        if (a.name.kind !== 'c' && astray(a, lands, screen) > 1 / 3) faults.push(`${who} lies on another state`)
+        if (astray(a, lands, screen) > 1 / 3) faults.push(`${who} lies on another state`)
         if (a.size < 10) faults.push(`${who} is set too small`)
         const [x0, y0, x1, y1] = a.box
         if (x0 < 0 || y0 < 0 || x1 > size.w || y1 > size.h) faults.push(`${who} is cut by the edge`)
@@ -207,9 +208,16 @@ test('the map names no fewer states than the version before it', () => {
 })
 
 test('peoples are named sparingly beside states, and freely before there are any', () => {
-  const peoples = (year: number) => placed(year, DESKTOP).names.filter(({ name }) => name.kind === 'c').length
-  expect(peoples(1700)).toBe(15)
-  expect(peoples(-5000)).toBeGreaterThan(20)
+  const peoples = (year: number, size = DESKTOP) => placed(year, size).seen.flatMap(({ name }) => (name.kind === 'c' ? [name.n] : []))
+  expect(peoples(1700)).toHaveLength(15)
+  expect(peoples(-5000).length).toBeGreaterThan(20)
+  // those out of sight do not use up the number
+  expect(peoples(-300, PHONE)).toContain('Celts')
+})
+
+test('a state squeezed between larger names is named on what is left of its land', () => {
+  expect(placed(1800, DESKTOP).seen.map(({ name }) => name.n)).toContain('Joseon')
+  expect(placed(-200, PHONE).seen.map(({ name }) => name.n)).toContain('Parthian Empire')
 })
 
 test('a small state has a place for its name inside its borders', () => {

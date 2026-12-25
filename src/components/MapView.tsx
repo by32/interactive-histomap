@@ -200,9 +200,11 @@ const clearOfPanels = (map: MapLibreMap) => {
 /** the parts of the map something floats over */
 const coveredParts = (map: MapLibreMap): Box[] => {
   const at = map.getContainer().getBoundingClientRect()
-  return [...document.querySelectorAll('.header, .year-readout, .year-label .icon, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib')].map((el) => {
+  return [...document.querySelectorAll('.header, .year-readout, .year-label .icon, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib')].flatMap((el): Box[] => {
     const r = el.getBoundingClientRect()
-    return [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top]
+    // on a low phone the details take the year's place
+    if (!r.width || getComputedStyle(el).visibility === 'hidden') return []
+    return [[r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top]]
   })
 }
 const pen = document.createElement('canvas').getContext('2d')!
@@ -620,9 +622,13 @@ export default function MapView() {
     }
     map.on('move', onMove)
     map.on('moveend', writeNames)
+    // the controls slide aside for the details, and the names make way for where they end up
+    const controls = map.getContainer()
+    controls.addEventListener('transitionend', writeNames)
     return () => {
       map.off('move', onMove)
       map.off('moveend', writeNames)
+      controls.removeEventListener('transitionend', writeNames)
     }
   }, [ready, placeNames, writeNames])
 

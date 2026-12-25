@@ -346,17 +346,23 @@ export function placeMapNames(
   type Spot = (typeof spots)[number]
   const sparse = spots.filter(({ name, x, y }) => name.kind === 's' && x > 0 && x < s.w && y > 0 && y < s.h).length <= SPARSE
 
+  /** the ways to set a name in this size that are not too large for its state */
+  const cutsAt = ({ name, land, chosen }: Spot, size: number): Cut[] =>
+    cutsOf(name.n, s.width).flatMap(({ em, w, h }) =>
+      chosen || w * h * size * size <= land * (minor(name) ? TIGHT : LOOSE) ? [{ em, w: w * size, h: h * size }] : [],
+    )
   type Try = { box: Box; em: number; score: number } | null
   /** the best place for a name in this size, and one that will do if there is no better in any size */
   type Tries = [best: Try, spare: Try]
   /** over its own land */
-  const onLand = ({ name, x, y, land, mine, chosen }: Spot, size: number): Tries => {
+  const onLand = (spot: Spot, size: number): Tries => {
+    const { name, x, y, land, mine, chosen } = spot
     const above = minor(name) ? 6 : 4
     const inView = onScreen(boxAt(x, y, 0, 0))
     let [best, spare] = [null, null] as Tries
-    const sizes = cutsOf(name.n, s.width).map(({ em, w, h }) => ({ em, w: w * size, h: h * size }))
+    const sizes = cutsAt(spot, size)
+    if (!sizes.length) return [null, null]
     const consider = ({ em, w, h }: Cut, cx: number, cy: number, most: number, least: number, far: number) => {
-      if (!chosen && w * h > land * (minor(name) ? TIGHT : LOOSE)) return
       const box = boxAt(cx, cy, w, h)
       if (!free(box, above) || (inView && !onScreen(box))) return
       const [own, other] = shares(box, mine)
@@ -384,7 +390,7 @@ export function placeMapNames(
     if (inView) around()
     // no good place there: anywhere else on its larger lands that is in view
     const [{ w, h }] = sizes
-    if ((best?.score ?? 0) < GOOD && (chosen || w * h < land * LOOSE))
+    if ((best?.score ?? 0) < GOOD)
       for (const { box } of trace(name.shape))
         for (const copy of [-world, 0, world]) {
           const [x0, y0] = [Math.max(0, ground.left + box[0] * world + copy), Math.max(0, ground.top + box[1] * world)]
@@ -394,7 +400,7 @@ export function placeMapNames(
             for (let j = 0.5; j < 7; j++) {
               const [cx, cy] = [x0 + ((x1 - x0) * i) / 7, y0 + ((y1 - y0) * j) / 7]
               if (cellAt(cx, cy) !== mine) continue
-              for (const c of sizes) consider(c, cx, cy, LITTLE, 0.5, (0.5 * Math.hypot(cx - x, cy - y)) / (Math.sqrt(land) + 100))
+              for (const c of sizes) consider(c, cx, cy, LITTLE, 0.35, (0.5 * Math.hypot(cx - x, cy - y)) / (Math.sqrt(land) + 100))
             }
         }
     if (!best && !inView) around()
@@ -410,11 +416,10 @@ export function placeMapNames(
     return far < 150 ? far : null
   }
   /** right beside it, where it cannot be taken for a neighbour's: over the sea, or else over empty land */
-  const beside = ({ name, x, y, land, mine, chosen }: Spot, size: number): Tries => {
+  const beside = (spot: Spot, size: number): Tries => {
+    const { x, y, mine } = spot
     let [best, spare]: Tries = [null, null]
-    for (const c of cutsOf(name.n, s.width)) {
-      const [w, h] = [c.w * size, c.h * size]
-      if (!chosen && w * h > land * LOOSE) continue
+    for (const { em, w, h } of cutsAt(spot, size)) {
       for (const { dx, dy, along } of COASTS) {
         const [fx, fy] = [x + (dy && along * w), y + (dx && along * h)]
         const far = along && cellAt(fx, fy) !== mine ? null : edge(fx, fy, mine, dx, dy)
@@ -429,8 +434,8 @@ export function placeMapNames(
           if (!near || others > near) continue
           const score = near - 2 * others - empty - out / 100
           if (empty <= 0.3) {
-            if (score > (best?.score ?? -Infinity)) best = { box, em: c.em, score }
-          } else if (score > (spare?.score ?? -Infinity)) spare = { box, em: c.em, score }
+            if (score > (best?.score ?? -Infinity)) best = { box, em, score }
+          } else if (score > (spare?.score ?? -Infinity)) spare = { box, em, score }
         }
       }
     }
@@ -452,6 +457,8 @@ export function placeMapNames(
       const [by, spareBy] = beside(spot, size)
       return [by, spare ?? spareBy]
     }
+    // most states are too small for their name in any type
+    if (!cutsAt(spot, SMALLEST).length) return false
     const [size, ...smaller] = sizesOf(name, s.w)
     const [best, spare] = tries(size)
     if (put(size, best)) return true
@@ -473,14 +480,16 @@ export function placeMapNames(
     const box = boxAt(spot.x, spot.y, w * 11, h * 11)
     if (free(box, 4)) show(spot.name, 11, em, box, true)
   }
-  let peoples = PEOPLES(s.zoom)
+  // those beyond the screen's edge, ready for a drag, do not count against the ones in view
+  const peoples = [PEOPLES(s.zoom), PEOPLES(s.zoom)]
   for (const kind of ['s', 'b', 'c'] as const) {
     const mine = order.filter((spot) => spot.name.kind === kind && !spot.chosen)
     // the small ones find their room once the others have theirs
     const small = sparse ? mine.filter((spot) => !minor(spot.name) && outgrown(spot)) : []
     for (const spot of mine) {
       if (minor(spot.name)) {
-        if (peoples > 0 && place(spot)) peoples--
+        const side = onScreen(boxAt(spot.x, spot.y, 0, 0)) ? 1 : 0
+        if (peoples[side] > 0 && place(spot)) peoples[side]--
       } else if (!small.includes(spot)) place(spot)
     }
     small.forEach(pointOrPlace)
