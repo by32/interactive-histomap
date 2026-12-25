@@ -4,7 +4,7 @@ import { formatArea, formatShare, formatSpan, formatYear } from '../lib/format'
 import { areaAt, inSpans, shareAt } from '../lib/time'
 import { BattleIcon } from './icons'
 
-/** a cluster lists this many events before saying how many more there are */
+/** a group lists this many events before saying how many more there are */
 const MAX_EVENTS = 5
 
 // Last known pointer position, tracked even while no tooltip is mounted: on touch
@@ -70,6 +70,8 @@ export default function Tooltip() {
 
   if (hoveredEvents.length) {
     const more = hoveredEvents.length - MAX_EVENTS
+    // events of several years share the spot: a click there spreads them out
+    const zooms = !tapped && hoveredEvents.some((ev) => ev.y !== hoveredEvents[0].y)
     return (
       <div className="tooltip" ref={ref}>
         {hoveredEvents.slice(0, MAX_EVENTS).map((ev) => (
@@ -84,10 +86,8 @@ export default function Tooltip() {
             </div>
           </div>
         ))}
-        {more > 0 && (
-          <div className="tooltip-sub">
-            and {more} more{!tapped && ' · click to zoom in'}
-          </div>
+        {(more > 0 || zooms) && (
+          <div className="tooltip-sub">{[more > 0 && `and ${more} more`, zooms && 'click to zoom in'].filter(Boolean).join(' · ')}</div>
         )}
       </div>
     )
