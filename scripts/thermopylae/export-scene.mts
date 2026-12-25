@@ -122,6 +122,8 @@ function terrainEntry(modern: boolean) {
     col: write(`${name}.col.f32`, Float32Array.from(g.attributes.color.array)),
     uv: write(`${name}.uv.f32`, Float32Array.from(g.attributes.uv.array)),
     cover: write(`${name}.cover.f32`, Float32Array.from(g.attributes.cover.array)),
+    // every so many corners' normals, for the self-test to hold Blender's against
+    normals: { every: 101, data: write(`${name}.nor.f32`, Float32Array.from({ length: Math.ceil(pos.length / 303) * 3 }, (_, i) => g.attributes.normal.array[Math.floor(i / 3) * 303 + (i % 3)])) },
     fingerprint: terrainFingerprint(modern),
     idx: write(`${name}.idx.u32`, Uint32Array.from(g.index!.array)),
   }

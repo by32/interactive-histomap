@@ -4,6 +4,8 @@
 - the finish (common/finish.py) reads Cycles' files and draws tones as the page does
 - Blender cameras frame the scene exactly as three.js does (probe points
   exported by export-scene.mts must land within half a pixel at 2560x1080)
+- the ground is shaded by the page's own normals (where a cliff meets a ledge
+  Blender's lie twenty degrees off and more, and rock came out as smooth slabs)
 """
 import os
 import sys
@@ -16,8 +18,8 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 from common.camera import make_camera, place
-from common.coords import to_blender
-from common import finish
+from common.coords import points_to_blender, to_blender
+from common import build, finish
 from common.io import SceneData
 
 
@@ -105,12 +107,33 @@ def check_camera(data, width=2560, height=1080):
     return ok
 
 
+def check_ground(data):
+    reset()
+    entry = data["terrain"]["ancient"]
+    me = build.terrain(data, "ancient").data
+    corner, normal = np.empty(len(me.loops), dtype=np.int32), np.empty(len(me.loops) * 3, dtype=np.float32)
+    me.loops.foreach_get("vertex_index", corner)
+    me.corner_normals.foreach_get("vector", normal)
+    seen = np.empty((len(me.vertices), 3), dtype=np.float32)
+    seen[corner] = normal.reshape(-1, 3)
+    every = entry["normals"]["every"]
+    page, at = points_to_blender(data.f32(entry["normals"]["data"])), data.f32(entry["pos"]).reshape(-1, 3)[::every]
+    # the map's rim is eased onto the land beyond it, for Blender alone
+    e = data["extent"]
+    inner = np.minimum.reduce([at[:, 0] - e["xMin"], e["xMax"] - at[:, 0], at[:, 2] - e["zMin"], e["zMax"] - at[:, 2]]) > 400
+    apart = np.degrees(np.arccos(np.clip((seen[::every] * page).sum(axis=1), -1, 1)))[inner]
+    ok = len(apart) > 1000 and apart.max() < 0.5
+    print(f"  ground normals vs three.js: worst {apart.max():.2f} degrees over {len(apart)} points -> {'ok' if ok else 'FAILED'}")
+    return ok
+
+
 def main(argv):
     print(f"Blender {bpy.app.version_string}, python {sys.version.split()[0]}")
     results = [check_render(), check_finish()]
     try:
-        results.append(check_camera(SceneData()))
+        data = SceneData()
+        results += [check_camera(data), check_ground(data)]
     except FileNotFoundError:
-        print("  camera alignment: skipped (run `npm run export:scene` first)")
+        print("  camera and ground: skipped (run `npm run export:scene` first)")
     print("selftest", "passed" if all(results) else "FAILED")
     return 0 if all(results) else 1
