@@ -121,7 +121,8 @@ trade: tents and the king's pavilion (`cloth.py`), wagons and carts, animals, bo
 Each is a few hundred to a few thousand triangles, coloured by vertex, with a plain version for
 far off. `src/thermopylae/support.ts` lays them out: both camps, the picket lines, the villages, the
 galley that waited to carry news to the fleet (Herodotus 8.21) and the seat the king watched from
-(7.212). The camps' plans are our own; Herodotus gives none. Men, trees and grass keep out of
+(7.212). The plans of the camps, the soldiers' tents and the places of the galley and the throne are
+guesses, and the page says so. Men, trees and grass keep out of
 their way, and each step or chapter names the sets it shows. `gear.ts` draws them on the page and
 the exporter hands the same list to Blender.
 

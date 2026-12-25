@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 import * as THREE from 'three'
 import { FilmClock, clampTime, at, FILM_DURATION } from '../src/thermopylae/timeline'
@@ -36,6 +37,18 @@ test('camera focal points and sightlines remain above the terrain between shots'
   path.sample(at('day-two', 11), eye, target)
   path.sample(at('medes', 11), eye, target)
   expect([eye, target]).toEqual(before)
+})
+
+test('wherever the page or the README gives the length of the film, it is the length of the film', () => {
+  const page = readFileSync('thermopylae.html', 'utf8'), readme = readFileSync('README.md', 'utf8')
+  const words = [...page.matchAll(/(\d+) minutes (\d+) seconds/g)].map((m) => +m[1] * 60 + +m[2])
+  const clock = page.match(/0:00 \/ (\d+):(\d\d)/)!, scrub = page.match(/id="film-scrub"[^>]*max="(\d+)"/)!
+  const told = [...readme.matchAll(/(\d+)-second\s+film/g)].map((m) => +m[1])
+  expect(words.length).toBeGreaterThanOrEqual(2)
+  expect(told.length).toBeGreaterThanOrEqual(1)
+  expect([...words, +clock[1] * 60 + +clock[2], +scrub[1], ...told].filter((s) => s !== FILM_DURATION)).toEqual([])
+  expect(page.match(/battle: (\d+) chapters/)![1]).toBe(String(FILM_CHAPTERS.length))
+  expect(page.match(/id="film-number"[^>]*>01 \/ (\d+)</)![1]).toBe(String(FILM_CHAPTERS.length))
 })
 
 test('the clock pauses, seeks, changes speed and stops at the end', () => {
