@@ -182,7 +182,11 @@ def ground_material(look):
     g.feed(sheen.inputs["Color"], (1.0, 1.0, 1.0))
     sheen.inputs["Roughness"].default_value = 0.42
     wet = either(damp * 0.035, matt(shore(own * soft), soft_n), sheen)
-    full = either(g.math("LESS_THAN", P.y, 0.8), full, wet)
+    # but not in the hollow round the hot springs, which lies as low as the beach
+    x, z, reach = look["springHollow"]
+    dx, dz = P.x - x, P.z - z
+    beach = g.math("LESS_THAN", P.y, 0.8) * g.math("GREATER_THAN", dx * dx + dz * dz, reach * reach)
+    full = either(beach, full, wet)
     nt.links.new(either(seen, matt(own), full).outputs[0], nt.nodes["Material Output"].inputs["Surface"])
     return mat
 

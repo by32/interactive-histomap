@@ -190,6 +190,7 @@ const RIG_GLSL = `
       attribute vec3 motion;
       // x: engaged; y: fallen; z: surrendered; w: spear broken, sword drawn
       attribute vec4 battle;
+      varying float vShield;
       varying float vMetal;
       varying vec3 vTint;
       varying float vTorch;
@@ -363,6 +364,7 @@ function rigShader(vertex: string, shadow = false) {
       if (gait < -2.5) posed += facing * .1;` : ''}
       transformed = posed;
       vMetal = metal;
+      ${shadow ? '' : 'vShield = gait < -2.5 ? 1.0 : 0.0;'}
       // each soldier's own dye and complexion: a stable hash of his seed
       float tone = .76 + .46 * fract(motion.x * .7548777);
       float warm = (fract(motion.x * .5698403) - .5) * .2;
@@ -406,7 +408,8 @@ export function soldierMaterial(time: { value: number }, stride: { value: number
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, RIG, FIRELIGHT, { marchTime: time, strideClock: stride })
     shader.vertexShader = rigShader(shader.vertexShader)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMetal;\nvarying vec3 vTint;\nvarying float vTorch;\nvarying vec3 vPlace;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMetal;\nvarying vec3 vTint;\nvarying float vTorch;\nvarying vec3 vPlace;\nvarying float vShield;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ?', '(gl_FrontFacing || vShield < 0.5) ?'))
     // dyes and skin vary from man to man; bronze a little less
     // a distant man's triangles are smaller than a pixel, and what is interpolated
     // over them strays far outside its range: hold it there, or he sparks and blacks out
@@ -425,6 +428,6 @@ export function soldierMaterial(time: { value: number }, stride: { value: number
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = metalHere;')
     inMountainShade(shader, 'vPlace')
   }
-  material.customProgramCacheKey = () => 'thermopylae-battle-v17'
+  material.customProgramCacheKey = () => 'thermopylae-battle-v18'
   return material
 }

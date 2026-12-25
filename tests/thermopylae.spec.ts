@@ -61,6 +61,12 @@ test('the walkthrough steps through its scenes', async ({ page }) => {
   await expect
     .poll(async () => page.locator('#labels .label:visible').count(), { timeout: 20_000 })
     .toBeGreaterThan(2)
+  // and none is written over another or over the buttons
+  const collisions = () => page.evaluate(() => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('#labels .label, .topbar .tools')].filter((el) => el.offsetWidth).map((el) => [el.textContent!, el.getBoundingClientRect()] as const)
+    return boxes.flatMap(([a, p], i) => boxes.slice(i + 1).filter(([, q]) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top).map(([b]) => `${a} / ${b}`))
+  })
+  expect(await collisions()).toEqual([])
 
   // everything beyond the story and the step controls waits in the Options menu
   const options = page.getByRole('button', { name: 'Options' })

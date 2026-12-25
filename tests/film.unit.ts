@@ -5,14 +5,15 @@ import { UNIT_KEYS, FILM_CHAPTERS } from '../src/thermopylae/film'
 import { FilmCamera } from '../src/thermopylae/film-camera'
 import { Armies, anopaea, pathAt } from '../src/thermopylae/units'
 import { shrubs, trees, type Scatter } from '../src/thermopylae/scatter'
-import { heightAt, drawnHeight, cliffFoot, shoreline } from '../src/thermopylae/terrain'
+import { heightAt, drawnHeight, cliffFoot, shoreline, EXTENT } from '../src/thermopylae/terrain'
 import { ARROWS, BattleEffects, battlePose } from '../src/thermopylae/battle'
 import { arrowTime } from '../src/thermopylae/arrow-time'
 import { filmFingerprint } from '../src/thermopylae/fingerprint'
-import { STAGES } from '../src/thermopylae/script'
-import { buildPath, buildSprings, buildTerrain, clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
+import { STAGES, MOST_TILT } from '../src/thermopylae/script'
+import { buildCountry, buildPath, buildSprings, buildTerrain, clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
 import { focusLight, flowingWater } from '../src/thermopylae/atmosphere'
 import { DYES, STRIDE } from '../src/thermopylae/soldier'
+import { SPRING_HOLLOW, WET } from '../src/thermopylae/ground'
 
 test('camera focal points and sightlines remain above the terrain between shots', () => {
   const path = new FilmCamera()
@@ -142,6 +143,67 @@ function hang(mesh: THREE.Mesh) {
   }
   return { least, most }
 }
+
+test('every step of the walkthrough asks for a view its camera can take', () => {
+  const eye = new THREE.Vector3(), look = new THREE.Vector3()
+  const place = ([x, z, up]: readonly number[], out: THREE.Vector3) => out.set(x, heightAt(x, z) + up, z)
+  for (const { id, camera } of STAGES) {
+    place(camera.pos, eye).sub(place(camera.target, look))
+    expect(new THREE.Spherical().setFromVector3(eye).phi, id).toBeLessThan(MOST_TILT)
+  }
+})
+
+test('in no step do men stand crushed together or strung along the edge of the land', () => {
+  const armies = new Armies() as unknown as { setStage: Armies['setStage']; armies: { def: { id: string }; to: { data: Float32Array } }[] }
+  let seen = 0
+  for (const stage of STAGES) {
+    armies.setStage(stage.units, true, stage.moment ?? null)
+    for (const { def, to } of armies.armies) {
+      if (stage.units[def.id].kind !== 'scatter') continue
+      seen++
+      const men = Array.from({ length: to.data.length / 4 }, (_, i) => [to.data[i * 4], to.data[i * 4 + 2]]).sort((a, b) => a[0] - b[0])
+      const edge = men.filter(([x, z]) => Math.abs(z - cliffFoot(x) + 3) < .05).length
+      let crushed = 0
+      for (let i = 0; i < men.length; i++) for (let j = i + 1; j < men.length && men[j][0] - men[i][0] < .7; j++)
+        if (Math.hypot(men[j][0] - men[i][0], men[j][1] - men[i][1]) < .7) crushed++
+      expect([crushed, edge < men.length * .02], `${stage.id}: ${def.id}, ${edge} on the edge`).toEqual([0, true])
+    }
+  }
+  expect(seen).toBeGreaterThan(1)
+})
+
+test('the country round about meets the edge of the map and leaves the inside to it', () => {
+  const country = buildCountry().geometry, p = country.getAttribute('position'), index = country.index!
+  const onEdge = (x: number, z: number) => (Math.abs(x - EXTENT.xMin) < .01 || Math.abs(x - EXTENT.xMax) < .01) && z >= EXTENT.zMin && z <= EXTENT.zMax
+    || Math.abs(z - EXTENT.zMax) < .01 && x >= EXTENT.xMin && x <= EXTENT.xMax
+  let met = 0, inside = 0
+  for (let i = 0; i < p.count; i++) if (onEdge(p.getX(i), p.getZ(i))) {
+    met++
+    expect(Math.abs(p.getY(i) - drawnHeight(p.getX(i), p.getZ(i)))).toBeLessThan(.6)
+  }
+  for (let t = 0; t < index.count; t += 3) {
+    const [x, z] = ['getX', 'getZ'].map((get) => [0, 1, 2].reduce((sum, k) => sum + p[get as 'getX'](index.getX(t + k)) / 3, 0))
+    // the unused corners of the index all name the first vertex, far off the map
+    if (x > EXTENT.xMin && x < EXTENT.xMax && z > EXTENT.zMin && z < EXTENT.zMax) inside++
+  }
+  expect(met).toBeGreaterThan(200)
+  expect(inside).toBe(0)
+})
+
+test('the sea wets the beach and never the hollow round the hot springs', () => {
+  const [cx, cz, reach] = SPRING_HOLLOW
+  let beach = 0, hollow = 0
+  for (let x = cx - 100; x <= cx + 100; x += 2) for (let z = cz - 100; z <= cz + 100; z += 2) {
+    // as low as the highest wave can wet
+    if (drawnHeight(x, z) > WET[1] + .09 || z < shoreline(x)) continue
+    const nearSea = z < shoreline(x) + 25
+    if (nearSea) beach++
+    else hollow++
+    expect(Math.hypot(x - cx, z - cz) < reach, `low ground at ${x}, ${z}`).toBe(!nearSea)
+  }
+  expect(beach).toBeGreaterThan(20)
+  expect(hollow).toBeGreaterThan(20)
+})
 
 test('the hot springs lie on the ground: no pool floats over it or cuts through legs', () => {
   const springs = buildSprings()

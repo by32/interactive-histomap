@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { soldierGeometry, soldierMaterial, soldierDepthMaterial, FIGURE_SIZE, STRIDE } from './soldier'
 import { battlePose, standsAt, hash } from './battle'
-import { heightAt, drawnHeight, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, smooth, ANOPAEA_XZ } from './terrain'
+import { heightAt, drawnHeight, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, smooth, ANOPAEA_XZ, BEACH, modernHeightAt } from './terrain'
 import { GROUPS, type GroupDef, type Placement } from './script'
 import { interval } from './timeline'
 import type { UnitKeyframe } from './film'
@@ -130,12 +130,12 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
         let x = p.x
         let z = cz
         // rejection-sample into the ellipse, out of the sea and clear of the others
-        for (let k = 0; k < 40; k++) {
+        for (let k = 0; k < 160; k++) {
           const a = rnd() * Math.PI * 2
           const r = Math.sqrt(rnd())
           x = p.x + Math.cos(a) * r * p.rx
           z = cz + Math.sin(a) * r * p.rz
-          if (drawnHeight(x, z) > 0.4 && room.free(x, z)) break
+          if (drawnHeight(x, z) > 0.4 && (!onStrip || clampToStrip(x, z) === z) && room.free(x, z)) break
         }
         room.add(x, z)
         const own = rnd()
@@ -721,6 +721,14 @@ export class Armies {
     return { pace: span > 0.01 ? this.filmStep[ai][index][i] / span : 0, fight: tmpPose.x, visible }
   }
 
+  private today = false
+  /** today's plain lies higher than the beach and the shallows of 480 BC */
+  standOnToday(on: boolean) {
+    if (this.today === on) return
+    this.today = on
+    if (this.filmProgress === null) this.apply()
+  }
+
   private apply() {
     const staged = ease(this.progress)
     const now = this.marchTime.value
@@ -767,6 +775,7 @@ export class Armies {
           // eased from the last step's stance; an army that comes into being is already in its new one, and one that goes keeps its old
           if (from.visible) pose.lerp(stance.fromArray(a.stance, i * 4), to.visible ? 1 - k : 1)
         }
+        if (this.today && pos.z < shoreAt(pos.x) + BEACH) pos.y = Math.max(pos.y, modernHeightAt(pos.x, pos.z))
         battle.setXYZW(i,pose.x,pose.y,pose.z,pose.w)
         const covers = from.visible && to.visible ? Math.hypot(to.data[o]-from.data[o],to.data[o+2]-from.data[o+2]) : 0
         const free = (1-pose.y)*(1-pose.z)*(1-pose.x*.8)

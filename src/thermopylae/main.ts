@@ -20,7 +20,7 @@ import { AtlasRenderer } from './atlas-renderer'
 import { setupEvidence } from './evidence'
 import './style.css'
 import { heightAt, modernHeightAt } from './terrain'
-import { GROUPS, STAGES, LABELS, FIGURE_SCALE, CAMERA_FOV, STILL_SECONDS, type Stage } from './script'
+import { GROUPS, STAGES, MOST_TILT, LABELS, FIGURE_SCALE, CAMERA_FOV, STILL_SECONDS, type Stage } from './script'
 import { loadSoldierModels } from './models'
 import { accentColour, useRig } from './soldier'
 import { asset } from './asset'
@@ -34,6 +34,7 @@ import { FilmCamera } from './film-camera'
 import { FilmClock, FILM_DURATION, clampTime } from './timeline'
 import {
   buildTerrain,
+  buildCountry,
   buildModernFeatures,
   buildModernCoastGhost,
   buildSky,
@@ -87,7 +88,7 @@ controls.enableDamping = true
 controls.dampingFactor = 0.08
 controls.minDistance = 12
 controls.maxDistance = 9000
-controls.maxPolarAngle = Math.PI * 0.49
+controls.maxPolarAngle = MOST_TILT
 controls.screenSpacePanning = false
 
 const sun = new THREE.DirectionalLight(0xffffff, 2.4)
@@ -107,6 +108,7 @@ scene.add(sun, sun.target, fill, hemi, ambient)
 const sky = buildSky()
 scene.add(sky.mesh)
 const terrainAncient = buildTerrain(false)
+terrainAncient.add(buildCountry(false))
 scene.add(terrainAncient)
 /** drape the Blender-baked texture over a terrain mesh when one matches it */
 function bakeTerrain(mesh: THREE.Mesh, isModern: boolean) {
@@ -268,8 +270,12 @@ const labelEls = LABELS.map((l) => {
   el.textContent = l.text
   labelLayer.appendChild(el)
   const ground = l.mode === 'modern' ? modernHeightAt : heightAt
-  return { el, mode: l.mode, pos: new THREE.Vector3(l.x, ground(l.x, l.z) + (l.up ?? 6), l.z) }
+  return { el, minor: l.minor ?? false, size: null as [number, number] | null, mode: l.mode, pos: new THREE.Vector3(l.x, ground(l.x, l.z) + (l.up ?? 6), l.z) }
 })
+// the places the story turns on get their names first; a lesser one gives way
+labelEls.sort((a, b) => Number(a.minor) - Number(b.minor))
+const labelKeepOut = ['.topbar h1', '.topbar .back', '.topbar .tools'].map((s) => $(s))
+const storyBoxes = ['#panel', '#cinema'].map((s) => $(s))
 let labelsOn = true
 
 const projected = new THREE.Vector3()
@@ -288,7 +294,11 @@ function occluded(p: THREE.Vector3): boolean {
 function updateLabels() {
   const w = canvas.clientWidth
   const h = canvas.clientHeight
-  for (const { el, pos, mode } of labelEls) {
+  // names already written, and the title and the buttons, keep their room
+  const taken = labelKeepOut.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+  const story = storyBoxes.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+  for (const label of labelEls) {
+    const { el, pos, mode } = label
     if (!labelsOn || (mode && mode !== (modern ? 'modern' : 'ancient'))) {
       el.style.display = 'none'
       continue
@@ -300,7 +310,19 @@ function updateLabels() {
     const show = inFront && onScreen && dist < 9000 && !occluded(pos)
     el.style.display = show ? 'block' : 'none'
     if (!show) continue
-    el.style.transform = `translate(-50%, -100%) translate(${((projected.x + 1) / 2) * w}px, ${((1 - projected.y) / 2) * h}px)`
+    const [wide, high] = (label.size ??= [el.offsetWidth, el.offsetHeight])
+    const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h
+    const box = new DOMRect(x - wide / 2 - 4, y - high, wide + 8, high)
+    const crowded = box.left < 0 || box.top < 0 || box.right > w || box.bottom > h
+      || taken.some((r) => box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top)
+      // the story's box is mostly empty at its right: a name may overhang it, not stand in it
+      || story.some((r) => x > r.left - 10 && x < r.right + 10 && box.bottom > r.top && box.top < r.bottom)
+    if (crowded) {
+      el.style.display = 'none'
+      continue
+    }
+    taken.push(box)
+    el.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`
     el.style.opacity = String(Math.max(0.35, 1 - dist / 12000))
   }
 }
@@ -393,11 +415,13 @@ $('#cinematic-toggle').classList.toggle('on', cinematic.enabled)
 function setModern(on: boolean) {
   if (on && !terrainModern) {
     terrainModern = buildTerrain(true)
+    terrainModern.add(buildCountry(true))
     bakeTerrain(terrainModern, true)
     modernFeatures = buildModernFeatures()
     scene.add(terrainModern, modernFeatures)
   }
   modern = on
+  armies.standOnToday(on)
   groundAt = on ? modernHeightAt : heightAt
   terrainAncient.visible = !on
   modernCoastGhost.visible = !on && !filmActive
@@ -686,6 +710,7 @@ function resize() {
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     composer?.setSize(w,h)
+    for (const label of labelEls) label.size = null
   }
 }
 

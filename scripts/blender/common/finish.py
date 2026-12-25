@@ -170,7 +170,7 @@ def puffs(image, depth, rows, view, light, sheets):
     # through the dust: ask the neighbours too.
     wide = np.pad(depth, 1, mode="edge")
     depths = ((0.36, depth), (0.16, wide[:-2, 1:-1]), (0.16, wide[2:, 1:-1]), (0.16, wide[1:-1, :-2]), (0.16, wide[1:-1, 2:]))
-    for x, y, z, size, opacity, turn, kind, seed in rows.astype(np.float64):
+    for x, y, z, size, opacity, turn, kind, seed, sunlit in rows.astype(np.float64):
         c = view.to_camera((x, y, z))
         c += -c / np.linalg.norm(c) * size * 0.35
         d = -c[2]
@@ -199,7 +199,7 @@ def puffs(image, depth, rows, view, light, sheets):
         up = 0.5 + 0.5 * (ax * sun_view[0] + ay * sun_view[1] + 0.6 * sun_view[2]) / np.sqrt(ax * ax + ay * ay + 0.36)
         ray = np.array((x, y, z)) - view.eye
         through = max(0.0, float(ray @ sun) / np.linalg.norm(ray)) ** 5 * (1 - thick)
-        colour = BODY[int(kind)] * (shade + lit * (up * 0.75 + through * 1.4)[..., None])
+        colour = BODY[int(kind)] * (shade + lit * sunlit * (up * 0.75 + through * 1.4)[..., None])
         k = 1 - math.exp(-1.55 * max(0.0, d - light["fogNear"]) / (light["fogFar"] - light["fogNear"]))
         a = a[..., None].astype(np.float32)
         image[where] = image[where] * (1 - a) + (colour * (1 - k) + fog * k).astype(np.float32) * a
@@ -338,7 +338,7 @@ class Finisher:
         light = moment["light"]
         view = View(moment["eye"], moment["target"], self.fov, depth.shape[1], depth.shape[0])
         image = haze(rgb("Combined"), ch[f"{layer}Mist.Z"], ch[f"{layer}Combined.A"], depth, rgb("Env"), light, view).astype(np.float32)
-        puffs(image, depth, moment["puffs"].reshape(-1, 8), view, light, self.sheets)
+        puffs(image, depth, moment["puffs"].reshape(-1, 9), view, light, self.sheets)
         flames(image, depth, moment["flames"].reshape(-1, FLAME), view, moment["time"], max(0.5, light["fires"]))
         picture = grade(agx(bloom(np.maximum(image, 0))))
         write_png(out, picture, bits)
