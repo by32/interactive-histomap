@@ -269,6 +269,7 @@ const Furniture = memo(function Furniture({
         {EVENTS.map((e) => onScreen(toPx(e.y), geo) && <EventMark key={e.t} event={e} x={toPx(e.y)} foot={foot} />)}
       </g>
       {/* what the two lines are, over any marks that pass behind */}
+      <rect x={0} y={foot + LANES.event - 9} width={PAD + 39} height={LANES.battle - LANES.event + 18} fill="var(--surface)" />
       {(['event', 'battle'] as const).map((lane) => (
         <text key={lane} className="track-title" x={PAD} y={foot + LANES[lane]} dy="0.35em">
           {lane === 'event' ? 'Events' : 'Battles'}
