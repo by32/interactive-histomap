@@ -343,5 +343,5 @@ def water_material(data):
     # the waves that were stilled above roughen the sheen instead
     g.feed(bsdf.inputs["Roughness"], g.mix(0.09, 0.3, g.step(60.0, 1800.0, far)) + foam * 0.5)
     bsdf.inputs["IOR"].default_value = 1.333
-    g.feed(bsdf.inputs["Specular IOR Level"], g.mix(0.5, 0.2, skin))
+    g.feed(bsdf.inputs["Specular IOR Level"], g.mix(0.5, 0.0, skin))
     return mat

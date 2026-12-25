@@ -71,13 +71,13 @@ const { from, to, z0, z1 } = STRIP_ROWS
 export const GLSL_SHADE = `
   uniform sampler2D shadeMap;
   float sunAt(vec3 p) {
-    // off the map no shade is known
-    if (p.x < ${f(EXTENT.xMin)} || p.x > ${f(EXTENT.xMax)} || p.z > ${f(EXTENT.zMax)}) return 1.0;
     float row = p.z < ${f(z0)} ? (p.z - ${f(EXTENT.zMin)}) * ${(from / (z0 - EXTENT.zMin)).toExponential(6)}
       : p.z < ${f(z1)} ? ${f(from)} + (p.z - ${f(z0)}) * ${((to - from) / (z1 - z0)).toExponential(6)}
       : ${f(to)} + (p.z - ${f(z1)}) * ${((1 - to) / (EXTENT.zMax - z1)).toExponential(6)};
     vec2 at = vec2((p.x - ${f(EXTENT.xMin)}) * ${(GRID.nx / (EXTENT.xMax - EXTENT.xMin)).toExponential(6)}, row * ${f(GRID.nz)});
-    return 1.0 - smoothstep(${f(EDGE[0])}, ${f(EDGE[1])}, texture2D(shadeMap, (at + .5) / vec2(${f(W)}, ${f(H)})).r - p.y);
+    float sunny = 1.0 - smoothstep(${f(EDGE[0])}, ${f(EDGE[1])}, texture2D(shadeMap, (at + .5) / vec2(${f(W)}, ${f(H)})).r - p.y);
+    // the shade is known only on the map: beyond it, the edge's own shade thins out
+    return mix(sunny, 1.0, smoothstep(0.0, 500.0, max(max(${f(EXTENT.xMin)} - p.x, p.x - ${f(EXTENT.xMax)}), p.z - ${f(EXTENT.zMax)})));
   }`
 
 /** The same out of the shader, for the dust the film's exporter writes out: `over` is from shadeTops. */

@@ -5,7 +5,7 @@ import { UNIT_KEYS, FILM_CHAPTERS } from '../src/thermopylae/film'
 import { FilmCamera } from '../src/thermopylae/film-camera'
 import { Armies, anopaea, pathAt } from '../src/thermopylae/units'
 import { shrubs, trees, type Scatter } from '../src/thermopylae/scatter'
-import { heightAt, drawnHeight, cliffFoot, shoreline, EXTENT } from '../src/thermopylae/terrain'
+import { heightAt, modernHeightAt, drawnHeight, cliffFoot, shoreline, BEACH, EXTENT, GRID } from '../src/thermopylae/terrain'
 import { ARROWS, BattleEffects, battlePose } from '../src/thermopylae/battle'
 import { arrowTime } from '../src/thermopylae/arrow-time'
 import { filmFingerprint } from '../src/thermopylae/fingerprint'
@@ -172,22 +172,57 @@ test('in no step do men stand crushed together or strung along the edge of the l
   expect(seen).toBeGreaterThan(1)
 })
 
-test('the country round about meets the edge of the map and leaves the inside to it', () => {
-  const country = buildCountry().geometry, p = country.getAttribute('position'), index = country.index!
-  const onEdge = (x: number, z: number) => (Math.abs(x - EXTENT.xMin) < .01 || Math.abs(x - EXTENT.xMax) < .01) && z >= EXTENT.zMin && z <= EXTENT.zMax
-    || Math.abs(z - EXTENT.zMax) < .01 && x >= EXTENT.xMin && x <= EXTENT.xMax
-  let met = 0, inside = 0
-  for (let i = 0; i < p.count; i++) if (onEdge(p.getX(i), p.getZ(i))) {
-    met++
-    expect(Math.abs(p.getY(i) - drawnHeight(p.getX(i), p.getZ(i)))).toBeLessThan(.6)
+test('men stand on today\'s plain, not in it', () => {
+  const armies = new Armies(), m = new THREE.Matrix4(), at = new THREE.Vector3()
+  const last = STAGES.find((s) => s.id === 'last-stand')!
+  const sunk = () => {
+    let n = 0
+    for (const mesh of armies.root.children) if (mesh instanceof THREE.InstancedMesh) for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m)
+      at.setFromMatrixPosition(m)
+      if (at.y > -1000 && at.z < shoreline(at.x) + BEACH && at.y < modernHeightAt(at.x, at.z) - .3) n++
+    }
+    return n
   }
-  for (let t = 0; t < index.count; t += 3) {
-    const [x, z] = ['getX', 'getZ'].map((get) => [0, 1, 2].reduce((sum, k) => sum + p[get as 'getX'](index.getX(t + k)) / 3, 0))
-    // the unused corners of the index all name the first vertex, far off the map
-    if (x > EXTENT.xMin && x < EXTENT.xMax && z > EXTENT.zMin && z < EXTENT.zMax) inside++
+  armies.setStage(last.units, true, last.moment ?? null)
+  expect(sunk()).toBeGreaterThan(300)
+  armies.standOnToday(true)
+  expect(sunk()).toBeLessThan(10)
+  armies.standOnToday(false)
+  expect(sunk()).toBeGreaterThan(300)
+})
+
+test('the country round about shares every corner of the map\'s edge and leaves the inside to it', () => {
+  for (const modern of [false, true]) {
+    const country = buildCountry(modern).geometry, p = country.getAttribute('position'), index = country.index!.array
+    const map = buildTerrain(modern).geometry.getAttribute('position'), W = GRID.nx + 1
+    const name = (at: { getX(i: number): number; getY(i: number): number; getZ(i: number): number }, i: number) => `${at.getX(i)} ${at.getY(i)} ${at.getZ(i)}`
+    // each side of a triangle, and how many share it
+    const sides = new Map<string, number>(), ends = new Map<string, [number, number]>()
+    let inside = 0, under = 0
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t], index[t + 1], index[t + 2]]
+      for (const [i, j] of [[a, b], [b, c], [c, a]]) {
+        const side = [name(p, i), name(p, j)].sort().join()
+        sides.set(side, (sides.get(side) ?? 0) + 1)
+        ends.set(side, [i, j])
+      }
+      const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3
+      if (x > EXTENT.xMin && x < EXTENT.xMax && z > EXTENT.zMin && z < EXTENT.zMax) inside++
+      if ((p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a)) <= 0) under++
+    }
+    expect([inside, under], 'triangles on the map, and any that face down').toEqual([0, 0])
+    const south = Array.from({ length: W }, (_, i) => GRID.nz * W + i), west = Array.from({ length: GRID.nz + 1 }, (_, i) => i * W), east = west.map((i) => i + GRID.nx)
+    let open = 0
+    for (const edge of [south, west, east]) for (let i = 1; i < edge.length; i++)
+      if (!sides.has([name(map, edge[i - 1]), name(map, edge[i])].sort().join())) open++
+    expect(open, 'stretches of the edge left open').toBe(0)
+    // and off the map no side is without a neighbour, but at the world's end
+    const far = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute)
+    const end = (i: number, j: number) => [[p.getX(i), p.getX(j), far.min.x, far.max.x, EXTENT.xMin, EXTENT.xMax], [p.getZ(i), p.getZ(j), far.min.z, far.max.z, EXTENT.zMin, EXTENT.zMax]]
+      .some(([a, b, ...lines]) => lines.some((line) => Math.abs(a - line) < .01 && Math.abs(b - line) < .01))
+    expect([...sides].filter(([side, n]) => n === 1 && !end(...ends.get(side)!)).length, 'sides off the map without a neighbour').toBe(0)
   }
-  expect(met).toBeGreaterThan(200)
-  expect(inside).toBe(0)
 })
 
 test('the sea wets the beach and never the hollow round the hot springs', () => {

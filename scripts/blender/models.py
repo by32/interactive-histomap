@@ -662,7 +662,7 @@ def persian(b, group, detail, immortal=False):
         # thinner toward its lower edge, to end in under the collar and not through it
         thick = 0.02 - 0.012 * smooth(1.54, 1.49, y)
         fig.add(cut_shell(b, np.where(~arms & (y > 1.44), np.minimum(y - 1.462 + 0.02 * smooth(HEAD_Z, HEAD_Z - 0.06, z), -opening), -1.0), thick, accent * 0.26, grow=crown + smoothed), worth=1.4)  # felt, dyed well deeper than skin
-        fig.add(cut_shell(b, np.where(head, 0.015 - np.abs(y - brow), -1.0), 0.026, accent * 0.8, grow=smoothed), worth=4 if detail else 1.4)
+        fig.add(cut_shell(b, np.where(head, 0.015 - np.abs(y - brow), -1.0), 0.026 if detail else 0.036, accent * 0.8, grow=smoothed), worth=4 if detail else 1.4)
     fig.add(_beard(b, detail, 0.011, BEARD, SKIN_PERSIAN))
     if detail:
         fig.add(b.skirt(1.005, 0.965, LEATHER, pad=0.045, flare=0.0, rings=2, segments=20))  # belt

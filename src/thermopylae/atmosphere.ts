@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { SEA_TIME, SHADOW_REACH, SHALLOWS, shadowReach } from './ground'
 import { inMountainShade } from './mountain-shade'
-import { shoreline, modernShore, EXTENT } from './terrain'
+import { shoreline, modernShore, EXTENT, COUNTRY_REACH } from './terrain'
 import type { LightPreset } from './scene'
 
 /** the sea's tiles a side: 300 m each */
@@ -62,10 +62,10 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
   const modern = { value: 0 }
   // Store both coastlines in one linearly filtered, 16-bit-per-coast texture.
   // Foam belongs to the water shader: no almost-coplanar transparent overlay.
-  const samples = 2048
+  const samples = 4096, west = EXTENT.xMin - COUNTRY_REACH, east = EXTENT.xMax + COUNTRY_REACH
   const data = new Uint8Array(samples * 4)
   for (let i = 0; i < samples; i++) {
-    const x = EXTENT.xMin + i / (samples - 1) * (EXTENT.xMax - EXTENT.xMin)
+    const x = west + i / (samples - 1) * (east - west)
     for (const [j, coast] of [shoreline(x), modernShore(x)].entries()) {
       const value = Math.round((coast + 6000) / 9000 * 65535)
       data[i * 4 + j * 2] = value >> 8
@@ -108,12 +108,11 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float coastU = clamp((vWater.x + 3600.0) / 6600.0, 0.0, 1.0);
-      vec4 encoded = texture2D(coastMap, vec2((coastU * 2047.0 + .5) / 2048.0, .5));
+      float coastU = clamp((vWater.x - ${west.toFixed(1)}) / ${(east - west).toFixed(1)}, 0.0, 1.0);
+      vec4 encoded = texture2D(coastMap, vec2((coastU * ${samples - 1}.0 + .5) / ${samples}.0, .5));
       vec2 pair = mix(encoded.rg, encoded.ba, modernCoast);
       float coastZ = dot(pair, vec2(256.0, 1.0)) * (255.0 / 65535.0) * 9000.0 - 6000.0;
       float offshore = coastZ - vWater.z;
-      float inMap = step(-3600.0, vWater.x) * step(vWater.x, 3000.0);
       float footprint = max(.5, fwidth(offshore));
       vec2 ragged = texture2D(waves, vWater.xz / 46.0 + waterTime * vec2(.004, .002)).rg - .5;
       vec2 lace = texture2D(waves, vWater.xz / 9.0 - waterTime * vec2(.011, .006)).rg - .5;
@@ -132,13 +131,13 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
       vec2 holes = texture2D(waves, vWater.zx / 3.7 + waterTime * vec2(.017, -.012)).rg - .5;
       waterFoam *= mix(.3 + .95 * smoothstep(-.1, .16, holes.x + lace.y * .6), 1.0, smoothstep(.15, 1.2, fwidth(vWater.x) + fwidth(vWater.z)));
       // and none of it is cut off where the water ends: the sand carries the last of the wave from there
-      waterFoam = clamp(waterFoam, 0.0, 1.0) * inMap * smoothstep(0.0, 3.0, away);
+      waterFoam = clamp(waterFoam, 0.0, 1.0) * smoothstep(0.0, 3.0, away);
       // sand shows through the shallows; the gulf darkens as the bottom drops away
-      float shallow = exp(-max(0.0, offshore) / 24.0) * inMap;
+      float shallow = exp(-max(0.0, offshore) / 24.0);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.010, .052, .092), smoothstep(40.0, 420.0, offshore));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .36, .27), shallow * .85);
       // the last of it is a skin over wet sand, so the edge is nowhere to be seen
-      float skin = exp(-away / 2.2) * inMap;
+      float skin = exp(-away / 2.2);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SHALLOWS.join(', ')}), skin * .9);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .82, .78), waterFoam);
     `)
@@ -168,7 +167,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
         if (UNROLLED_LOOP_INDEX > 0) reflectedLight.directSpecular = glint;
       }`)
   }
-  material.customProgramCacheKey = () => 'water-reflecting-sky-v13'
+  material.customProgramCacheKey = () => 'water-reflecting-sky-v14'
   // Tiled, not two vast triangles: depth interpolated across a triangle 60 km
   // wide is too coarse near the camera, and the sea flashed over the beach and
   // the men standing on it for a frame at a time.

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
   EXTENT,
+  COUNTRY_REACH,
   BEACH,
   GRID,
   gridRow,
@@ -61,27 +62,54 @@ export function buildTerrain(modern = false): THREE.Mesh {
   return mesh
 }
 
+/** width of the strip that joins the map's close-set corners to the country's wide ones, metres */
+const FRINGE = 18
+/** the country takes every eighth column of the map's and every second row */
+const EIGHTH = 8, SECOND = 2
+
 /**
  * The country beyond the map, coarser the farther it lies, out to where the haze
- * takes it. Without it the plain ends in a ruled edge with open sea behind. The
- * lines it shares with the map are the map's own, so the two meet.
+ * takes it. Without it the plain ends in a ruled edge with open sea behind. Along
+ * the map it is a fringe of narrow triangles that uses every corner of the map's
+ * own edge: a coarser edge would stand over it or under it, and leave holes.
  */
 export function buildCountry(modern = false): THREE.Mesh {
-  const steps: number[] = []
-  for (let d = 0, step = 18; d < 12000; d += step, step = Math.min(300, step * 1.22)) steps.push(d)
+  const steps = [0]
+  for (let d = FRINGE, step = FRINGE * 1.22; d < COUNTRY_REACH; d += step, step = Math.min(300, step * 1.22)) steps.push(d)
+  const column = (ix: number) => EXTENT.xMin + (ix / GRID.nx) * (EXTENT.xMax - EXTENT.xMin)
   const xs = steps.map((d) => EXTENT.xMin - d).reverse(), zs: number[] = []
-  for (let ix = 8; ix < GRID.nx; ix += 8) xs.push(EXTENT.xMin + (ix / GRID.nx) * (EXTENT.xMax - EXTENT.xMin))
+  for (let ix = EIGHTH; ix < GRID.nx; ix += EIGHTH) xs.push(column(ix))
   for (const d of steps) xs.push(EXTENT.xMax + d)
-  for (let iz = 0; iz <= GRID.nz; iz += 2) zs.push(gridRow(iz))
+  for (let iz = 0; iz <= GRID.nz; iz += SECOND) zs.push(gridRow(iz))
   for (const d of steps) if (d && d < 9000) zs.push(EXTENT.zMax + d)
-  const mesh = groundMesh(modern, xs.length - 1, zs.length - 1, (ix) => xs[ix], (iz) => zs[iz], true)
+  const beside = (x: number, z: number, dx: number, dz: number) => x > EXTENT.xMin - dx && x < EXTENT.xMax + dx && z > EXTENT.zMin && z < EXTENT.zMax + dz
+  const mesh = groundMesh(modern, xs.length - 1, zs.length - 1, (ix) => xs[ix], (iz) => zs[iz], (x, z) => beside(x, z, FRINGE, 0) || beside(x, z, 0, FRINGE))
+
+  const parts = [mesh.geometry]
+  // `at` numbers the corners of a strip two corners wide: along it, and 0 on the map's edge or 1 off it
+  const fringe = (strip: THREE.Mesh, along: number, every: number, at: (i: number, off: 0 | 1) => number, turned: boolean) => {
+    const index: number[] = []
+    const add = (a: number, b: number, c: number) => index.push(a, ...(turned ? [c, b] : [b, c]))
+    for (let i = 0; i < along; i += every) {
+      const middle = i + every / 2
+      for (let j = i; j < i + every; j++) add(at(j < middle ? i : i + every, 1), at(j + 1, 0), at(j, 0))
+      add(at(i, 1), at(i + every, 1), at(middle, 0))
+    }
+    parts.push(strip.geometry.setIndex(index))
+    strip.geometry.computeVertexNormals()
+  }
+  const { nx, nz } = GRID
+  fringe(groundMesh(modern, nx, 1, column, (iz) => EXTENT.zMax + iz * FRINGE), nx, EIGHTH, (i, off) => off * (nx + 1) + i, false)
+  fringe(groundMesh(modern, 1, nz, (ix) => EXTENT.xMin - FRINGE + ix * FRINGE, gridRow), nz, SECOND, (i, off) => i * 2 + 1 - off, false)
+  fringe(groundMesh(modern, 1, nz, (ix) => EXTENT.xMax + ix * FRINGE, gridRow), nz, SECOND, (i, off) => i * 2 + off, true)
+  mesh.geometry = mergeGeometries(parts)
   mesh.name = 'country'
   return mesh
 }
 
-/** Ground drawn over the given lines; `around`: only what lies off the map. */
-function groundMesh(modern: boolean, nx: number, nz: number, xAt: (ix: number) => number, zRow: (iz: number) => number, around = false): THREE.Mesh {
-  const known = !modern && !around && onTheMap()
+/** Ground drawn over the given lines, but for the cells whose middle `without` names. */
+function groundMesh(modern: boolean, nx: number, nz: number, xAt: (ix: number) => number, zRow: (iz: number) => number, without?: (x: number, z: number) => boolean): THREE.Mesh {
+  const known = !modern && nx === GRID.nx && nz === GRID.nz && onTheMap()
   const hAtXZ = modern ? modernHeightAt : heightAt
   const positions = new Float32Array((nx + 1) * (nz + 1) * 3)
   const colors = new Float32Array((nx + 1) * (nz + 1) * 3)
@@ -156,7 +184,7 @@ function groundMesh(modern: boolean, nx: number, nz: number, xAt: (ix: number) =
   let k = 0
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
-      if (around && xAt(ix) >= EXTENT.xMin && xAt(ix + 1) <= EXTENT.xMax && zRow(iz) >= EXTENT.zMin && zRow(iz + 1) <= EXTENT.zMax) continue
+      if (without?.((xAt(ix) + xAt(ix + 1)) / 2, (zRow(iz) + zRow(iz + 1)) / 2)) continue
       const a = iz * (nx + 1) + ix
       const b = a + 1
       const c = a + nx + 1
@@ -174,7 +202,7 @@ function groundMesh(modern: boolean, nx: number, nz: number, xAt: (ix: number) =
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
   geom.setAttribute('cover', new THREE.BufferAttribute(covers, 2))
-  geom.setIndex(new THREE.BufferAttribute(index, 1))
+  geom.setIndex(new THREE.BufferAttribute(k < index.length ? index.slice(0, k) : index, 1))
   geom.computeVertexNormals()
   const mat = groundMaterial()
   const mesh = new THREE.Mesh(geom, mat)
@@ -192,6 +220,7 @@ type Ground = (x: number, z: number) => number
 function ribbon(xz: [number, number][], width: number, color: number, ground: Ground, lift = 0.4): THREE.Mesh {
   const pts = xz.map(([x, z]) => new THREE.Vector3(x, 0, z))
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5)
+  curve.arcLengthDivisions = Math.max(200, pts.length * 4)
   const n = Math.max(8, Math.round(curve.getLength() / 25))
   const spaced = curve.getSpacedPoints(n)
   const pos = new Float32Array((n + 1) * 2 * 3)
@@ -204,7 +233,8 @@ function ribbon(xz: [number, number][], width: number, color: number, ground: Gr
     const px = -dir.z * width * 0.5
     const pz = dir.x * width * 0.5
     const c = spaced[i]
-    const y = Math.max(ground(c.x, c.z), 0) + lift
+    // the coarse country beyond the map stands up to a metre off the true height
+    const y = Math.max(ground(c.x, c.z), 0) + lift + smooth(0, 150, Math.max(EXTENT.xMin - c.x, c.x - EXTENT.xMax))
     pos.set([c.x + px, y, c.z + pz, c.x - px, y, c.z - pz], i * 6)
     if (i < n) {
       const o = i * 2

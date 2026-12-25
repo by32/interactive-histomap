@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { shadeTops } from '../src/thermopylae/mountain-shade'
+import { shadeTops, sunAt } from '../src/thermopylae/mountain-shade'
 import { EXTENT, GRID, gridRow, drawnHeight } from '../src/thermopylae/terrain'
 import { clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
 import { FILM_CHAPTERS } from '../src/thermopylae/film'
@@ -40,4 +40,26 @@ test('the mountain shades the ground the sun cannot reach, and no other', () => 
   expect(shaded).toBeGreaterThan(400)
   expect(lit).toBeGreaterThan(1000)
   expect(wrong).toEqual([])
+})
+
+test('dust and steam lose the sun where the mountain takes it from the ground under them', () => {
+  const light = clonePreset(LIGHTS.day)
+  let shaded = 0, lit = 0
+  for (const chapter of FILM_CHAPTERS) {
+    filmLight(chapter.time + 1, light)
+    const tops = shadeTops(light.sunDir)
+    for (let n = 0; n < 200; n++) {
+      // between the terrain's corners, and a man's height over it
+      const x = -900 + ((n * 0.6180339) % 1) * 1800, z = -420 + ((n * 0.7548777) % 1) * 460, y = drawnHeight(x, z) + 2
+      const sun = sunAt(tops, x, y, z)
+      if (sun > .02 && sun < .98) continue // the soft edge
+      if (sun < .5) shaded++
+      else lit++
+      // the shade is drawn from the corners about: allow it a corner's width
+      if ([-16, 0, 16].every((d) => hidden(x + d, y, z, light.sunDir)) || ![-16, 0, 16].some((d) => hidden(x + d, y, z, light.sunDir)))
+        expect(sun < .5, `${chapter.id} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(hidden(x, y, z, light.sunDir))
+    }
+  }
+  expect(shaded).toBeGreaterThan(100)
+  expect(lit).toBeGreaterThan(300)
 })
