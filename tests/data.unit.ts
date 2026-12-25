@@ -532,7 +532,7 @@ test('published estimates keep their own year and author, and are compared with 
 })
 
 test('every city has dates, a place, an article, and one name for each year', () => {
-  const places = json('public/data/places.json') as { n: ByYear; x: number; y: number; f: number; t?: number; w?: string }[]
+  const places = json('public/data/cities.json') as { n: ByYear; x: number; y: number; f: number; t?: number; w?: string }[]
   const faults: string[] = []
   for (const { n, x, y, f, t, w } of places) {
     const who = valueIn(n, 2024)
@@ -554,6 +554,16 @@ test('every city has dates, a place, an article, and one name for each year', ()
   expect(on(-500)).toEqual(expect.arrayContaining(['Byzantium', 'Athens', 'Thebes']))
   expect(on(1000)).toEqual(expect.arrayContaining(['Constantinople', 'Baghdad', 'Heian-kyō']))
   expect(on(2000)).toEqual(expect.arrayContaining(['Istanbul', 'Mexico City', "Xi'an", 'Kyoto']))
+  // no name before the age that used it
+  expect(on(-2000)).toEqual(expect.arrayContaining(['Homs', 'Ankara', 'Beirut']))
+  expect(on(100)).toEqual(expect.arrayContaining(['Emesa', 'Ancyra', 'Berytus']))
+  // the dig, not the nearest modern town
+  for (const [name, lat, lon] of [['Harappa', 30.629, 72.864], ['Erlitou', 34.6925, 112.69], ['Murzuk', 25.911, 13.917]] as const) {
+    const { x, y } = places.find((p) => p.n === name)!
+    expect(Math.hypot((x - lon) * Math.cos((lat * Math.PI) / 180), y - lat) * 111, name).toBeLessThan(3)
+  }
+  // a page from before the names had years would print them as they are written here
+  expect(readdirSync('public/data')).not.toContain('places.json')
   // gone by then
   expect(on(1700).filter((n) => ['Uruk', 'Angkor', 'Cahokia', 'Tenochtitlan', 'Knossos'].includes(n))).toEqual([])
 })

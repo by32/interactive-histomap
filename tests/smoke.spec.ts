@@ -79,7 +79,7 @@ test('every city of 1700 is marked on the opening map', async ({ page }) => {
   const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
   const at = ({ x, y }: { x: number; y: number }) => [map.x + map.width * (0.5 + x / 360), map.y + map.height / 2 - (northing(y) - northing(28)) * map.width]
   const covered = await page.locator('.header, .year-readout, .maplibregl-ctrl').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()))
-  const cities = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { n: ByYear; x: number; y: number; f: number; t?: number }[])
+  const cities = (JSON.parse(readFileSync('public/data/cities.json', 'utf8')) as { n: ByYear; x: number; y: number; f: number; t?: number }[])
     .filter((p) => p.f <= 1700 && (p.t ?? 1700) >= 1700)
     .map((p) => ({ n: valueIn(p.n, 1700), at: at(p) }))
     .filter(({ at: [x, y] }) => y > map.y && y < map.y + map.height && !covered.some((r) => x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4))

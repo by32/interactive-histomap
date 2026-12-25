@@ -601,7 +601,8 @@ the conventional date, so the event's own state is not yet on the map:
   conventional dates from common reference works. Battle sites are approximate and founding dates of
   ancient cities are traditional. A city carries the name an atlas of that year would give it, so
   Byzantium becomes Constantinople in 330 and Istanbul in 1930; years for names that changed slowly
-  are round figures, and a site known only from digs has its modern name.
+  are round figures. A site known only from digs, or a town older than its first recorded name, has
+  its modern name.
 - **Colonial territories** are coloured by the ruling country's family, and by their own region once
   independent.
 - **Antarctica** is left out.

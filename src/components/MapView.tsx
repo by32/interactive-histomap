@@ -893,7 +893,7 @@ export default function MapView() {
   const placesRef = useRef<(Omit<Place, 'n'> & { n: ByYear })[] | null>(null)
   const [placesLoaded, setPlacesLoaded] = useState(false)
   useEffect(() => {
-    fetch(dataUrl('places.json'))
+    fetch(dataUrl('cities.json'))
       .then((r) => r.json())
       .then((places: NonNullable<typeof placesRef.current>) => {
         placesRef.current = places

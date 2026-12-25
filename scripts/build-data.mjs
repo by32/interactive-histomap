@@ -16,7 +16,7 @@
 //   peoples/<year>.json  peoples, cultures and basemap-only states (same format)
 //   land.json            the coastline (TopoJSON)
 //   disputes.json        both sources' figures at every shared date, and our rulings
-//   places.json          time-tagged historical cities
+//   cities.json          time-tagged historical cities
 //
 // Usage: npm run build:data -- --src <historical-basemaps>/geojson --clio <cliopatria.geojson>
 // Both inputs are pinned; see scripts/fetch-sources.sh.
@@ -634,7 +634,7 @@ write('disputes.json', {
 })
 
 // cities: our own list, each looked up in reference works
-write('places.json', curation.places.toSorted((a, b) => a.f - b.f))
+write('cities.json', curation.places.toSorted((a, b) => a.f - b.f))
 
 // ---- report --------------------------------------------------------------
 const total = written.reduce((sum, [, size]) => sum + size, 0)
