@@ -58,7 +58,8 @@ test('the histomap loads, renders, and responds', async ({ page }) => {
 
   // search selects an entity and opens the info panel
   await page.fill('.search-box input', 'roman emp')
-  await page.locator('.search-results button').first().click()
+  // a screen reader presses the option itself, not what is written in it
+  await page.locator('.search-results [role=option]').first().dispatchEvent('click')
   await expect(page.locator('.info-panel h2')).toHaveText(/Rome|Roman/)
   await expect(page.locator('.info-panel')).toContainText('km²')
 
@@ -135,6 +136,15 @@ test('a link, a typed year and the keys each do one thing', async ({ page }) => 
   await expect(year).not.toHaveText('1400')
   expect(await top()).toBe(before)
 
+  // a link opened while it plays is where it stops
+  await page.goto('#y=1279&s=mongol-empire')
+  await expect(page.locator('.info-panel h2')).toHaveText('Mongol Empire')
+  await page.waitForTimeout(2500)
+  await expect(year).toHaveText('1279')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await page.goto('#y=1400')
+  await page.keyboard.press('Space')
+
   // opening the field stops it, and leaving the field as it was goes nowhere
   await page.getByRole('button', { name: 'Go to a year' }).click()
   const field = page.getByRole('textbox', { name: 'Go to year' })
@@ -193,6 +203,14 @@ test('a link, a typed year and the keys each do one thing', async ({ page }) => 
   await page.locator('.split-divider').focus()
   await page.keyboard.press('ArrowUp')
   await expect.poll(height).toBeLessThan(was)
+  // and in a low window never the other way
+  await page.locator('.split-divider').dblclick()
+  await page.setViewportSize({ width: 1280, height: 510 })
+  const low = await height()
+  await page.locator('.split-divider').focus()
+  await page.keyboard.press('ArrowUp')
+  await page.waitForTimeout(300)
+  expect(await height()).toBeLessThanOrEqual(low)
 })
 
 test('the arrow keys step the year and leave the map where it is', async ({ page }) => {
@@ -213,17 +231,43 @@ test('the arrow keys step the year and leave the map where it is', async ({ page
 })
 
 test('a border file that does not load is said, not covered up with the last one', async ({ page }) => {
-  await page.goto('')
-  await expect(page.locator('.nearby .past')).toBeVisible({ timeout: 20_000 })
-  await page.route('**/data/states/**', (route) => route.abort())
-  await page.locator('.search-box input').fill('AD 117')
-  await page.keyboard.press('Enter')
-  await expect(page.locator('.map-key')).toContainText('did not load', { timeout: 30_000 })
-  await page.unroute('**/data/states/**')
-  await page.keyboard.press('Escape')
-  await page.locator('.split-divider').focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.locator('.map-key')).not.toContainText('did not load', { timeout: 20_000 })
+  const missing = page.locator('.map-missing')
+  const note = async () => (await page.locator('.tooltip').allTextContents()).join()
+  for (const [width, height, state] of [[1560, 940, ''], [390, 844, '&s=rome'], [844, 390, '&s=rome']] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto('about:blank')
+    await page.goto(`#y=1700${state}`)
+    await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
+    await page.waitForTimeout(1500)
+    await expect(missing).toBeHidden()
+    // Madagascar's Merina Kingdom is only in the second source, and drawn hatched
+    const map = (await page.locator('.map-view').boundingBox())!
+    const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+    const [x, y] = [map.x + map.width * (0.5 + 47.2 / 360), map.y + map.height / 2 - (northing(-17.6) - northing(28)) * map.width]
+    if (!state) {
+      await page.mouse.move(x, y)
+      await expect.poll(note).toContain('Merina')
+    }
+    await page.route('**/data/states/**', (route) => route.abort())
+    await page.goto(`#y=117${state}`)
+    await expect(missing).toHaveText('The borders of this year did not load', { timeout: 30_000 })
+    // in sight, whatever else is open: nothing lies over any corner of it
+    const clear = await missing.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return [[r.left + 6, r.top + 6], [r.right - 6, r.top + 6], [r.left + 6, r.bottom - 6], [r.right - 6, r.bottom - 6]].every(([x, y]) => document.elementFromPoint(x, y) === el)
+    })
+    expect(clear, `covered at ${width}x${height}`).toBe(true)
+    if (!state) {
+      // the hatched states of 1700 went with the others
+      await page.mouse.move(x + 4, y)
+      await page.mouse.move(x, y)
+      await page.waitForTimeout(400)
+      expect(await note()).not.toContain('Merina')
+    }
+    await page.unroute('**/data/states/**')
+    await page.goto(`#y=200${state}`)
+    await expect(missing).toBeHidden({ timeout: 20_000 })
+  }
 })
 
 test('on a short phone the details keep clear of the search bar', async ({ page }) => {
@@ -317,6 +361,9 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   }
   await page.goto('#y=1949&s=china-modern')
   await expect(page.locator('.info-panel')).toContainText('Not on the map in 1949. Our source first shows it in 1950.')
+  // the second source draws this one long before the first, and the map with it
+  await page.goto('#y=1700&s=canada')
+  await expect(page.locator('.info-panel')).toContainText('Cliopatria first shows it in 1932, and historical-basemaps in 1815.')
 
   // a published figure keeps its own author and year
   await page.goto('#y=1270&e=mongol-empire')
@@ -331,7 +378,7 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   ] as const) {
     await page.fill('.search-box input', query)
     await expect(page.locator('.search-results .name').first()).toHaveText(name)
-    await page.locator('.search-results button').first().click()
+    await page.locator('.search-results [role=option]').first().click()
     await expect(page.locator('.info-panel h2')).toHaveText(heading)
   }
 })
@@ -377,6 +424,22 @@ test('on a phone, tapping an event shows its note', async ({ browser, baseURL })
   const box = (await page.locator('.event-mark[data-year="1863"]').first().boundingBox())!
   await page.touchscreen.tap(box.x, box.y + box.height / 2)
   await expect(page.locator('.tooltip')).toContainText(/and \d+ more$/)
+  // a city says what it is to the first tap, and opens its article with the next
+  await page.goto('about:blank')
+  await page.goto('#y=1700')
+  await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
+  await page.waitForTimeout(2500)
+  const view = (await page.locator('.map-view').boundingBox())!
+  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+  const world = 512 * 2 ** 1.4
+  const paris = [view.x + view.width / 2 + ((2.35 - 38) / 360) * world, view.y + view.height / 2 - (northing(48.86) - northing(25)) * world] as const
+  await page.touchscreen.tap(...paris)
+  await expect(page.locator('.tooltip')).toHaveText(/^Parisinhabited from .* · tap again for Wikipedia$/)
+  expect(context.pages()).toHaveLength(1)
+  await page.waitForTimeout(700) // two quick taps zoom in
+  const article = context.waitForEvent('page')
+  await page.touchscreen.tap(...paris)
+  await (await article).close()
   // after a tap on a battle on the map, the browser reports the pointer leaving
   // the map as the ribbon is tapped: that must not close the ribbon's note
   await page.goto('about:blank')

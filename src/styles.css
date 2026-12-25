@@ -41,7 +41,7 @@
   --sheet: 0px;
   --details-width: 380px;
   /* tall enough to read as a chart, but always less than the map */
-  --timeline: clamp(min(300px, 62vh), 40vh, 470px);
+  --timeline: clamp(210px, min(100dvh - 290px, max(300px, 40dvh)), 470px);
 
   font-family: 'Instrument Sans', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -333,7 +333,7 @@ a:hover {
 .header {
   --row: 40px;
 }
-.search-results button,
+.search-results li,
 .menu-item {
   display: flex;
   align-items: center;
@@ -351,11 +351,11 @@ a:hover {
     --row: 46px;
   }
 }
-.search-results button:hover,
+.search-results li:hover,
 .menu-item:hover {
   background: var(--tint);
 }
-.search-results [aria-selected='true'] button {
+.search-results [aria-selected='true'] {
   background: var(--tint); /* what Enter chooses */
 }
 .search-results .name {
@@ -511,6 +511,25 @@ a:hover {
   background: repeating-linear-gradient(135deg, rgb(20 24 29 / 0.5) 0 1px, transparent 1px 4.4px), #dcd6cc;
 }
 /* what happened around the year */
+.map-missing {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 7px 14px;
+  transform: translateX(-50%);
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: var(--lift);
+  font-size: 14px;
+  font-weight: 550;
+}
+.map-missing:empty {
+  display: none;
+}
 .nearby {
   display: grid;
   align-content: start;
@@ -1375,6 +1394,12 @@ a:hover {
   .nearby {
     display: none;
   }
+  /* between the year and the details, and over them where there is no room for both */
+  .map-missing {
+    left: 150px;
+    z-index: 11;
+    transform: none;
+  }
   .year-label,
   .year-box {
     font-size: 48px;
@@ -1395,7 +1420,7 @@ a:hover {
 @media (max-width: 700px) {
   .year-label,
   .year-box {
-    font-size: clamp(60px, 19vw, 92px);
+    font-size: clamp(44px, min(19vw, 14vh), 92px);
   }
   .year-readout {
     bottom: calc(var(--sheet) + 30px);

@@ -60,8 +60,13 @@ interface HistomapState {
   setHoveredEvents: (events: HistoricalEvent[]) => void
   /** show events after a tap, for a few seconds or until the next one: touch screens never hover */
   noteEvents: (events: HistoricalEvent[]) => void
+  /** the same for a city */
+  noteCity: (city: NonNullable<HistomapState['hoveredCity']>) => void
   setFocusOn: (on: boolean) => void
 }
+
+/** a finger never hovers: what it taps would otherwise keep a note over the details it opens */
+export const fingers = () => window.matchMedia('(hover: none)').matches
 
 const NONE: HistoricalEvent[] = []
 /** how long a tapped event's note stays up, ms */
@@ -133,6 +138,10 @@ export const useStore = create<HistomapState>((set, get) => ({
     clearTimeout(noteTimer)
     set({ hoveredEvents: events, tapped: true })
     noteTimer = setTimeout(() => get().tapped && get().setHoveredEvents([]), NOTE_MS)
+  },
+  noteCity: (city) => {
+    set({ hoveredCity: city })
+    setTimeout(() => get().hoveredCity === city && set({ hoveredCity: null }), NOTE_MS)
   },
   setFocusOn: (focusOn) => set({ focusOn }),
 }))

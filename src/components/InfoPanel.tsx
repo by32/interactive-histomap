@@ -137,10 +137,15 @@ function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes |
   if (!gap) {
     const [, , empire, partly] = disputes?.inside?.[id]?.find(([from, to]) => from <= year && year <= to) ?? []
     if (empire) return `Not recorded separately in ${formatYear(year)}. ${partly ? 'Most of its' : 'Its'} land is counted under ${nameOf(entities, empire)}.`
-    const spans = entities[id].spans
-    return spans?.length && year < spans[0][0]
-      ? `Not on the map in ${formatYear(year)}. Our source first shows it in ${formatYear(spans[0][0])}.`
-      : `Not on the map in ${formatYear(year)}.`
+    const { spans, maps } = entities[id]
+    const first = spans?.[0]?.[0] ?? Infinity
+    // the second source may draw it before the first records it
+    const drawn = maps?.find((y) => y > year && y < first)
+    const missing = `Not on the map in ${formatYear(year)}.`
+    if (first === Infinity || year >= first) return missing
+    return drawn === undefined
+      ? `${missing} Our source first shows it in ${formatYear(first)}.`
+      : `${missing} Cliopatria first shows it in ${formatYear(first)}, and historical-basemaps in ${formatYear(drawn)}.`
   }
   const [from, to, held, why] = gap
   const by = held.findLast(([date]) => date <= year)?.[1] ?? 'none'

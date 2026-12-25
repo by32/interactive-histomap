@@ -35,7 +35,10 @@ export function initUrlState(hash = location.hash): void {
 export function syncUrlState(): () => void {
   let timer: number | undefined
   // our own updates do not count as a change of address, but one still waiting can replace the new address before this runs
-  const follow = (e: HashChangeEvent) => initUrlState(new URL(e.newURL).hash)
+  const follow = (e: HashChangeEvent) => {
+    useStore.getState().setPlaying(false)
+    initUrlState(new URL(e.newURL).hash)
+  }
   window.addEventListener('hashchange', follow)
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.year === prev.year && state.selectedId === prev.selectedId) return
