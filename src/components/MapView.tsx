@@ -16,6 +16,7 @@ import { dataUrl, loadLand, loadPeoples, loadStates, prefetchAround, type People
 import { hatchTile } from '../lib/canvas'
 import { colourOf, deep, INK, LAND, quiet, SHORE, WATER } from '../lib/colour'
 import { BEYOND, isClear, middleOf, placeMapNames, type Box, type Lands, type MapName, type Screen, type Shape } from '../lib/mapNames'
+import { openEvent } from '../lib/openEvent'
 import { inRing, inShape, openSpot } from '../lib/shapes'
 import { inSpans, peoplesYear, recordSpan } from '../lib/time'
 import type { HistoricalEvent, Timeline } from '../types'
@@ -200,7 +201,7 @@ const clearOfPanels = (map: MapLibreMap) => {
 /** the parts of the map something floats over */
 const coveredParts = (map: MapLibreMap): Box[] => {
   const at = map.getContainer().getBoundingClientRect()
-  return [...document.querySelectorAll('.header, .year-readout, .year-label .icon, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib')].flatMap((el): Box[] => {
+  return [...document.querySelectorAll('.header, .year-readout, .info-panel, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib')].flatMap((el): Box[] => {
     const r = el.getBoundingClientRect()
     // on a low phone the details take the year's place
     if (!r.width || getComputedStyle(el).visibility === 'hidden') return []
@@ -315,6 +316,14 @@ export default function MapView() {
         source: 'peoples',
         filter: ['==', ['get', 'k'], 's'],
         paint: { 'fill-pattern': 'hatch' },
+      })
+      // most of them share one colour, so only a line tells neighbours apart
+      map.addLayer({
+        id: 'basemap-outline',
+        type: 'line',
+        source: 'peoples',
+        filter: ['==', ['get', 'k'], 's'],
+        paint: { 'line-color': ink(0.4), 'line-width': 0.7 },
       })
       // the source's coast is only good to about 8 km: let colours run that far
       // under the sea so no sliver of bare land shows along the shore
@@ -510,9 +519,7 @@ export default function MapView() {
         const battleHits = map.queryRenderedFeatures(e.point, { layers: ['battles-icon'] })
         const battle = battleHits[0]?.properties as HistoricalEvent | undefined
         if (battle) {
-          if (battle.e) useStore.getState().setSelected(battle.e)
-          // a battle with a walkthrough opens it alongside
-          if (battle.w) window.open(`${import.meta.env.BASE_URL}${battle.w}`, '_blank', 'noreferrer')
+          openEvent(battle)
           // no hover on touch devices: show the note briefly on tap
           if (window.matchMedia('(hover: none)').matches)
             useStore.getState().noteEvents(battleHits.map((f) => f.properties as HistoricalEvent))

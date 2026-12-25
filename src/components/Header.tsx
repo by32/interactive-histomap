@@ -46,7 +46,7 @@ function MenuItems({ close }: { close: () => void }) {
       </a>
       <button
         className="menu-item"
-        title="Download the full ribbon as a printable wall chart"
+        title="Download the whole timeline as a printable wall chart"
         onClick={() => {
           const { timeline, entities } = useStore.getState()
           if (timeline && entities) void downloadPoster(timeline, entities)

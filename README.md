@@ -172,6 +172,7 @@ To regenerate it:
 scripts/fetch-sources.sh .cache/sources     # both sources, pinned and checked; prints the next command
 npm run build:data -- --src .cache/sources/historical-basemaps/geojson --clio .cache/sources/cliopatria.geojson
 node --experimental-strip-types scripts/errata.mjs    # rewrite the tables in ERRATA.md
+npm run build:shades                        # give new or moved states a shade unlike their neighbours'
 npm run test:film                           # includes tests/data.unit.ts
 ```
 
