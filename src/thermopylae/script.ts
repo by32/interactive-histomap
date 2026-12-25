@@ -169,6 +169,9 @@ export const LAST_STAND: Record<string, Placement> = {
   immortals: { kind: 'ring', x: 350, z: -125, rMin: 62, rMax: 185, startAngle: -Math.PI * .48, endAngle: Math.PI * .48 },
 }
 
+/** How far from straight down the visitor's camera may tilt. A step that asks for more is thrown into the air to obey it. */
+export const MOST_TILT = Math.PI * 0.49
+
 export const STAGES: Stage[] = [
   {
     id: 'overview',
@@ -334,7 +337,7 @@ export const STAGES: Stage[] = [
     title: '“Go, tell the Spartans”',
     text:
       'The pass is open. The fleet withdraws from Artemisium; Athens is evacuated and burned; the war is decided at Salamis that September and at Plataea the following summer. On this mound the Amphictyons later set up Simonides’ epitaph: <em>Stranger, tell the Spartans that here we lie, obedient to their words.</em> In 1939 Spyridon Marinatos found Persian bronze arrowheads scattered over Kolonos — the spot where the missiles fell.',
-    camera: { pos: [400, -150, 22], target: [-1700, -900, 60] },
+    camera: { pos: [432, -103, 20], target: [345, -108, 2] },
     light: 'dusk',
     moment: 180,
     units: {

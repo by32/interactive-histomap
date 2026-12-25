@@ -33,9 +33,10 @@ import { terrainFingerprint, stageFingerprint, filmFingerprint } from '../../src
 import { UNIT_KEYS, LIGHT_KEYS, FILM_CHAPTERS } from '../../src/thermopylae/film.ts'
 import { FilmCamera } from '../../src/thermopylae/film-camera.ts'
 import { BattleEffects } from '../../src/thermopylae/battle.ts'
+import { shadeTops, sunAt } from '../../src/thermopylae/mountain-shade.ts'
 import { Air, puffSheet, PUFF_SHEET, PUFF_STRIDE, FLAME_STRIDE } from '../../src/thermopylae/effects.ts'
 import { cloudMap, CLOUD_SIZE, CLOUD_DRIFT } from '../../src/thermopylae/clouds.ts'
-import { GROUND_LAYERS, TILE_FADE, STEEP, WET, RUN, SHALLOWS } from '../../src/thermopylae/ground.ts'
+import { GROUND_LAYERS, TILE_FADE, STEEP, WET, RUN, SHALLOWS, SPRING_HOLLOW } from '../../src/thermopylae/ground.ts'
 import { FOLIAGE, STRAW } from '../../src/thermopylae/scenery.ts'
 import { waveTile, WAVE_TILE } from '../../src/thermopylae/atmosphere.ts'
 import { FILM_DURATION, interval, smoothstep } from '../../src/thermopylae/timeline.ts'
@@ -203,9 +204,20 @@ function armyState(armies: Armies, out: Float32Array, offset = 0) {
 
 /* ---------- what hangs in the air, arrows and flames, for one moment ---------- */
 interface AirState { puffs: Float32Array; flames: Float32Array; arrows: Float32Array }
-function airState(air: Air, effects: BattleEffects): AirState {
+/** each puff's own numbers, and how much of the sun the mountain leaves it */
+const LIT_PUFF = PUFF_STRIDE + 1
+let shadeFor = '', shadeOver: ReturnType<typeof shadeTops> = new Float32Array(0)
+function airState(air: Air, effects: BattleEffects, sun: THREE.Vector3): AirState {
+  const key = sun.toArray().map((v) => v.toFixed(4)).join()
+  if (key !== shadeFor) { shadeOver = shadeTops(sun); shadeFor = key }
+  const puffs = new Float32Array(air.puffCount * LIT_PUFF)
+  for (let i = 0; i < air.puffCount; i++) {
+    const row = air.puffs.subarray(i * PUFF_STRIDE, (i + 1) * PUFF_STRIDE)
+    puffs.set(row, i * LIT_PUFF)
+    puffs[i * LIT_PUFF + PUFF_STRIDE] = sunAt(shadeOver, row[0], row[1], row[2])
+  }
   return {
-    puffs: air.puffs.slice(0, air.puffCount * PUFF_STRIDE),
+    puffs,
     flames: air.flames.slice(0, air.flameCount * FLAME_STRIDE),
     arrows: (effects.arrows.instanceMatrix.array as Float32Array).slice(0, effects.arrows.count * 16),
   }
@@ -378,7 +390,7 @@ scene.skirt = skirt()
 // the scans' scale and the maps the page draws itself, so Blender draws the same
 const sheet = puffSheet(), clouds = cloudMap()
 scene.look = {
-  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP, wet: WET, run: RUN, shallows: SHALLOWS,
+  ground: GROUND_LAYERS, tileFade: TILE_FADE, steep: STEEP, wet: WET, run: RUN, shallows: SHALLOWS, springHollow: SPRING_HOLLOW,
   puffs: { size: PUFF_SHEET, data: write('puffs.f32', Float32Array.from(sheet, (v) => v / 255)) },
   foliage: FOLIAGE, straw: STRAW,
   waves: { size: WAVE_TILE, data: write('waves.f32', Float32Array.from(waveTile(), (v) => v / 255)) },
@@ -422,7 +434,7 @@ scene.stages = STAGES.map((stage, i) => {
   eye.fromArray(resolve(stage.camera.pos)); target3.fromArray(resolve(stage.camera.target))
   effects.sample((stage.moment ?? 0) + STILL_T, stage.moment !== undefined, eye)
   air.sample({ time: STILL_T, film: false, scene: stage.id, eye, target: target3, fires: LIGHTS[stage.light].fires, pixel: pixelOf(STILL_ROWS) })
-  const { puffs, flames, arrows } = airState(air, effects)
+  const { puffs, flames, arrows } = airState(air, effects, LIGHTS[stage.light].sunDir)
   const state = new Float32Array(TOTAL_FIGURES * ARMY_STRIDE)
   armyState(armies, state)
   const id = `${String(i + 1).padStart(2, '0')}-${stage.id}`
@@ -466,7 +478,7 @@ if (range) {
   const lightNow = clonePreset(LIGHTS.day)
   const army = new Float32Array(count * TOTAL_FIGURES * ARMY_STRIDE)
   const cams = new Float32Array(count * 6)
-  const reels = { puffs: new Reel(PUFF_STRIDE), flames: new Reel(FLAME_STRIDE), arrows: new Reel(16) }
+  const reels = { puffs: new Reel(LIT_PUFF), flames: new Reel(FLAME_STRIDE), arrows: new Reel(16) }
   const perFrame: unknown[] = []
   // the grass of each chapter the range touches: the same tufts whichever shard renders it
   const grass = FILM_CHAPTERS.flatMap((c, i) => {
@@ -490,7 +502,7 @@ if (range) {
     const light = interval(LIGHT_KEYS, t)
     filmLight(t, lightNow)
     air.sample({ time: t, film: true, scene: '', eye, target: target3, fires: lightNow.fires, pixel: pixelOf(FILM_ROWS) })
-    const state = airState(air, effects)
+    const state = airState(air, effects, lightNow.sunDir)
     reels.puffs.add(state.puffs); reels.flames.add(state.flames); reels.arrows.add(state.arrows)
     perFrame.push({
       frame: f,

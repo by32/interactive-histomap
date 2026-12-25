@@ -651,9 +651,18 @@ def persian(b, group, detail, immortal=False):
         fig.add(_folds(b.skirt(0.99, hem, tunic, pad=0.04, flare=0.075, rings=5 if detail else 3, segments=segments, metal=-1, sway=0.74, grip=2.4), segments, 0.04))
         # the legs end out of sight under the tunic: a thigh would come through it at the lunge
         fig.add(cut_shell(b, np.where(legs, np.minimum(y - 0.07, hem + 0.13 - y), -1.0), 0.017, trousers, metal=-2))
-        # a soft felt tiara in the formation's colour, with flaps beside the chin and over the neck
-        peak = np.stack([np.zeros_like(y), np.maximum(y - 1.68, 0) * 1.2, -np.maximum(y - 1.68, 0) * 0.4], axis=1)
-        fig.add(cut_shell(b, np.where(~arms & (y > 1.44), np.minimum(y - 1.462 + 0.02 * smooth(HEAD_Z, HEAD_Z - 0.06, z), -opening), -1.0), 0.02, accent * 0.45, grow=peak + _over_ears(b, 0.02)), worth=1.4)  # felt, dyed well deeper than skin
+        # A soft felt tiara with flaps beside the chin and over the neck, bound round the brow in the
+        # formation's colour. The crown swells over the binding and slumps back: drawn close to the
+        # skull, in one plain colour, it passed for a bald head.
+        brow = 1.674 + 0.2 * (z - HEAD_Z)
+        above = np.maximum(y - brow, 0)
+        swell = 0.017 * smooth(0.0, 0.03, above) * smooth(0.1, 0.05, above) / np.maximum(np.hypot(x, z - HEAD_Z), 0.03)
+        crown = np.stack([x * swell, above * 0.85, (z - HEAD_Z) * swell - above * 0.7], axis=1)
+        smoothed = _over_ears(b, 0.02)
+        # thinner toward its lower edge, to end in under the collar and not through it
+        thick = 0.02 - 0.012 * smooth(1.54, 1.49, y)
+        fig.add(cut_shell(b, np.where(~arms & (y > 1.44), np.minimum(y - 1.462 + 0.02 * smooth(HEAD_Z, HEAD_Z - 0.06, z), -opening), -1.0), thick, accent * 0.26, grow=crown + smoothed), worth=1.4)  # felt, dyed well deeper than skin
+        fig.add(cut_shell(b, np.where(head, 0.015 - np.abs(y - brow), -1.0), 0.026, accent * 0.8, grow=smoothed), worth=4 if detail else 1.4)
     fig.add(_beard(b, detail, 0.011, BEARD, SKIN_PERSIAN))
     if detail:
         fig.add(b.skirt(1.005, 0.965, LEATHER, pad=0.045, flare=0.0, rings=2, segments=20))  # belt

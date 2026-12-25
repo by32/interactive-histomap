@@ -152,7 +152,7 @@ export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x
         vec3 n = normalize(mix(waterNormal, vec3(0.0, 1.0, 0.0), far * .7));
         float edge = .02 + .98 * pow(1.0 - max(0.0, dot(-look, n)), 5.0);
         // rough water never turns quite edge-on
-        edge = min(edge, mix(.75, .5, far)) * (1.0 - waterFoam) * (1.0 - .6 * skin);
+        edge = min(edge, mix(.75, .5, far)) * (1.0 - waterFoam) * (1.0 - skin);
         vec3 up = reflect(look, n);
         vec3 sky = mix(mix(skyFog, skyBottom, smoothstep(0.0, .1, up.y)), skyTop, clamp(pow(max(up.y, 0.0), .5) * 1.12, 0.0, 1.0));
         // the sun on the waves rolls off softly: cut flat, its sparkle ran together into white blots

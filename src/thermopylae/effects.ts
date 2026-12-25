@@ -9,6 +9,7 @@ import { SPRINGS } from './scene'
 import type { LightPreset } from './scene'
 import type { Armies } from './units'
 import { paintFirelight } from './firelight'
+import { SHADE, GLSL_SHADE } from './mountain-shade'
 
 /**
  * What hangs in the air: dust off marching and fighting feet, smoke from the
@@ -134,7 +135,7 @@ export class Air {
       const fade = Math.min(1, u * 7) * Math.pow(1 - u, 1.4)
       // the mountain path is leaf mould and rock: little rises from it
       const dry = this.a.y > 60 ? 0.3 : 1
-      this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.1 + size * 0.15 + 0.35 * u, z, size, 0.17 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
+      this.puff(x, Math.max(this.a.y, drawnHeight(x, z)) + 0.1 + size * 0.15 + 0.35 * u, z, size, 0.16 * stir * dry * fade, hash(pick * 19) * 6.28 + u * (spread > 0 ? 0.7 : -0.7), DUST, pick)
     }
 
     /* steam off the hot springs */
@@ -257,12 +258,12 @@ export class Effects {
     this.puffBuffer = instanced(puffs, 'place', this.air.puffs, PUFF_STRIDE, 4, 0)
     instanced(puffs, 'look', this.air.puffs, PUFF_STRIDE, 4, 4, this.puffBuffer)
     this.puffMesh = new THREE.Mesh(puffs, new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, lit: { value: new THREE.Color() }, shade: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, ...fog },
+      uniforms: { map: { value: map }, lit: { value: new THREE.Color() }, shade: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, ...SHADE, ...fog },
       transparent: true, depthWrite: false, fog: true,
       vertexShader: `
         attribute vec4 place, look;
-        varying vec2 vUv, vAt; varying float vOpacity, vKind; varying vec3 vRay;
-        #include <fog_pars_vertex>
+        varying vec2 vUv, vAt; varying float vOpacity, vKind, vSun; varying vec3 vRay;
+        #include <fog_pars_vertex>${GLSL_SHADE}
         void main() {
           float c = cos(look.y), s = sin(look.y);
           vec2 q = mat2(c, s, -s, c) * position.xy;
@@ -273,6 +274,7 @@ export class Effects {
           mvPosition.xyz += normalize(-mvPosition.xyz) * place.w * .35;
           mvPosition.xy += q * place.w;
           vRay = place.xyz - cameraPosition;
+          vSun = sunAt(place.xyz);
           float cell = floor(look.w * 3.999);
           vUv = (uv * .96 + .02 + vec2(mod(cell, 2.0), floor(cell / 2.0))) * .5;
           vAt = position.xy * 2.0;
@@ -283,7 +285,7 @@ export class Effects {
         }`,
       fragmentShader: `
         uniform sampler2D map; uniform vec3 lit, shade, sunDir;
-        varying vec2 vUv, vAt; varying float vOpacity, vKind; varying vec3 vRay;
+        varying vec2 vUv, vAt; varying float vOpacity, vKind, vSun; varying vec3 vRay;
         #include <common>
         #include <fog_pars_fragment>
         void main() {
@@ -294,7 +296,7 @@ export class Effects {
           // brighter toward the light, and glowing when the sun is behind it
           float up = .5 + .5 * dot(normalize(vec3(vAt, .6)), normalize((viewMatrix * vec4(sunDir, 0.0)).xyz));
           float through = pow(max(0.0, dot(normalize(vRay), sunDir)), 5.0) * (1.0 - d);
-          gl_FragColor = vec4(body * (shade + lit * (up * .75 + through * 1.4)), min(a, .92));
+          gl_FragColor = vec4(body * (shade + lit * vSun * (up * .75 + through * 1.4)), min(a, .92));
           #include <fog_fragment>
         }`,
     }))

@@ -79,12 +79,14 @@ export const SEA_TIME = { value: 0 }
 export const WET = [0.2, 0.46] as const
 export const RUN = [0.11, 0.075] as const
 /** the sea's colour where it thins to nothing (atmosphere.ts) */
-export const SHALLOWS = [0.25, 0.22, 0.15] as const
+export const SHALLOWS = [0.24, 0.225, 0.165] as const
+/** The hollow round the hot springs lies as low as the beach, and the sea never comes there: its middle and reach, metres */
+export const SPRING_HOLLOW = [-202, -182, 59] as const
 /** The strip the sea wets. `gritty` is the scan's own light and dark there, which frays every edge. */
 const GLSL_SHORE = `
   float shoreWet = 0.0;
   void shore(inout vec3 colour, vec3 P, float gritty) {
-    if (P.y > .8) return;
+    if (P.y > .8 || distance(P.xz, vec2(${f(SPRING_HOLLOW[0])}, ${f(SPRING_HOLLOW[1])})) < ${f(SPRING_HOLLOW[2])}) return;
     float wander = sin(P.x * .11 + 2.1 * sin(P.x * .043));
     float tide = P.y - .035 * wander - .05 * gritty;
     float run = ${f(RUN[0])} + ${f(RUN[1])} * sin(waterTime * .62 + P.x * .06 + 1.7 * wander);
@@ -222,7 +224,7 @@ export function groundMaterial() {
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vGround);\n#include <opaque_fragment>')
     inMountainShade(shader, 'vGround')
   }
-  material.customProgramCacheKey = () => 'scanned-ground-v9'
+  material.customProgramCacheKey = () => 'scanned-ground-v10'
   return material
 }
 
