@@ -12,6 +12,8 @@
  */
 
 export const EXTENT = { xMin: -3600, xMax: 3000, zMin: -4700, zMax: 2000 }
+/** how far out the land goes on beyond the map, drawn coarsely, metres */
+export const COUNTRY_REACH = 12000
 
 /** half-width of the gentle ramp between land and water, metres */
 export const BEACH = 25
@@ -290,6 +292,9 @@ export function modernHeightAt(x: number, z: number): number {
 
 /** the Spercheios channel across the plain, west to its mouth (x, z) */
 export const SPERCHEIOS_XZ: [number, number][] = [
+  [-15000, -700],
+  [-9500, -1050],
+  [-6000, -850],
   [-3600, -1150],
   [-3200, -1500],
   [-2850, -1950],
@@ -303,17 +308,21 @@ export const SPERCHEIOS_XZ: [number, number][] = [
 /** the old national road along the foot of the hills, past the monument */
 export const OLD_ROAD_XZ: [number, number][] = (() => {
   const pts: [number, number][] = []
-  for (let x = EXTENT.xMin; x <= EXTENT.xMax; x += 100) pts.push([x, shoreline(x) - 130 - 60 * gauss(x, 300, 500)])
+  for (let x = -15000; x <= 15000; x += 100) pts.push([x, shoreline(x) - 130 - 60 * gauss(x, 300, 500)])
   return pts
 })()
 
 /** the A1 motorway, straight across the plain */
 export const MOTORWAY_XZ: [number, number][] = [
+  [-15000, -1600],
+  [-7000, -1450],
   [-3600, -1250],
   [-2000, -1450],
   [0, -1650],
   [1500, -1750],
   [3000, -1900],
+  [7500, -2150],
+  [15000, -2300],
 ]
 
 /** the 1955 Leonidas monument, beside the old road opposite Kolonos */
