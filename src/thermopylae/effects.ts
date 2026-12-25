@@ -27,7 +27,8 @@ export const FLAME_STRIDE = 5
 const DUST_SLOTS = 460
 /** puffs of dust this near each other lie over the same men, metres; and the most opacity they may add up to */
 const DUST_ROOM = 4, DUST_MOST = 0.25
-const MAX_PUFFS = 1500
+// (the thickest of the camp with all the dust and steam there can be comes to some 2,010)
+const MAX_PUFFS = 2048
 /** a camp fire's smoke: how many puffs near by, how far off it can still be made out (m), and the cosine of the widest angle off the camera's line a picture can hold */
 const COLUMN = 8, SMOKE_REACH = 1500, SMOKE_CONE = 0.5
 const MAX_FLAMES = 1100
@@ -66,6 +67,8 @@ export class Air {
   readonly flames = new Float32Array(MAX_FLAMES * FLAME_STRIDE)
   puffCount = 0
   flameCount = 0
+  /** puffs there was still room for once every camp fire had its smoke; below nothing, some went without */
+  spare = 0
   private stirring: Candidate[] = []
   private known = ''
   private camera = new FilmCamera()
@@ -170,6 +173,7 @@ export class Air {
     // Should there ever be too many, the farthest do without: `most` is where they begin.
     let room = MAX_PUFFS - this.puffCount, most = SMOKE_REACH
     for (const [, d] of smoking) if ((room -= d < 300 ? COLUMN : COLUMN / 2) < 0) { most = d; break }
+    this.spare = room
     for (const [f, d] of smoking) {
       if (d >= most) break
       // a far column is half as many puffs, broader; it thins away towards the end of its reach

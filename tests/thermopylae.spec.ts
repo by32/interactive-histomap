@@ -29,6 +29,8 @@ test('the Thermopylae page opens on the film and returns to the walkthrough', as
   // with no hash the film starts
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'film')
   await expect(page.locator('#cinema')).toBeVisible()
+  // and, once its men and tents are there, moves
+  await expect.poll(async () => Number(await page.locator('#film-scrub').inputValue()), { timeout: 60_000 }).toBeGreaterThan(0)
   // chapters step forward and back from the transport
   await page.getByRole('button', { name: 'Next chapter' }).click()
   await expect(page.locator('#film-number')).toHaveText('02 / 17')
@@ -38,6 +40,31 @@ test('the Thermopylae page opens on the film and returns to the walkthrough', as
   await expect(page.locator('body')).not.toHaveAttribute('data-mode', 'film')
   await expect(page.locator('#panel')).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('the film waits for the camps, but not for ever', async ({ page }) => {
+  test.setTimeout(120_000)
+  // the camp models never come
+  await page.route(/gear\.glb/, () => {})
+  // when the film first moved, by the page's own clock, and what its clock face said before that
+  await page.addInitScript(() => {
+    const w = window as unknown as { moved: number; said: string[] }
+    w.moved = 0
+    w.said = []
+    setInterval(() => {
+      const scrub = document.querySelector<HTMLInputElement>('#film-scrub'), face = document.querySelector('#film-time')?.textContent
+      if (!scrub || w.moved) return
+      if (Number(scrub.value) > 0) w.moved = performance.now()
+      else if (face && !w.said.includes(face)) w.said.push(face)
+    }, 50)
+  })
+  await page.goto('thermopylae.html')
+  await page.waitForFunction(() => (window as unknown as { moved: number }).moved > 0, null, { timeout: 90_000 })
+  const { moved, said } = await page.evaluate(() => { const { moved, said } = window as unknown as { moved: number; said: string[] }; return { moved, said } })
+  expect(moved).toBeGreaterThan(8000)
+  expect(said).toContain('Loading…')
+  await expect(page.locator('body')).toHaveAttribute('data-soldiers', 'blender', { timeout: 60_000 })
+  await expect(page.locator('body')).toHaveAttribute('data-scenery', 'loading')
 })
 
 test('the walkthrough steps through its scenes', async ({ page }) => {

@@ -56,12 +56,16 @@ def main(argv):
     # frames left by a render of another battle must not be taken for this one's
     of = dict(film=data["film"]["fingerprint"], width=width, height=height)
     note = os.path.join(out, "render.json")
-    if any(name.endswith(".png") for name in os.listdir(out)):
-        old = json.load(open(note)) if os.path.exists(note) else None
-        if old != of:
+    try:
+        with open(note) as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        old = None
+    if old != of:
+        if any(name.endswith(".png") for name in os.listdir(out)):
             raise SystemExit(f"{out} holds frames of another render ({old or 'of what, it does not say'}): clear it, or give another --out")
-    with open(note, "w") as f:
-        json.dump(of, f)
+        with open(note, "w") as f:
+            json.dump(of, f)
     todo = [f for f in range(first, last + 1) if not os.path.exists(os.path.join(out, f"{f:05d}.png"))]
     if not todo:
         print("  all frames already rendered")

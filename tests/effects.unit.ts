@@ -30,7 +30,14 @@ function set() {
       flames: Array.from(air.flames.subarray(0, air.flameCount * FLAME_STRIDE)),
     }
   }
-  return { armies, air, film, eye, target }
+  /** the film's moment, but seen by a visitor who has walked round it by `turn` */
+  const from = (time: number, turn: number) => {
+    film(time)
+    const x = eye.x - target.x, z = eye.z - target.z
+    eye.set(target.x + x * Math.cos(turn) - z * Math.sin(turn), eye.y, target.z + x * Math.sin(turn) + z * Math.cos(turn))
+    air.sample({ time, film: true, scene: '', eye, target, fires: light.fires, pixel: PIXEL })
+  }
+  return { armies, air, film, from, eye, target }
 }
 
 const MOMENTS = [at('medes', 10), at('night', 6), at('ridge', 8), at('advance', 6), at('aftermath', 2.8)]
@@ -56,9 +63,9 @@ test('dust never gathers so thick that a man fades into it', () => {
 })
 
 for (const id of ['camp', 'gates', 'shore', 'aftermath'] as const) test(`no smoke or flame of a camp comes or goes at a stroke while it is in the picture: ${id}`, () => {
-  const { film, eye, target } = set()
+  const { film, air, eye, target } = set()
   const lens = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 1, 20000), spot = new THREE.Vector3()
-  let before: Map<string, number[]> | null = null, smoke = 0, most = 0
+  let before: Map<string, number[]> | null = null, smoke = 0, spare = Infinity
   const gone: string[] = []
   for (let t = at(id); t < ending(id); t += 1 / 24) {
     const { puffs, flames } = film(t), now = new Map<string, number[]>()
@@ -69,13 +76,23 @@ for (const id of ['camp', 'gates', 'shore', 'aftermath'] as const) test(`no smok
     const shown = (p: number[]) => { spot.set(p[0], p[1], p[2]).project(lens); return Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 && spot.z < 1 }
     if (before) for (const [from, to] of [[before, now], [now, before]]) for (const [key, p] of from) if (p[3] > 0.05 && shown(p) && !to.has(key)) gone.push(`${key} at ${t.toFixed(2)} s`)
     smoke = Math.max(smoke, [...now].filter(([key, p]) => key.startsWith('smoke') && shown(p)).length)
-    most = Math.max(most, puffs.length / PUFF_STRIDE)
+    spare = Math.min(spare, air.spare)
     before = now
   }
   expect(gone).toEqual([])
   if (id === 'camp') expect(smoke).toBeGreaterThan(250)
   // there is room for them all, so none is left out for want of it
-  expect(most).toBeLessThan(1500)
+  expect(spare).toBeGreaterThanOrEqual(0)
+})
+
+test('no fire of the camp goes without its smoke, wherever a visitor turns the camera', () => {
+  const { air, from } = set()
+  let spare = Infinity
+  for (let t = 1; t < 12; t += 2) for (let turn = 0; turn < 360; turn += 6) {
+    from(at('camp', t), turn * Math.PI / 180)
+    spare = Math.min(spare, air.spare)
+  }
+  expect(spare).toBeGreaterThanOrEqual(0)
 })
 
 test('a step and a chapter of one name do not share their dust', () => {

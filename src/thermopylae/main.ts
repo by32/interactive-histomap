@@ -143,11 +143,11 @@ let campsCome: Promise<void> = Promise.resolve()
 if (gpu) {
   gear.oneByOne = !gpu.extensions.has('WEBGL_multi_draw')
   // the camps first: the film opens among their tents
-  campsCome = gear.load()
+  const camps = gear.load()
     // a dropped connection gets a second chance
     .catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => gear.load()))
-    .catch((err) => { console.warn('the camps are unavailable', err) })
-  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small), campsCome])
+  campsCome = camps.catch((err) => { console.warn('the camps are unavailable', err) })
+  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small), camps])
     .then(() => { document.body.dataset.scenery = 'ready' })
     .catch((err) => {
       console.warn('scanned scenery unavailable', err)
@@ -183,7 +183,8 @@ const menCome = fetchSoldiers()
   .finally(() => { armies.root.visible = true })
 /** the film waits at its first moment until the men and their tents are there, though never longer than this, s */
 const LONGEST_WAIT = 8
-let castReady = false
+// (the relief atlas draws the men as marks, and needs neither)
+let castReady = !gpu
 Promise.race([Promise.all([menCome, campsCome]), new Promise((r) => setTimeout(r, LONGEST_WAIT * 1000))]).then(() => { castReady = true })
 const battleEffects = new BattleEffects()
 scene.add(battleEffects.root)
@@ -576,6 +577,7 @@ function updateFilmControls() {
   follow.classList.toggle('on', followCamera)
   follow.setAttribute('aria-pressed', String(followCamera))
   document.body.dataset.playing = String(film.playing)
+  if (film.playing && !castReady && film.time === 0) $('#film-time').textContent = 'Loading…'
 }
 
 function renderFilm(force = false) {
