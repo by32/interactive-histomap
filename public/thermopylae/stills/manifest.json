@@ -3,7 +3,7 @@
  "height": 810,
  "stages": {
   "overview": {
-   "fingerprint": "2670056d",
+   "fingerprint": "cebcdc37",
    "avif": {
     "960": "01-overview-960.avif",
     "1920": "01-overview-1920.avif"
@@ -13,7 +13,7 @@
    }
   },
   "trachis": {
-   "fingerprint": "f3b7fb92",
+   "fingerprint": "d0ca1eec",
    "avif": {
     "960": "02-trachis-960.avif",
     "1920": "02-trachis-1920.avif"
@@ -23,7 +23,7 @@
    }
   },
   "wall": {
-   "fingerprint": "9673068b",
+   "fingerprint": "0c4b6fa5",
    "avif": {
     "960": "03-wall-960.avif",
     "1920": "03-wall-1920.avif"
@@ -33,7 +33,7 @@
    }
   },
   "day1-medes": {
-   "fingerprint": "3bc4a8e6",
+   "fingerprint": "e7786744",
    "avif": {
     "960": "04-day1-medes-960.avif",
     "1920": "04-day1-medes-1920.avif"
@@ -43,7 +43,7 @@
    }
   },
   "day1-immortals": {
-   "fingerprint": "2340f75e",
+   "fingerprint": "0fb4e131",
    "avif": {
     "960": "05-day1-immortals-960.avif",
     "1920": "05-day1-immortals-1920.avif"
@@ -53,7 +53,7 @@
    }
   },
   "day2": {
-   "fingerprint": "9c0dc040",
+   "fingerprint": "c47563f7",
    "avif": {
     "960": "06-day2-960.avif",
     "1920": "06-day2-1920.avif"
@@ -63,7 +63,7 @@
    }
   },
   "anopaea": {
-   "fingerprint": "a78b091f",
+   "fingerprint": "1d332db5",
    "avif": {
     "960": "07-anopaea-960.avif",
     "1920": "07-anopaea-1920.avif"
@@ -73,7 +73,7 @@
    }
   },
   "dawn": {
-   "fingerprint": "3049d964",
+   "fingerprint": "b2136669",
    "avif": {
     "960": "08-dawn-960.avif",
     "1920": "08-dawn-1920.avif"
@@ -83,7 +83,7 @@
    }
   },
   "dismissal": {
-   "fingerprint": "7e9dea93",
+   "fingerprint": "29c97eaa",
    "avif": {
     "960": "09-dismissal-960.avif",
     "1920": "09-dismissal-1920.avif"
@@ -93,7 +93,7 @@
    }
   },
   "last-stand": {
-   "fingerprint": "40b148f7",
+   "fingerprint": "63cc1468",
    "avif": {
     "960": "10-last-stand-960.avif",
     "1920": "10-last-stand-1920.avif"
@@ -103,7 +103,7 @@
    }
   },
   "aftermath": {
-   "fingerprint": "a8572277",
+   "fingerprint": "9f31263d",
    "avif": {
     "960": "11-aftermath-960.avif",
     "1920": "11-aftermath-1920.avif"
