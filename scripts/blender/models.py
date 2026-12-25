@@ -592,7 +592,8 @@ def hoplite(b, group, detail):
                        [(heights[i] * 0.55, 0.018) for i in along], 8 if detail else 4), SPARTAN_CREST if spartan else accent * 0.5)
     # aspis: a convex bronze-faced dish with a rim and the formation's blazon, its paint long in the sun
     paint = worn(accent, 0.72)
-    centre = _shield_centre(b, 0.11)
+    # near enough for the forearm to lie inside the bowl and the hand to have the grip at its rim
+    centre = _shield_centre(b, 0.03)
     dish = lathe([(0.0, 0.45), (0.05, 0.40), (0.085, 0.24), (0.095, 0.0)] if detail else [(0.0, 0.46), (0.07, 0.3), (0.095, 0.0)], 20 if detail else 8, cap_bottom=False)
     fig.add_bmesh(_face_forward(dish, centre), BRONZE_DARK, gait=-3, metal=0.3)
     front = (centre[0], centre[1], centre[2] + 0.097)
@@ -671,7 +672,7 @@ def persian(b, group, detail, immortal=False):
     if not immortal:
         # spara: a wicker shield bound in rawhide, bowed, its top arched; carried
         # on the forearm from the knee to the chest, never over the face
-        cx, _, cz = _shield_centre(b, 0.1)
+        cx, _, cz = _shield_centre(b, 0.06)
         cols, rows = (6, 12) if detail else (4, 4)
         w, bottom, top = 0.48, 0.5, 1.26
         verts, tris, colours = [], [], []

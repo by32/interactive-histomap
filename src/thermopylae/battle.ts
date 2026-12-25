@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { drawnHeight, clampToStrip, KOLONOS } from './terrain'
-import { CAMERA_FOV, PERSIAN_FILES } from './script'
-import { FILM_CHAPTERS } from './film'
-import { smoothstep } from './timeline'
+import { CAMERA_FOV, FEINT, GATE, PERSIAN_FILES } from './script'
+import { CHAPTER_IDS, FILM_DURATION, at, during, smoothstep, type ChapterId } from './timeline'
 
 const ramp = (start: number, end: number, t: number) => smoothstep(THREE.MathUtils.clamp((t-start)/(end-start),0,1))
 export const hash = (i: number) => { const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x) }
@@ -19,22 +18,24 @@ export function fallTime(time: number, id: string, i: number): number {
   const rank = Math.floor(i/(PERSIAN_FILES[id]??1))
   const struck = (odds: readonly number[], from: number, to: number) =>
     hash(i+57) < (odds[rank]??0) ? from+hash(i+91)*(to-from) : Infinity
-  if (time>=16 && time<32) {
-    if (id==='medes') return struck([.55,.32,.16,.06],23,31.5)
-    if (id==='spartans' && hash(i+5)<.05) return 25+hash(i+91)*6
-  } else if (time>=32 && time<48) {
+  /** struck between two moments of a chapter */
+  const within = (chapter: ChapterId, odds: readonly number[], from: number, to: number) => struck(odds, at(chapter,from), at(chapter,to))
+  if (during(time,'medes')) {
+    if (id==='medes') return within('medes',[.55,.32,.16,.06],7,15.5)
+    if (id==='spartans' && hash(i+5)<.05) return at('medes',9)+hash(i+91)*6
+  } else if (during(time,'immortals','throne')) {
     // none until the Spartans turn on them: a body does not march
-    if (id==='immortals') return struck([.5,.34,.18,.06],41.2,47.5)
-  } else if (time>=48 && time<60) {
-    if (id==='medes') return struck([.5,.32,.16,.06],54,59.6)
-    if (id==='thespians' && hash(i+5)<.05) return 54.5+hash(i+91)*5
-  } else if (time>=120 && time<148) {
-    if (id==='host') return struck([.62,.45,.28,.14,.05],125.6,147)
-    if (greek && hash(i+13)<.22) return 129+hash(i+31)*17
-  } else if (time>=148 && greek) {
+    if (id==='immortals') return within('immortals',[.5,.34,.18,.06],FEINT.meets+.3,27)
+  } else if (during(time,'day-two')) {
+    if (id==='medes') return within('day-two',[.5,.32,.16,.06],6,11.6)
+    if (id==='thespians' && hash(i+5)<.05) return at('day-two',6.5)+hash(i+91)*5
+  } else if (during(time,'advance','leonidas')) {
+    if (id==='host') return within('advance',[.62,.45,.28,.14,.05],5.6,27)
+    if (greek && hash(i+13)<.22) return at('advance',9)+hash(i+31)*17
+  } else if (time>=at('kolonos') && greek) {
     // the dead of the morning lie among the last defenders
-    if (hash(i+13)<.22) return 145
-    return hash(i+23)<.16 ? 152+hash(i+41)*11 : 165.6+hash(i+41)*8
+    if (hash(i+13)<.22) return at('kolonos',-3)
+    return hash(i+23)<.16 ? at('kolonos',4)+hash(i+41)*11 : at('missiles',1.6)+hash(i+41)*8
   }
   return Infinity
 }
@@ -43,7 +44,7 @@ export function fallTime(time: number, id: string, i: number): number {
 export function standsAt(time: number, id: string, i: number): number {
   const struck = fallTime(time,id,i)
   if (time<=struck) return time
-  return Math.max(struck, FILM_CHAPTERS.findLast((c) => time>=c.time)!.time)
+  return Math.max(struck, at(CHAPTER_IDS.findLast((c) => time>=at(c))!))
 }
 
 /** Schematic combat. x = engagement, y = fall, z = surrender, w = broken spear / drawn sword.
@@ -57,26 +58,28 @@ export function battlePose(time: number, id: string, i: number, x: number, out: 
     const d=Math.abs(x-contact)
     return d<reach ? 1 : d<reach*2.4 ? .18+.3*hash(i+71) : 0
   }
-  if (time>=16 && time<32 && (id==='spartans'||id==='medes')) {
-    out.x=ramp(19.5,22.5,time)*near(-121,8)
-  } else if(time>=32 && time<48 && (id==='spartans'||id==='immortals')) {
-    out.x=time<41 ? (1-ramp(35,36,time))*near(-121,8) : ramp(41,41.8,time)*near(-113.5,8)
-  } else if(time>=48 && time<60 && (id==='thespians'||id==='medes')) {
-    out.x=ramp(50.5,53.5,time)*near(-121,8)
+  const since = (chapter: ChapterId, start: number, end: number) => ramp(at(chapter,start),at(chapter,end),time)
+  if (during(time,'medes') && (id==='spartans'||id==='medes')) {
+    out.x=since('medes',3.5,6.5)*near(GATE,8)
+  } else if(during(time,'immortals','throne') && (id==='spartans'||id==='immortals')) {
+    const { breaks, runs, meets, ground } = FEINT
+    out.x=time<at('immortals',meets-1) ? (1-since('immortals',breaks,runs))*near(GATE,8) : since('immortals',meets-.6,meets+.4)*near(GATE+ground,8)
+  } else if(during(time,'day-two') && (id==='thespians'||id==='medes')) {
+    out.x=since('day-two',2.5,5.5)*near(GATE,8)
   }
-  if(time>=120 && time<148 && (greek||id==='host')) {
-    out.x=ramp(122,125.5,time)*near(-340,10)
-    if(greek)out.w=ramp(131+hash(i+3)*7,133+hash(i+3)*7,time)
+  if(during(time,'advance','leonidas') && (greek||id==='host')) {
+    out.x=since('advance',2,5.5)*near(-340,10)
+    if(greek)out.w=since('advance',11+hash(i+3)*7,13+hash(i+3)*7)
   }
-  if(time>=148 && greek) {
-    out.x=time<164?.25+.3*hash(i+71):.12
+  if(time>=at('kolonos') && greek) {
+    out.x=time<at('missiles')?.25+.3*hash(i+71):.12
     out.w=1
   }
-  if(time>=148 && id==='thebans')out.z=ramp(148,152,time)
+  if(time>=at('kolonos') && id==='thebans')out.z=since('kolonos',0,4)
   const struck=fallTime(time,id,i)
   // most are never struck: Infinity has no ramp
   if(time>struck)out.y=ramp(struck,struck+FALL_SECONDS,time)
-  if(time>=176 && greek)out.y=1
+  if(time>=at('aftermath') && greek)out.y=1
   out.x*=1-out.y
   return out
 }
@@ -88,8 +91,8 @@ interface Volley { from: number; until: number; count: number; shot: (i: number,
 const VOLLEYS: readonly Volley[] = [
   // the Immortals shoot at the Phocians from the path (7.218)
   {
-    from: 84.8, until: 96, count: 380, arc: 22,
-    launched: (i) => 84.8+hash(i+4)*7,
+    from: at('dawn',.8), until: at('withdrawal'), count: 380, arc: 22,
+    launched: (i) => at('dawn',.8)+hash(i+4)*7,
     shot(i, from, to) {
       from.set(270+hash(i+51)*50,0,1420+hash(i+75)*22)
       to.set(330+hash(i+27)*90,0,1486+hash(i+22)*60)
@@ -97,8 +100,8 @@ const VOLLEYS: readonly Volley[] = [
   },
   // the mound under missiles from both sides (7.225): they stay where they fall
   {
-    from: 164, until: 192.001, count: ARROWS, arc: 30,
-    launched: (i) => 164.1+hash(i+4)**.8*9.2,
+    from: at('missiles'), until: FILM_DURATION+.001, count: ARROWS, arc: 30,
+    launched: (i) => at('missiles',.1)+hash(i+4)**.8*9.2,
     shot(i, from, to) {
       const side=i%2?-1:1, a=(hash(i+9)-.5)*2.1, r=66+hash(i+51)*34
       from.set(KOLONOS.x+side*Math.cos(a)*r,0,KOLONOS.z+Math.sin(a)*r)

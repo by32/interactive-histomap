@@ -470,7 +470,7 @@ def plants(known):
 
 
 def write_glb(path, meshes):
-    """positions and normals in metres, y up; uv (-1,-1) marks solid geometry"""
+    """positions and normals in metres, y up; uv (-1,-1) marks solid geometry. A mesh without its `n` or `uv` is written without them"""
     blob, views, accessors, gl_meshes, nodes = bytearray(), [], [], [], []
 
     def add(a, component, kind, target, normalized=False, bounds=False):
@@ -492,8 +492,8 @@ def write_glb(path, meshes):
         colour = np.concatenate([np.clip(m["c"], 0, 1), np.ones((len(m["c"]), 1))], axis=1)
         attributes = {
             "POSITION": add(yup(m["p"]), 5126, "VEC3", 34962, bounds=True),
-            "NORMAL": add(yup(m["n"]), 5126, "VEC3", 34962),
-            "TEXCOORD_0": add(m["uv"], 5126, "VEC2", 34962),
+            **({"NORMAL": add(yup(m["n"]), 5126, "VEC3", 34962)} if "n" in m else {}),
+            **({"TEXCOORD_0": add(m["uv"], 5126, "VEC2", 34962)} if "uv" in m else {}),
             "COLOR_0": add(np.round(colour * 255).astype(np.uint8), 5121, "VEC4", 34962, normalized=True),
         }
         indices = add(m["i"].astype(np.uint16), 5123, "SCALAR", 34963)

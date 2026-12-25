@@ -4,6 +4,7 @@ import { battlePose, standsAt, hash } from './battle'
 import { heightAt, drawnHeight, stripZ, clampToStrip, shoreline, cliffFoot, slopeAt, fbm, smooth, ANOPAEA_XZ, BEACH, modernHeightAt } from './terrain'
 import { GROUPS, type GroupDef, type Placement } from './script'
 import { interval } from './timeline'
+import { keptClear, occupied, support } from './support'
 import type { UnitKeyframe } from './film'
 
 /** the ground's upward direction at a point */
@@ -126,16 +127,34 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
     }
     case 'scatter': {
       const room = spacing()
+      const stands = (x: number, z: number) => drawnHeight(x, z) > 0.4 && (!onStrip || clampToStrip(x, z) === z) && room.free(x, z) && !occupied(x, z, 0.5) && !keptClear(x, z)
+      const fires = p.camped ? firesWithin(p.x, cz, p.rx, p.rz) : []
       for (let i = 0; i < n; i++) {
         let x = p.x
         let z = cz
+        // in camp two men of three are at a fire, their own mess's, and look into it
+        const fire = fires.length && hash(i * 3 + 19) < 0.66 ? fires[Math.floor(hash(i * 5 + 2) * fires.length)] : null
+        if (fire) {
+          let seat = false
+          for (let k = 0; k < 14 && !seat; k++) {
+            const a = rnd() * Math.PI * 2, r = 2.3 + rnd() * (1 + k * 0.16)
+            x = fire[0] + Math.sin(a) * r
+            z = fire[1] + Math.cos(a) * r
+            seat = stands(x, z)
+          }
+          if (seat) {
+            room.add(x, z)
+            set(i, x, z, Math.atan2(fire[0] - x, fire[1] - z) + (rnd() - 0.5) * 0.7)
+            continue
+          }
+        }
         // rejection-sample into the ellipse, out of the sea and clear of the others
         for (let k = 0; k < 160; k++) {
           const a = rnd() * Math.PI * 2
           const r = Math.sqrt(rnd())
           x = p.x + Math.cos(a) * r * p.rx
           z = cz + Math.sin(a) * r * p.rz
-          if (drawnHeight(x, z) > 0.4 && (!onStrip || clampToStrip(x, z) === z) && room.free(x, z)) break
+          if (stands(x, z)) break
         }
         room.add(x, z)
         const own = rnd()
@@ -154,7 +173,7 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
           z = cz + Math.sin(a) * r
           // on the flat: no one stands in the water or halfway up the cliff
           if (z < shoreline(x) + 4 || z > cliffFoot(x) + 6 || slopeAt(x, z, 4) > 0.55) continue
-          if (room.free(x, z)) break
+          if (room.free(x, z) && !occupied(x, z, 0.5)) break
         }
         room.add(x, z)
         set(i, x, z, Math.atan2(p.x - x, cz - z) + (p.facing === 'out' ? Math.PI : 0) + (rnd() - 0.5) * 0.6)
@@ -183,6 +202,13 @@ function layoutFor(group: GroupDef, p: Placement, seed: number): Layout {
       return layout
     }
   }
+}
+
+/** the camp fires in an ellipse on the ground */
+function firesWithin(cx: number, cz: number, rx: number, rz: number): [number, number][] {
+  const { hearths } = support(), found: [number, number][] = []
+  for (let i = 0; i < hearths.length; i += 3) if (((hearths[i] - cx) / rx) ** 2 + ((hearths[i + 2] - cz) / rz) ** 2 < 1) found.push([hearths[i], hearths[i + 2]])
+  return found
 }
 
 /** Where men already stand, so a crowd scattered at random still leaves each his room. */
@@ -290,6 +316,9 @@ function placeColumn(layout: Layout, offset: number, rnd?: () => number) {
     data[i * 4 + 3] = Math.atan2(tmpD.x, tmpD.z)
   }
 }
+
+/** The keys that place a group: the film's own, less those meant for others. */
+export const keysOf = (keys: readonly UnitKeyframe[], id: string) => keys.filter((key) => !key.only || key.only.includes(id))
 
 /** each group's own random layout seed */
 const seedOf = (group: number) => 1000 + group * 7919
@@ -407,11 +436,12 @@ export class Armies {
   private progress = 1
   private stageTime = 0
   private material: THREE.MeshStandardMaterial
-  private filmKeys: readonly UnitKeyframe[] = []
+  /** each army's own keys, and which of them it is at */
+  private filmKeys: (readonly UnitKeyframe[])[] = []
   private filmLayouts: Layout[][] = []
   private filmEasing: ((t: number) => number)[][] = []
-  private filmProgress: number | null = null
-  private filmIndex = 0
+  private filming = false
+  private filmIndex: number[] = []
   /** ground each figure has covered up to each film key, and within each move, metres */
   private filmWalked: Float32Array[][] = []
   private filmStep: Float32Array[][] = []
@@ -499,7 +529,7 @@ export class Armies {
 
   /** `moment` is the film time whose fighting and fallen the step shows */
   setStage(units: Record<string, Placement>, snap = false, moment: number | null = null) {
-    this.filmProgress = null
+    this.filming = false
     this.moment = moment
     for (const a of this.armies) {
       // start from where the figures currently stand
@@ -518,17 +548,17 @@ export class Armies {
 
   /** Cache authored arrangements once. Sampling is independent of playback history. */
   prepareFilm(keys: readonly UnitKeyframe[]) {
-    this.filmKeys = keys
-    this.filmLayouts = this.armies.map((a) => {
+    this.filmKeys = this.armies.map((a) => keysOf(keys, a.def.id))
+    this.filmLayouts = this.armies.map((a, g) => {
       const cache = new Map<string, Layout>()
-      return keys.map((key) => {
+      return this.filmKeys[g].map((key) => {
         const placement = key.units[a.def.id] ?? { kind: 'hidden' as const }
         const id = JSON.stringify(placement)
         if (!cache.has(id)) cache.set(id, layoutFor(a.def, placement, a.seed))
         return cache.get(id)!
       })
     })
-    this.filmEasing = this.armies.map((a) => keys.map((_, k) => {
+    this.filmEasing = this.armies.map((a, g) => this.filmKeys[g].map((_, k, keys) => {
       const next = keys[k + 1]
       if (!next) return linear
       const still = (i: number) => {
@@ -541,7 +571,7 @@ export class Armies {
       return start && stop ? easeBoth : start ? easeIn : stop ? easeOut : linear
     }))
     // how far each man walks in each move (nothing across a cut), and in all the moves before it
-    this.filmStep = this.armies.map((a, g) => keys.map((key, k) => {
+    this.filmStep = this.armies.map((a, g) => this.filmKeys[g].map((key, k, keys) => {
       const n = a.def.count, step = new Float32Array(n)
       const from = this.filmLayouts[g][k], to = this.filmLayouts[g][k + 1]
       if (!to || keys[k + 1].time - key.time < .01 || !from.visible || !to.visible) return step
@@ -564,12 +594,12 @@ export class Armies {
   }
 
   sampleFilm(time: number) {
-    const { index, progress } = interval(this.filmKeys, time)
-    this.filmProgress = progress
-    this.filmIndex = index
+    this.filming = true
     this.marchTime.value = time
     this.strideClock.value = 0
     this.armies.forEach((army, i) => {
+      const { index, progress } = interval(this.filmKeys[i], time)
+      this.filmIndex[i] = index
       army.from = this.filmLayouts[i][index]
       army.to = this.filmLayouts[i][index + 1]
       army.k = this.filmEasing[i][index](progress)
@@ -660,7 +690,7 @@ export class Armies {
     pos.set(a[o] + (b[o] - a[o]) * k, a[o + 1] + (b[o + 1] - a[o + 1]) * k, a[o + 2] + (b[o + 2] - a[o + 2]) * k)
     const turn = b[o + 3] - a[o + 3]
     const heading = a[o + 3] + Math.atan2(Math.sin(turn), Math.cos(turn)) * k
-    if (this.filmProgress === null) {
+    if (!this.filming) {
       if (from.visible && to.visible && k > 0 && k < 1) {
         // the coast bends, and a straight line from one step's place to the next's runs over the bay:
         // he keeps his place between cliff and sea, and that is what goes from the one to the other
@@ -695,7 +725,7 @@ export class Armies {
 
   /** where man i of army `ai` stands at another moment of the film */
   private placeAt(ai: number, i: number, time: number, pos: THREE.Vector3): number {
-    const { index, progress } = interval(this.filmKeys, time)
+    const { index, progress } = interval(this.filmKeys[ai], time)
     return this.place(this.filmLayouts[ai][index], this.filmLayouts[ai][index + 1], this.filmEasing[ai][index](progress), i, pos)
   }
 
@@ -706,13 +736,13 @@ export class Armies {
    */
   figureAt(ai: number, i: number, time: number, out: THREE.Vector3): { pace: number; fight: number; visible: boolean } {
     const a = this.armies[ai]
-    if (this.filmProgress === null) {
+    if (!this.filming) {
       const o = i * 16
       out.set(a.matrices[o + 12], a.matrices[o + 13], a.matrices[o + 14])
       const battle = a.mesh.geometry.getAttribute('battle')
       return { pace: a.to.march ? 1.2 : 0, fight: battle.getX(i), visible: a.mesh.count > 0 && Math.hypot(a.matrices[o], a.matrices[o + 1], a.matrices[o + 2]) > 0.5 }
     }
-    const { from, to, index } = interval(this.filmKeys, time)
+    const { from, to, index } = interval(this.filmKeys[ai], time)
     const visible = this.filmLayouts[ai][index].visible && this.filmLayouts[ai][index + 1].visible
     if (!visible) return { pace: 0, fight: 0, visible }
     this.placeAt(ai, i, standsAt(time, a.def.id, i), out)
@@ -726,7 +756,7 @@ export class Armies {
   standOnToday(on: boolean) {
     if (this.today === on) return
     this.today = on
-    if (this.filmProgress === null) this.apply()
+    if (!this.filming) this.apply()
   }
 
   private apply() {
@@ -744,7 +774,7 @@ export class Armies {
     const setOff = Math.min(1, this.progress * 8), pullUp = Math.min(1, (1 - this.progress) * 6)
     for (const [ai, a] of this.armies.entries()) {
       const { from, to, mesh } = a
-      const k = this.filmProgress === null ? staged : a.k
+      const k = !this.filming ? staged : a.k
       const motion = mesh.geometry.getAttribute('motion') as THREE.InstancedBufferAttribute
       const battle = mesh.geometry.getAttribute('battle') as THREE.InstancedBufferAttribute
       const n = a.def.count
@@ -765,9 +795,9 @@ export class Armies {
       for (let i = 0; i < n; i++) {
         const o = i * 4
         // the fallen stay where they fell, whatever their formation does next
-        const stood = this.filmProgress === null ? now : standsAt(now, a.def.id, i)
+        const stood = !this.filming ? now : standsAt(now, a.def.id, i)
         const heading = stood === now ? this.place(from, to, k, i, pos) : this.placeAt(ai, i, stood, pos)
-        if (this.filmProgress !== null) battlePose(now, a.def.id, i, pos.x, pose)
+        if (this.filming) battlePose(now, a.def.id, i, pos.x, pose)
         else {
           // he fights as he will where he is going: who is within reach is a matter of a pace, and must not turn on his way there
           if (this.moment !== null) battlePose(this.moment, a.def.id, i, to.data[o], pose)
@@ -779,7 +809,7 @@ export class Armies {
         battle.setXYZW(i,pose.x,pose.y,pose.z,pose.w)
         const covers = from.visible && to.visible ? Math.hypot(to.data[o]-from.data[o],to.data[o+2]-from.data[o+2]) : 0
         const free = (1-pose.y)*(1-pose.z)*(1-pose.x*.8)
-        if (this.filmProgress !== null) motion.setY(i, covers > .1 ? free : 0)
+        if (this.filming) motion.setY(i, covers > .1 ? free : 0)
         // a column marches until it halts at the end of its reach
         else if (to.march) motion.setY(i, free * Math.min(1, Math.max(0, COLUMN_REACH / to.march - this.stageTime)))
         else {
@@ -789,8 +819,8 @@ export class Armies {
         }
         // the film: his legs keep pace with the ground he covers, so his feet never skate;
         // the walkthrough: each step's clock starts afresh, and his stride comes round to it from where it was
-        motion.setZ(i, this.filmProgress === null ? (to.march ? 0 : a.phase * (1 - this.progress))
-          : (this.filmWalked[ai][this.filmIndex][i] + k * this.filmStep[ai][this.filmIndex][i]) * Math.PI * 2 / STRIDE)
+        motion.setZ(i, !this.filming ? (to.march ? 0 : a.phase * (1 - this.progress))
+          : (this.filmWalked[ai][this.filmIndex[ai]][i] + k * this.filmStep[ai][this.filmIndex[ai]][i]) * Math.PI * 2 / STRIDE)
         // shortest-way heading interpolation
         q.setFromAxisAngle(up, heading)
         // a man on the ground lies along its slope

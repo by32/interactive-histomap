@@ -299,7 +299,8 @@ const RIG_GLSL = `
             vec2 knee = vec2(rigHip.x * .53, rigHip.y + .02);
             float own = fract(h.x * 3.0 + side * .3);
             float below = 1.0 - smoothstep(knee.x - .1, knee.x + .1, rest);
-            bend = max(0.0, cos(phase) * side) * walk + .1 * walk + .26 * fight;
+            // the knee gives as the heel leaves the ground and is straight again when it comes down
+            bend = .62 * max(0.0, cos(phase + .4) * side) * walk + .1 * walk + .26 * fight;
             bend = (mix(bend, onSide * (.2 + .9 * own), fall) + .9 * buckle) * smoothstep(.85, 1.0, follow);
             about(p, n, knee, -bend * below * weight);
             swing = sin(phase) * side * .42 * walk - side * .3 * fight - side * .07 * h.z * (1.0 - walk);

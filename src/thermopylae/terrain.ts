@@ -93,29 +93,50 @@ const STRIP: [number, number][] = [
   [2300, 1100],
   [3000, 1700],
 ]
-export function stripWidth(x: number): number {
-  if (x <= STRIP[0][0]) return STRIP[0][1]
-  for (let i = 1; i < STRIP.length; i++) {
-    const [x1, w1] = STRIP[i]
+/** west of the narrows the shore is silt the rivers have brought down: points and coves, by the same measure */
+const SILT: [number, number][] = [
+  [-3600, 2650],
+  [-3330, 2130],
+  [-3100, 2500],
+  [-2960, 2400],
+  [-2860, 1900],
+  [-2740, 1830],
+  [-2650, 1290],
+  [-2560, 1240],
+  [-2470, 930],
+  [-2400, 700],
+]
+/** what a list of control points gives at x: eased from each to the next, level beyond the ends */
+function along(points: [number, number][], x: number): number {
+  if (x <= points[0][0]) return points[0][1]
+  for (let i = 1; i < points.length; i++) {
+    const [x1, w1] = points[i]
     if (x <= x1) {
-      const [x0, w0] = STRIP[i - 1]
+      const [x0, w0] = points[i - 1]
       const t = (x - x0) / (x1 - x0)
       const u = 0.5 - 0.5 * Math.cos(Math.PI * t)
       return w0 + (w1 - w0) * u
     }
   }
-  return STRIP[STRIP.length - 1][1]
+  return points[points.length - 1][1]
 }
+/** the width the camps and the road are laid out by; the water's edge itself wanders about it (`shoreline`) */
+export const stripWidth = (x: number) => along(STRIP, x)
 
+const plainShore = (x: number) => cliffFoot(x) - stripWidth(x) + 24 * (fbm(x * 0.002, 3.1, 3) - 0.5)
 /** z of the ancient shoreline */
 export function shoreline(x: number): number {
-  return cliffFoot(x) - stripWidth(x) + 24 * (fbm(x * 0.002, 3.1, 3) - 0.5)
+  if (x > SILT[SILT.length - 1][0]) return plainShore(x)
+  // off the west of the map the bays grow longer, out to the haze
+  const off = (SILT[SILT.length - 1][0] - x) / 1000
+  const wander = 150 * smooth(0, 0.4, off) * (fbm(x / 240, 21.4, 3) - 0.5) + 1500 * smooth(1.2, 2.8, off) * (fbm(x / 1700, 5.2, 3) - 0.5)
+  return cliffFoot(x) - along(SILT, x) + 24 * (fbm(x * 0.002, 3.1, 3) - 0.5) - wander
 }
 
 /** z at fraction f across the coastal strip: 0 = cliff foot, 1 = the shore */
 export function stripZ(x: number, f: number): number {
   const cf = cliffFoot(x)
-  return cf + f * (shoreline(x) - cf)
+  return cf + f * (plainShore(x) - cf)
 }
 
 /** pull a point onto the flat strip, `margin` metres in from the water and the slope */

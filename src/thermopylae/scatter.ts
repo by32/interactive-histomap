@@ -1,46 +1,17 @@
 import * as THREE from 'three'
-import { EXTENT, heightAt, drawnHeight, slopeAt, shoreline, cliffFoot, stripZ, fbm, smooth, KOLONOS } from './terrain'
+import { EXTENT, heightAt, drawnHeight, slopeAt, shoreline, cliffFoot, fbm, smooth } from './terrain'
 import { coverAt } from './ground'
 import { FilmCamera } from './film-camera'
 import { FILM_DURATION } from './timeline'
 import { anopaea } from './units'
 import { atOnce } from './device'
+import { Placer, mulberry, type Scatter } from './placer'
+import { occupied, overlooked } from './support'
 
-/**
+/*
  * Where every tree, shrub, stone and tuft of grass stands. Pure data from fixed
  * seeds: the page draws it and the exporter hands the same matrices to Blender.
  */
-export const mulberry = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-}
-
-/** model name in scenery.glb -> column-major instance matrices */
-export type Scatter = Record<string, Float32Array>
-
-const UP = new THREE.Vector3(0, 1, 0)
-class Placer {
-  private lists = new Map<string, number[]>()
-  private m = new THREE.Matrix4()
-  private q = new THREE.Quaternion()
-  private tilt = new THREE.Quaternion()
-  private p = new THREE.Vector3()
-  private s = new THREE.Vector3()
-  private axis = new THREE.Vector3()
-  put(kind: string, x: number, y: number, z: number, turn: number, sx: number, sy = sx, sz = sx, lean = 0, leanTo = 0) {
-    this.q.setFromAxisAngle(UP, turn)
-    if (lean) this.q.premultiply(this.tilt.setFromAxisAngle(this.axis.set(Math.cos(leanTo), 0, Math.sin(leanTo)), lean))
-    this.m.compose(this.p.set(x, y, z), this.q, this.s.set(sx, sy, sz))
-    const list = this.lists.get(kind) ?? []
-    list.push(...this.m.elements)
-    this.lists.set(kind, list)
-  }
-  done(): Scatter {
-    return Object.fromEntries([...this.lists].map(([k, v]) => [k, new Float32Array(v)]))
-  }
-}
 
 /** The film camera's way through the air, so no tree is planted in front of the lens. */
 function sightlines() {
@@ -90,7 +61,7 @@ export function* plantTrees(): Generator<void, Scatter> {
     const wide = size * (0.9 + rnd() * 0.3)
     // the scans stand about five metres tall
     const kind = rnd() < 0.55 ? 'tree1' : 'tree2', turn = rnd() * Math.PI * 2, tall = size * (0.85 + rnd() * 0.35)
-    if (!onPath(x, z, 6)) out.put(kind, x, drawnHeight(x, z) - 0.25 * size, z, turn, wide, tall, wide)
+    if (!onPath(x, z, 6) && !occupied(x, z, 4) && !overlooked(x, z)) out.put(kind, x, drawnHeight(x, z) - 0.25 * size, z, turn, wide, tall, wide)
   }
   let placed = 0
   for (let k = 0; k < 126000 && placed < 4400; k++) {
@@ -141,7 +112,7 @@ export function* plantShrubs(): Generator<void, Scatter> {
     const size = (0.7 + rnd() ** 2 * 2.1) * (d < 4 ? 0.55 : 1)
     if (inShot(lines, x, y, z, size * 1.1)) continue
     const turn = rnd() * Math.PI * 2, tall = size * (0.65 + rnd() * 0.45)
-    if (!onPath(x, z, 3)) out.put('shrub', x, drawnHeight(x, z) - 0.12 * size, z, turn, size, tall, size)
+    if (!onPath(x, z, 3) && !occupied(x, z, 0.6 + size)) out.put('shrub', x, drawnHeight(x, z) - 0.12 * size, z, turn, size, tall, size)
     placed++
   }
   return out.done()
@@ -157,8 +128,9 @@ export function* plantStones(): Generator<void, Scatter> {
   const drop = (x: number, z: number, size: number) => {
     // on a slope it sits deeper, or its lower side stands clear of the ground
     const y = drawnHeight(x, z) - size * 0.45 * Math.min(1, slopeAt(x, z, 3))
-    out.put(`rock${1 + Math.floor(rnd() * ROCKS)}`, x, y - size * (0.1 + rnd() * 0.12), z, rnd() * Math.PI * 2,
-      size, size * (0.75 + rnd() * 0.5), size * (0.75 + rnd() * 0.5), rnd() * 0.35, rnd() * Math.PI * 2)
+    const lies = [`rock${1 + Math.floor(rnd() * ROCKS)}`, x, y - size * (0.1 + rnd() * 0.12), z, rnd() * Math.PI * 2,
+      size, size * (0.75 + rnd() * 0.5), size * (0.75 + rnd() * 0.5), rnd() * 0.35, rnd() * Math.PI * 2] as const
+    if (!occupied(x, z, size * 0.4)) out.put(...lies)
   }
   for (let k = 0; k < 9000; k++) {
     const x = rnd() < 0.45 ? -480 + rnd() * 980 : -2700 + rnd() * 5300
@@ -212,6 +184,7 @@ function plantTile(out: Placer, tx: number, tz: number) {
     if (y < 1.7 || y > 700) continue
     coverAt(x, z, y, slopeAt(x, z, 3), cover)
     if (pick > (1 - 0.9 * cover.dirt) * (1 - cover.rock) * clump) continue
+    if (occupied(x, z, 0)) continue
     // the men are drawn larger than life, and the grass with them
     const s = 0.8 + size * size * 0.95
     out.put('grass1', x, y - 0.03, z, turn, s, s * (0.75 + kind * 0.5), s)
@@ -234,43 +207,4 @@ export function grassAlong(points: [number, number][], radius: number): Scatter 
     }
   }
   return out.done()
-}
-
-/** Tents of the two camps, with the fires between them. The last value is each
- * tent's shade, so no two rows match. */
-export function camps() {
-  const rnd = mulberry(99)
-  const out = new Placer()
-  const fires: number[] = []
-  const spots: [number, number, number, number, number][] = [
-    // cx, cz, rx, rz, count
-    [-2950, -450, 620, 520, 720],
-    [-2450, -900, 230, 220, 90],
-    [-3000, -1300, 260, 200, 90],
-    [640, -150, 280, 70, 48],
-  ]
-  for (const [cx, cz, rx, rz, n] of spots) {
-    const stood: number[] = []
-    for (let k = 0; k < n; k++) {
-      let x = cx, z = cz
-      for (let t = 0; t < 30; t++) {
-        const a = rnd() * Math.PI * 2
-        const r = Math.sqrt(rnd())
-        x = cx + Math.cos(a) * r * rx
-        z = cz + Math.sin(a) * r * rz
-        if (heightAt(x, z) < 1.7 || slopeAt(x, z, 4) > 0.3) continue
-        // guy ropes need room, and the road and the mound stay clear
-        if (cx > 0 && (Math.abs(z - stripZ(x, 0.5)) < 16 || Math.hypot(x - KOLONOS.x, z - KOLONOS.z) < 95)) continue
-        let clear = true
-        for (let j = 0; j < stood.length && clear; j += 2) clear = Math.hypot(stood[j] - x, stood[j + 1] - z) > 8.5
-        if (clear) break
-      }
-      stood.push(x, z)
-      const turn = Math.round(rnd() * 4) * Math.PI / 4 + (rnd() - 0.5) * 0.5
-      const s = 0.85 + rnd() * 0.45
-      out.put('tent', x, drawnHeight(x, z), z, turn, s, s * (0.9 + rnd() * 0.2), s * (0.9 + rnd() * 0.5))
-      if (k % 3 === 0) fires.push(x + Math.sin(turn) * 6.5, drawnHeight(x + Math.sin(turn) * 6.5, z + Math.cos(turn) * 6.5), z + Math.cos(turn) * 6.5)
-    }
-  }
-  return { tents: out.done().tent, fires: new Float32Array(fires) }
 }

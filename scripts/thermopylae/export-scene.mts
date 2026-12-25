@@ -25,8 +25,10 @@ import {
   clonePreset,
   type LightPreset,
 } from '../../src/thermopylae/scene.ts'
-import { buildCamps, buildWall } from '../../src/thermopylae/props.ts'
-import { trees, shrubs, stones, grassAlong, type Scatter } from '../../src/thermopylae/scatter.ts'
+import { buildHearths, buildWall, campFires } from '../../src/thermopylae/props.ts'
+import { trees, shrubs, stones, grassAlong } from '../../src/thermopylae/scatter.ts'
+import type { Scatter } from '../../src/thermopylae/placer.ts'
+import { MODELS, setsAt, setsOfStep, standing, support, type Piece } from '../../src/thermopylae/support.ts'
 import { DYES, OWN_DYE } from '../../src/thermopylae/soldier.ts'
 import { Armies } from '../../src/thermopylae/units.ts'
 import { terrainFingerprint, stageFingerprint, filmFingerprint } from '../../src/thermopylae/fingerprint.ts'
@@ -162,6 +164,27 @@ const scattered = (s: Scatter, tag: string, detail?: number) =>
     near: detail === undefined ? undefined : write(`${tag}-${model}.near.u32`, Uint32Array.from({ length: mat.length / 16 }, (_, i) =>
       eyes.some((e) => (e.x - mat[i * 16 + 12]) ** 2 + (e.y - mat[i * 16 + 13]) ** 2 + (e.z - mat[i * 16 + 14]) ** 2 < detail * detail) ? 1 : 0)),
   }))
+
+/** the camps' tents, wagons, beasts and boats (gear.glb): one entry for each model in each set, `near` as above */
+const GEAR_DETAIL = 40
+function gear() {
+  const kinds = new Map<string, Piece[]>()
+  for (const p of support().pieces) {
+    const key = `${p.set}-${p.model}`
+    kinds.set(key, [...(kinds.get(key) ?? []), p])
+  }
+  return [...kinds].map(([key, pieces]) => ({
+    model: pieces[0].model,
+    set: pieces[0].set,
+    count: pieces.length,
+    mat: write(`gear-${key}.mat.f32`, Float32Array.from(pieces.flatMap((p) => standing(p).elements))),
+    tint: write(`gear-${key}.tint.f32`, Float32Array.from(pieces.flatMap((p) => p.tint))),
+    near: write(`gear-${key}.near.u32`, Uint32Array.from(pieces, (p) => {
+      const [side, back, front] = MODELS[p.model], far = Math.hypot(side, Math.max(back, front)) * p.scale * GEAR_DETAIL
+      return eyes.some((e) => (e.x - p.x) ** 2 + (e.y - p.y) ** 2 + (e.z - p.z) ** 2 < far * far) ? 1 : 0
+    })),
+  }))
+}
 
 /* ---------- armies ---------- */
 /** per figure: x, y, z, heading, scale, battle.xyzw, motion.xy, the stride phase
@@ -406,12 +429,11 @@ const effects = new BattleEffects()
   scene.arrow = { pos: write('arrow.pos.f32', Float32Array.from(g.attributes.position.array)), col: write('arrow.col.f32', Float32Array.from(g.attributes.color.array)) }
 }
 
-const camps = buildCamps()
+const fires = campFires()
 scene.scenery = {
   scatter: [...scattered(trees(), 'trees', 260), ...scattered(shrubs(), 'shrubs', 190), ...scattered(stones(), 'stones', 60)],
-  tents: instances(camps.tents, 'tents'),
-  hearths: instances(camps.hearths, 'hearths'),
-  fires: { count: camps.fires.length / 3, pos: write('fires.pos.f32', camps.fires) },
+  gear: gear(),
+  hearths: instances(buildHearths(), 'hearths'),
   wall: meshEntries(buildWall(), 'wall'),
   path: meshEntries(buildPath(), 'path'),
   springs: meshEntries(buildSprings(), 'springs'),
@@ -420,7 +442,7 @@ scene.scenery = {
 
 // stills: each stage's settled army, as the page shows it STILL_T seconds after arriving
 const armies = new Armies()
-const air = new Air(armies, camps.fires)
+const air = new Air(armies, fires)
 const eye = new THREE.Vector3(), target3 = new THREE.Vector3()
 /** tufts of grass near enough to a lens to show, and no further */
 const GRASS_REACH = 95
@@ -449,6 +471,7 @@ scene.stages = STAGES.map((stage, i) => {
     fingerprint: stageFingerprint(stage),
     light: stage.light,
     path: Boolean(stage.path),
+    sets: setsOfStep(stage.id),
     camera: { pos, target },
     marchTime: STILL_T,
     armies: write(`stage-${id}.army.f32`, state),
@@ -510,6 +533,7 @@ if (range) {
       frame: f,
       time: +t.toFixed(4),
       light: lightJson(lightNow),
+      sets: setsAt(t),
       from: light.from.light,
       to: light.to.light,
       blend: +smoothstep(light.progress).toFixed(5),

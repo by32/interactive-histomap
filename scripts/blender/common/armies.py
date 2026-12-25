@@ -172,7 +172,7 @@ def pose(pos, gait, battle, motion, t, rig=None, weight=None):
         follow = np.abs(gait[m])
         own = np.mod(h[0] * 3.0 + side * 0.3, 1.0)
         below = 1.0 - _smoothstep(knee[0] - 0.1, knee[0] + 0.1, rest[m])
-        bend = np.maximum(0.0, np.cos(phase) * side) * walk + 0.1 * walk + 0.26 * fight
+        bend = 0.62 * np.maximum(0.0, np.cos(phase + 0.4) * side) * walk + 0.1 * walk + 0.26 * fight
         bend = (mix(bend, on_side * (0.2 + 0.9 * own), fall) + 0.9 * buckle) * _smoothstep(0.85, 1.0, follow)
         yy, zz = _turn(y[:, m], z[:, m], knee[0], knee[1], -bend * below * weight[m])
         swing = np.sin(phase) * side * 0.42 * walk - side * 0.3 * fight - side * 0.07 * h[2] * (1.0 - walk)

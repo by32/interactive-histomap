@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { heightAt, shoreline, cliffFoot } from './terrain'
-import { mulberry, camps } from './scatter'
+import { mulberry } from './placer'
+import { support } from './support'
 import { stoneMaterial } from './ground'
-import { shaded } from './mountain-shade'
 
 /** A box whose corners have been knocked about, flat-shaded: one undressed stone. */
 function stone(rnd: () => number, w: number, h: number, d: number, knock: number) {
@@ -82,57 +82,6 @@ export function buildWall(): THREE.Mesh {
   return mesh
 }
 
-/** A ridge tent of heavy cloth on two poles: it sags between them and flares at the pegs. */
-export function tentGeometry(): THREE.BufferGeometry {
-  const long = 5.2, wide = 3.5, high = 2.35
-  const nu = 6, nv = 5
-  const pos: number[] = [], idx: number[] = []
-  for (const side of [-1, 1]) {
-    const base = pos.length / 3
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
-      const u = i / nu, v = j / nv // v: ridge to ground
-      const sag = Math.sin(u * Math.PI)
-      const z = (u - 0.5) * long * (1 + 0.08 * v)
-      const across = wide / 2 * (v - 0.16 * Math.sin(v * Math.PI) - 0.07 * sag * Math.sin(v * Math.PI))
-      const y = high * (1 - v) * (1 - 0.09 * sag * (1 - v)) - 0.05 * v
-      pos.push(side * across, y, z)
-    }
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-      const a = base + i * (nv + 1) + j, b = a + nv + 1
-      if (side > 0) idx.push(a, b, a + 1, a + 1, b, b + 1)
-      else idx.push(a, a + 1, b, a + 1, b + 1, b)
-    }
-  }
-  // the back is closed; the front is laced across all but a dark gap
-  const wallAt = (z: number, from: number, to: number) => {
-    const b = pos.length / 3
-    pos.push(0, high * 0.99, z, from, -0.04, z * 1.06, to, -0.04, z * 1.06)
-    if (z < 0) idx.push(b, b + 2, b + 1)
-    else idx.push(b, b + 1, b + 2)
-  }
-  wallAt(-long / 2, -wide / 2, wide / 2)
-  wallAt(long / 2, -wide / 2, -0.35)
-  wallAt(long / 2, 0.3, wide / 2)
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  return g
-}
-
-/** undyed linen and wool, goat hair, and here and there a Persian dye */
-const CLOTH = [0xa89a7c, 0x9b8c70, 0x8a7c66, 0xb0a287, 0x776a58, 0x92876f, 0x7a4b3c, 0x5f6a63]
-export function tentTints(count: number): Float32Array {
-  const rnd = mulberry(77)
-  const out = new Float32Array(count * 3)
-  const c = new THREE.Color()
-  for (let i = 0; i < count; i++) {
-    c.setHex(CLOTH[Math.floor(rnd() ** 1.3 * CLOTH.length)]).multiplyScalar(0.8 + rnd() * 0.35)
-    out.set([c.r, c.g, c.b], i * 3)
-  }
-  return out
-}
-
 /** Stones round a bed of ash with charred logs across it. */
 export function hearthGeometry(): THREE.BufferGeometry {
   const rnd = mulberry(31)
@@ -154,30 +103,18 @@ export function hearthGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts, false)!
 }
 
-export interface Camp {
-  root: THREE.Group
-  tents: THREE.InstancedMesh
-  hearths: THREE.InstancedMesh
-  /** x, y, z of each fire on the ground */
-  fires: Float32Array
+/** The hearths of both camps: a ring of stones round each fire, burning or cold. */
+export function buildHearths(): THREE.InstancedMesh {
+  const at = support().hearths, m = new THREE.Matrix4()
+  const mesh = new THREE.InstancedMesh(hearthGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), at.length / 3)
+  for (let i = 0; i < at.length / 3; i++) mesh.setMatrixAt(i, m.makeRotationY(i * 2.4).setPosition(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]))
+  mesh.receiveShadow = true
+  mesh.name = 'hearths'
+  return mesh
 }
 
-export function buildCamps(): Camp {
-  const { tents: matrices, fires } = camps()
-  const count = matrices.length / 16
-  const cloth = shaded(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }))
-  const tents = new THREE.InstancedMesh(tentGeometry(), cloth, count)
-  tents.instanceMatrix.array.set(matrices)
-  tents.instanceColor = new THREE.InstancedBufferAttribute(tentTints(count), 3)
-  tents.castShadow = tents.receiveShadow = true
-  tents.name = 'tents'
-  const hearths = new THREE.InstancedMesh(hearthGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), fires.length / 3)
-  const m = new THREE.Matrix4()
-  for (let i = 0; i < fires.length / 3; i++) hearths.setMatrixAt(i, m.makeRotationY(i * 2.4).setPosition(fires[i * 3], fires[i * 3 + 1], fires[i * 3 + 2]))
-  hearths.receiveShadow = true
-  hearths.name = 'hearths'
-  const root = new THREE.Group()
-  root.name = 'camps'
-  root.add(tents, hearths)
-  return { root, tents, hearths, fires }
+/** x, y, z of each fire that burns */
+export const campFires = () => {
+  const { hearths, lit } = support()
+  return hearths.filter((_, i) => lit[Math.floor(i / 3)])
 }

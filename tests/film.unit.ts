@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test'
 import * as THREE from 'three'
-import { FilmClock, clampTime, FILM_DURATION } from '../src/thermopylae/timeline'
+import { FilmClock, clampTime, at, FILM_DURATION } from '../src/thermopylae/timeline'
 import { UNIT_KEYS, FILM_CHAPTERS } from '../src/thermopylae/film'
 import { FilmCamera } from '../src/thermopylae/film-camera'
 import { Armies, anopaea, pathAt } from '../src/thermopylae/units'
-import { shrubs, trees, type Scatter } from '../src/thermopylae/scatter'
+import { shrubs, trees } from '../src/thermopylae/scatter'
+import type { Scatter } from '../src/thermopylae/placer'
 import { heightAt, modernHeightAt, drawnHeight, cliffFoot, shoreline, BEACH, EXTENT, GRID } from '../src/thermopylae/terrain'
 import { ARROWS, BattleEffects, battlePose } from '../src/thermopylae/battle'
 import { arrowTime } from '../src/thermopylae/arrow-time'
@@ -30,10 +31,10 @@ test('camera focal points and sightlines remain above the terrain between shots'
       expect(ray.y, `sightline at ${time}s, segment ${i}`).toBeGreaterThan(heightAt(ray.x, ray.z))
     }
   }
-  path.sample(27, eye, target)
+  path.sample(at('medes', 11), eye, target)
   const before = [eye.clone(), target.clone()]
-  path.sample(59, eye, target)
-  path.sample(27, eye, target)
+  path.sample(at('day-two', 11), eye, target)
+  path.sample(at('medes', 11), eye, target)
   expect([eye, target]).toEqual(before)
 })
 
@@ -58,7 +59,7 @@ test('the clock pauses, seeks, changes speed and stops at the end', () => {
   expect(clampTime(NaN)).toBe(0)
   expect(clampTime(Infinity)).toBe(0)
   expect(clampTime(-10)).toBe(0)
-  expect(clampTime(200)).toBe(FILM_DURATION)
+  expect(clampTime(FILM_DURATION + 8)).toBe(FILM_DURATION)
 })
 
 test('rewinding restores identical troop matrices, gait and torches', () => {
@@ -71,12 +72,12 @@ test('rewinding restores identical troop matrices, gait and torches', () => {
       motion: Array.from(child.geometry.getAttribute('motion').array),
       battle: Array.from(child.geometry.getAttribute('battle').array),
     }))
-  armies.sampleFilm(168.5)
+  armies.sampleFilm(at('missiles', 4.5))
   const before = snapshot()
   const torchBefore = Array.from(armies.torches)
-  armies.sampleFilm(192)
+  armies.sampleFilm(FILM_DURATION)
   armies.sampleFilm(0)
-  armies.sampleFilm(168.5)
+  armies.sampleFilm(at('missiles', 4.5))
   expect(snapshot()).toEqual(before)
   expect(Array.from(armies.torches)).toEqual(torchBefore)
 })
@@ -85,7 +86,7 @@ test('each army is culled only when every one of its figures is out of view', ()
   const armies = new Armies()
   armies.prepareFilm(UNIT_KEYS)
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3()
-  for (const time of [0, 20, 40, 66, 90, 100, 125, 150, 170, 185]) {
+  for (const time of [0, ...FILM_CHAPTERS.map((c) => c.time + 5)]) {
     armies.sampleFilm(time)
     for (const mesh of armies.root.children.filter((c) => c instanceof THREE.InstancedMesh && !c.name.endsWith('-detail')) as THREE.InstancedMesh[]) {
       expect(mesh.frustumCulled).toBe(true)
@@ -304,7 +305,7 @@ test('shadows start at the feet, and every soldier casts one', () => {
 test('the sun holds still within each shot and moves only at the cuts', () => {
   const light = clonePreset(LIGHTS.day), first = new THREE.Vector3()
   for (const [c, chapter] of FILM_CHAPTERS.entries()) {
-    const end = FILM_CHAPTERS[c + 1]?.time ?? 192
+    const end = FILM_CHAPTERS[c + 1]?.time ?? FILM_DURATION
     filmLight(chapter.time, light)
     first.copy(light.sunDir)
     for (let t = chapter.time; t < end; t += .5) expect(filmLight(t, light).sunDir.angleTo(first), `${chapter.id} at ${t}s`).toBeLessThan(1e-6)
@@ -317,9 +318,9 @@ test('marching legs keep pace with the ground covered, so feet do not skate', ()
   const allies = armies.root.getObjectByName('allies') as THREE.InstancedMesh
   const motion = allies.geometry.getAttribute('motion')
   const m = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3()
-  armies.sampleFilm(99); allies.getMatrixAt(5, m); a.setFromMatrixPosition(m)
+  armies.sampleFilm(at('withdrawal', 3)); allies.getMatrixAt(5, m); a.setFromMatrixPosition(m)
   const before = motion.getZ(5)
-  armies.sampleFilm(104); allies.getMatrixAt(5, m); b.setFromMatrixPosition(m)
+  armies.sampleFilm(at('withdrawal', 8)); allies.getMatrixAt(5, m); b.setFromMatrixPosition(m)
   const walked = Math.hypot(b.x - a.x, b.z - a.z)
   expect(walked).toBeGreaterThan(5)
   expect(Math.abs((motion.getZ(5) - before) * STRIDE / (Math.PI * 2) / walked - 1)).toBeLessThan(.02)
@@ -334,7 +335,7 @@ test('marchers remain on their routes and ground throughout the sequence', () =>
   const position = new THREE.Vector3()
   const trail = new THREE.Vector3()
   const landmarks = Array.from({ length: 501 }, (_, i) => { pathAt(i / 500, trail); return trail.clone() })
-  for (let second = 60; second < 120; second += 2) {
+  for (let second = at('night'); second < at('advance'); second += 2) {
     armies.sampleFilm(second)
     for (let i = 0; i < immortals.count; i += 101) {
       immortals.getMatrixAt(i, matrix)
@@ -342,7 +343,7 @@ test('marchers remain on their routes and ground throughout the sequence', () =>
       expect(Math.abs(position.y - drawnHeight(position.x, position.z))).toBeLessThan(0.1)
       expect(Math.min(...landmarks.map((p) => Math.hypot(p.x - position.x, p.z - position.z)))).toBeLessThan(15)
     }
-    if (second < 96) continue
+    if (second < at('withdrawal')) continue
     for (let i = 0; i < allies.count; i += 37) {
       allies.getMatrixAt(i, matrix)
       position.setFromMatrixPosition(matrix)
@@ -356,7 +357,7 @@ test('marchers remain on their routes and ground throughout the sequence', () =>
 test('the original walkthrough can resume after an arbitrary film seek', () => {
   const armies = new Armies()
   armies.prepareFilm(UNIT_KEYS)
-  armies.sampleFilm(151)
+  armies.sampleFilm(at('kolonos', 3))
   armies.setStage(STAGES[8].units, true)
   expect(armies.settled).toBe(true)
   const mesh = armies.root.getObjectByName('spartans') as THREE.InstancedMesh
@@ -370,7 +371,7 @@ test('the original walkthrough can resume after an arbitrary film seek', () => {
 test('detailed soldiers replace nearby figures without losing them when the camera leaves', () => {
   const armies = new Armies()
   armies.prepareFilm(UNIT_KEYS)
-  armies.sampleFilm(65)
+  armies.sampleFilm(at('night', 5))
   const mesh=armies.root.getObjectByName('immortals') as THREE.InstancedMesh
   const detail=armies.root.getObjectByName('immortals-detail') as THREE.InstancedMesh
   const original=Array.from(mesh.instanceMatrix.array)
@@ -394,7 +395,7 @@ test('close-shot marching covers human walking distances between editorial cuts'
   armies.prepareFilm(UNIT_KEYS)
   const mesh=armies.root.getObjectByName('immortals') as THREE.InstancedMesh
   const m=new THREE.Matrix4(), before=new THREE.Vector3(), after=new THREE.Vector3()
-  for(const start of [60,72,84]) {
+  for(const start of [at('night'),at('ridge'),at('dawn')]) {
     armies.sampleFilm(start);mesh.getMatrixAt(0,m);before.setFromMatrixPosition(m)
     armies.sampleFilm(start+10);mesh.getMatrixAt(0,m);after.setFromMatrixPosition(m)
     expect(after.distanceTo(before)).toBeGreaterThan(5)
@@ -404,32 +405,32 @@ test('close-shot marching covers human walking distances between editorial cuts'
 
 test('the complete battle is chronological and the last defenders fall before the aftermath', () => {
   expect(FILM_CHAPTERS[0].time).toBe(0)
-  expect(FILM_CHAPTERS.map(c=>c.id)).toEqual(['gates','medes','immortals','day-two','night','ridge','dawn','withdrawal','stay','advance','leonidas','kolonos','missiles','aftermath'])
+  expect(FILM_CHAPTERS.map(c=>c.id)).toEqual(['camp','gates','shore','medes','immortals','throne','day-two','night','ridge','dawn','withdrawal','stay','advance','leonidas','kolonos','missiles','aftermath'])
   expect(UNIT_KEYS.at(-1)!.time).toBe(FILM_DURATION)
   for(let i=1;i<UNIT_KEYS.length;i++)expect(UNIT_KEYS[i].time).toBeGreaterThan(UNIT_KEYS[i-1].time)
   const pose=new THREE.Vector4()
-  expect(battlePose(24,'spartans',0,-119,pose).x).toBeGreaterThan(.9)
-  expect(battlePose(66,'spartans',0,-40,pose).x).toBe(0)
-  expect(battlePose(155,'thebans',0,465,pose).z).toBe(1)
+  expect(battlePose(at('medes',8),'spartans',0,-119,pose).x).toBeGreaterThan(.9)
+  expect(battlePose(at('night',6),'spartans',0,-40,pose).x).toBe(0)
+  expect(battlePose(at('kolonos',7),'thebans',0,465,pose).z).toBe(1)
   for(const id of ['spartans','thespians'])for(let i=0;i<140;i++) {
-    expect(battlePose(176,id,i,350,pose).y).toBe(1)
-    expect(battlePose(108,id,i,-40,pose).y).toBe(0)
+    expect(battlePose(at('aftermath'),id,i,350,pose).y).toBe(1)
+    expect(battlePose(at('stay'),id,i,-40,pose).y).toBe(0)
   }
 })
 
 test('missile volleys are deterministic, limited to documented scenes and cleared on exit', () => {
   const effects=new BattleEffects()
-  effects.sample(168,true)
+  effects.sample(at('missiles',4),true)
   expect(effects.arrows.count).toBeGreaterThan(0)
   // only the arrows drawn: what lies past the count is never seen
   const drawn=()=>Array.from(effects.arrows.instanceMatrix.array.slice(0,effects.arrows.count*16))
   const before=drawn()
-  effects.sample(170,true)
-  effects.sample(168,true)
+  effects.sample(at('missiles',6),true)
+  effects.sample(at('missiles',4),true)
   expect(drawn()).toEqual(before)
-  effects.sample(20,true)
+  effects.sample(at('medes',4),true)
   expect(effects.arrows.count).toBe(0)
-  effects.sample(168,false)
+  effects.sample(at('missiles',4),false)
   expect(effects.root.visible).toBe(false)
 })
 
@@ -445,7 +446,7 @@ test('a step shows only the arrows of its own fight, and they stay where they fe
     if(since>=30)for(const id of ['last-stand','aftermath'])expect(shown(id,since),`${id} after ${since} s`).toBe(ARROWS)
   }
   // the volley in the air as the last stand opens runs on until it has come down
-  expect(arrowTime(166,3)).toBe(169)
+  expect(arrowTime(at('missiles',2),3)).toBe(at('missiles',5))
   expect(shown('last-stand',0)).toBeLessThan(shown('last-stand',3))
 })
 
@@ -457,7 +458,7 @@ test('a rendered film goes stale when the men are dressed in other colours', () 
 })
 
 test('final-stand defenders face outward and both encircling armies remain on land', () => {
-  const armies=new Armies();armies.prepareFilm(UNIT_KEYS);armies.sampleFilm(164)
+  const armies=new Armies();armies.prepareFilm(UNIT_KEYS);armies.sampleFilm(at('missiles'))
   const m=new THREE.Matrix4(),p=new THREE.Vector3(),f=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3()
   for(const id of ['spartans','thespians','host','immortals']) {
     const mesh=armies.root.getObjectByName(id) as THREE.InstancedMesh

@@ -9,6 +9,7 @@ from .coords import points_to_blender
 from .dress import vertex_normals
 
 SCENERY = "public/thermopylae/scenery/scenery.glb"
+GEAR = "public/thermopylae/scenery/gear.glb"
 
 
 def mesh_from_arrays(name, pos_blender, tris, uv=None, colors=None, smooth=True):
@@ -123,7 +124,7 @@ def scenery_models(path=SCENERY):
     for m in doc["meshes"]:
         prim = m["primitives"][0]
         at = prim["attributes"]
-        models[m["name"]] = dict(p=read(at["POSITION"]), uv=read(at["TEXCOORD_0"]),
+        models[m["name"]] = dict(p=read(at["POSITION"]), uv=read(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None,
                                  c=read(at["COLOR_0"])[:, :3] / 255.0, i=read(prim["indices"]).astype(np.int64).reshape(-1, 3))
     return models
 
@@ -160,6 +161,25 @@ def scatter(data, models, entries, leaf, stone, tag=""):
             obj.visible_shadow = not kind.startswith("grass")
             objs.append(obj)
     return objs
+
+
+def gear(data, models, entries, material):
+    """The camps' tents, wagons, beasts and boats: set name -> its objects"""
+    sets = {}
+    for e in entries:
+        mats, tints = data.f32(e["mat"]).reshape(-1, 16), data.f32(e["tint"]).reshape(-1, 1, 3)
+        near = data.u32(e["near"]).astype(bool)
+        for lod, some in (("LOD0", near), ("LOD1", ~near)):
+            m = mats[some]
+            if not len(m):
+                continue
+            model = models[f"{e['model']}_{lod}"]
+            count, points = len(m), len(model["p"])
+            colours = np.clip(model["c"][None] * tints[some], 0, 1).reshape(-1, 3).astype(np.float32)
+            obj = mesh_from_arrays(f"gear-{e['set']}-{e['model']}-{lod}", points_to_blender(placed(m.ravel(), model["p"]).reshape(-1, 3)), copies(model["i"], count, points), colors=colours)
+            obj.data.materials.append(material)
+            sets.setdefault(e["set"], []).append(shaded_as_the_page(obj))
+    return sets
 
 
 def instanced(data, info, material, smooth=False):

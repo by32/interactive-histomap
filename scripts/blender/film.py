@@ -60,7 +60,7 @@ def main(argv):
     sc = Scene(data)
     configure(sc.scene, width, height, samples, noise=0.06)
     # a lighter path budget than the stills: indistinguishable at 720p in
-    # motion, and half the time per frame (4,608 frames must fit the farm)
+    # motion, and half the time per frame (5,424 frames must fit the farm)
     c = sc.scene.cycles
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 2, 1, 1
     c.adaptive_min_samples = 5
@@ -85,7 +85,7 @@ def main(argv):
         t = time.time()
         meadow = next(i for i, g in enumerate(fr["grass"]) if g["first"] <= f <= g["last"])
         sc.plant_grass(meadow, fr["grass"][meadow]["scatter"])
-        moment = dict(rows=army[k], stride=info["time"], time=info["time"], light=info["light"], eye=cams[k, :3].tolist(), target=cams[k, 3:].tolist())
+        moment = dict(rows=army[k], stride=info["time"], time=info["time"], light=info["light"], eye=cams[k, :3].tolist(), target=cams[k, 3:].tolist(), sets=info["sets"])
         sc.render({**moment, **{name: reel[k] for name, reel in reels.items()}}, os.path.join(out, f"{f:05d}.png"))
         print(f"  frame {f}: {time.time() - t:.1f}s", flush=True)
     return 0

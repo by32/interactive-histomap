@@ -3,19 +3,21 @@ import * as THREE from 'three'
 import { Air, DUST, FLAME_STRIDE, PUFF_STRIDE } from '../src/thermopylae/effects'
 import { Armies } from '../src/thermopylae/units'
 import { UNIT_KEYS } from '../src/thermopylae/film'
+import { at } from '../src/thermopylae/timeline'
 import { FilmCamera } from '../src/thermopylae/film-camera'
 import { clonePreset, filmLight, LIGHTS } from '../src/thermopylae/scene'
 import { GROUPS, STAGES } from '../src/thermopylae/script'
 import { battlePose } from '../src/thermopylae/battle'
 import { FIRELIGHT, paintFirelight } from '../src/thermopylae/firelight'
 import { drawnHeight, shoreline } from '../src/thermopylae/terrain'
-import { camps, grassAlong, grassOf, grassTiles, GRASS_TILE } from '../src/thermopylae/scatter'
+import { campFires } from '../src/thermopylae/props'
+import { grassAlong, grassOf, grassTiles, GRASS_TILE } from '../src/thermopylae/scatter'
 
 const PIXEL = 0.00118
 function set() {
   const armies = new Armies()
   armies.prepareFilm(UNIT_KEYS)
-  const air = new Air(armies, Float32Array.from(camps().fires)), camera = new FilmCamera()
+  const air = new Air(armies, campFires()), camera = new FilmCamera()
   const eye = new THREE.Vector3(), target = new THREE.Vector3()
   const light = clonePreset(LIGHTS.day)
   const film = (time: number) => {
@@ -31,16 +33,17 @@ function set() {
   return { armies, air, film, eye, target }
 }
 
+const MOMENTS = [at('medes', 10), at('night', 6), at('ridge', 8), at('advance', 6), at('aftermath', 2.8)]
 test('dust, smoke and flames depend only on the moment, whatever was shown before it', () => {
   const { film } = set()
-  const seen = new Map([26, 66, 80, 126, 178.8].map((t) => [t, film(t)]))
-  for (const t of [126, 178.8, 26, 80, 66]) expect(film(t), `at ${t} s`).toEqual(seen.get(t))
+  const seen = new Map(MOMENTS.map((t) => [t, film(t)]))
+  for (const t of [3, 4, 0, 2, 1].map((k) => MOMENTS[k])) expect(film(t), `at ${t} s`).toEqual(seen.get(t))
 })
 
 test('dust never gathers so thick that a man fades into it', () => {
   const { film } = set()
   let most = 0, puffs = 0
-  for (let t = 17; t < 160; t += 1.5) {
+  for (let t = at('medes', 1); t < at('kolonos', 12); t += 1.5) {
     const rows = film(t).puffs, dust: number[][] = []
     for (let i = 0; i < rows.length; i += PUFF_STRIDE) if (rows[i + 6] === DUST) dust.push(rows.slice(i, i + PUFF_STRIDE))
     puffs += dust.length
@@ -58,19 +61,19 @@ test('a step and a chapter of one name do not share their dust', () => {
   const last = STAGES[STAGES.length - 1]
   armies.setStage(last.units, true, last.moment ?? null)
   air.sample({ time: 20, film: false, scene: last.id, eye: eye.set(0, 200, 0), target: target.set(300, 0, 0), fires: 0, pixel: PIXEL })
-  const after = film(4292 / 24)
+  const after = film(at('aftermath', 2.75))
   expect(after.puffs.length).toBeGreaterThan(0)
-  expect(after).toEqual(set().film(4292 / 24))
+  expect(after).toEqual(set().film(at('aftermath', 2.75)))
 })
 
 test('far torches thin out into a string of lights, unevenly spaced', () => {
   const { armies, air, target } = set()
-  armies.sampleFilm(78)
+  armies.sampleFilm(at('ridge', 6))
   const lit = (away: number) => {
     // straight above the middle of the column
-    const at = armies.torches.findIndex((_, i) => i % 3 === 1 && i > armies.torches.length / 2 && armies.torches[i] > -1000)
-    target.set(armies.torches[at - 1], armies.torches[at], armies.torches[at + 1])
-    air.sample({ time: 78, film: true, scene: '', eye: target.clone().setY(target.y + away), target, fires: 1, pixel: PIXEL })
+    const mid = armies.torches.findIndex((_, i) => i % 3 === 1 && i > armies.torches.length / 2 && armies.torches[i] > -1000)
+    target.set(armies.torches[mid - 1], armies.torches[mid], armies.torches[mid + 1])
+    air.sample({ time: at('ridge', 6), film: true, scene: '', eye: target.clone().setY(target.y + away), target, fires: 1, pixel: PIXEL })
     return Array.from({ length: air.flameCount }, (_, i) => air.flames[i * FLAME_STRIDE + 3]).filter((h) => h < 0.7).length
   }
   const near = lit(60), far = lit(700)
@@ -104,7 +107,7 @@ test('fires light the ground about them and nothing by day', () => {
 
 test('men ease from the stance of one step into the next, never at a stroke', () => {
   const armies = new Armies()
-  const stand = STAGES.find((s) => s.moment !== undefined && s.moment > 130)!
+  const stand = STAGES.find((s) => s.id === 'last-stand')!
   const pose = (id: string) => {
     const mesh = armies.root.getObjectByName(id) as THREE.InstancedMesh
     return Float32Array.from(mesh.geometry.getAttribute('battle').array)

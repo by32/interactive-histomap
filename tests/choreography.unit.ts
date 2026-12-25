@@ -5,7 +5,7 @@ import { FILM_CHAPTERS } from '../src/thermopylae/film'
 // Every figure, every frame: troops walk, run, turn and fight like men, keep
 // their formations, stay on land and out of each other. See choreography.ts.
 // Shared out by chapter so the workers can take a part each.
-const PARTS: readonly [number, number][] = [[0, 2], [3, 5], [6, 9], [10, FILM_CHAPTERS.length - 1]]
+const PARTS: readonly [number, number][] = [[0, 3], [4, 7], [8, 11], [12, FILM_CHAPTERS.length - 1]]
 test('the audit covers every chapter once', () => {
   expect(PARTS.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))).toEqual(FILM_CHAPTERS.map((_, i) => i))
 })
