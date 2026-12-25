@@ -16,7 +16,7 @@ const json = (file: string) => JSON.parse(readFileSync(`public/data/${file}`, 'u
 const timeline = makeTimeline(json('timeline.json'))
 const entities = json('entities.json') as EntityIndex
 const polities = parsePolities(json('polities.json'))
-const places = json('places.json') as { x: number; y: number; f: number; t?: number }[]
+const places = json('cities.json') as { x: number; y: number; f: number; t?: number }[]
 
 // ---------- the map of a year, as MapView.tsx puts it together ----------
 

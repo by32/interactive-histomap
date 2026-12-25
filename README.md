@@ -29,7 +29,8 @@ This version keeps the ribbon and adds the map:
 - **Play** through history at three speeds, **focus** on one state to see its footprint through
   time, and export the whole timeline as a printable **poster**.
 - **136 events** under the timeline, each at its own year and named beside the year on the map; 41
-  are battles, which also appear on the map. About 105 **historical cities**.
+  are battles, which also appear on the map. About 100 **historical cities**, each under the name
+  an atlas of that year would give it, or its modern name where no older one is known.
 
 ## The Thermopylae walkthrough
 
