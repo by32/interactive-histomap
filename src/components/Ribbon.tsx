@@ -265,16 +265,15 @@ const Furniture = memo(function Furniture({
           foragers &amp; first farmers
         </text>
       )}
-      {/* before the first state there is room to say what the two lines are */}
-      {start - PAD > 46 &&
-        (['event', 'battle'] as const).map((lane) => (
-          <text key={lane} className="track-title" x={PAD} y={foot + LANES[lane]} dy="0.35em">
-            {lane === 'event' ? 'Events' : 'Battles'}
-          </text>
-        ))}
       <g className="event-marks">
         {EVENTS.map((e) => onScreen(toPx(e.y), geo) && <EventMark key={e.t} event={e} x={toPx(e.y)} foot={foot} />)}
       </g>
+      {/* what the two lines are, over any marks that pass behind */}
+      {(['event', 'battle'] as const).map((lane) => (
+        <text key={lane} className="track-title" x={PAD} y={foot + LANES[lane]} dy="0.35em">
+          {lane === 'event' ? 'Events' : 'Battles'}
+        </text>
+      ))}
     </>
   )
 })
@@ -547,7 +546,7 @@ export default function Ribbon() {
           if (!drag.current) {
             const events = eventsAt(e)
             s.setHoveredEvents(events)
-            s.setHovered(idAt(p), null, 'ribbon')
+            s.setHovered(idAt(p), null, 'ribbon', yearAt(p))
             e.currentTarget.style.cursor = events.length ? 'pointer' : ''
             return
           }

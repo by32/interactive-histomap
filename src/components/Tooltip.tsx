@@ -24,7 +24,8 @@ export default function Tooltip() {
   const polities = useStore((s) => s.polities)
   const entities = useStore((s) => s.entities)
   const timeline = useStore((s) => s.timeline)
-  const year = useStore((s) => s.year)
+  // a band is a state in the year under the pointer, not the one on the map
+  const year = useStore((s) => s.hoveredYear ?? s.year)
 
   useEffect(() => {
     const track = (e: PointerEvent) => {
@@ -118,6 +119,7 @@ export default function Tooltip() {
       {polity && polity.name !== info.n && <div className="tooltip-sub">counted under {info.n}</div>}
       {km2 > 0 && timeline && (
         <div className="tooltip-sub">
+          {hoveredOn === 'ribbon' && `${formatYear(year)}: `}
           {formatArea(km2)} · {formatShare(shareAt(timeline, hoveredId, year))}
         </div>
       )}

@@ -20,21 +20,24 @@ export function linkedState(params: URLSearchParams, timeline: Timeline, entitie
   return old ? resolveEntity(old, timeline, entities, year) : null
 }
 
-/** apply the link once after boot data is in the store */
-export function initUrlState(): void {
-  const params = new URLSearchParams(location.hash.slice(1))
+/** apply the link: after boot data is in the store, and when another is pasted over it */
+export function initUrlState(hash = location.hash): void {
+  const params = new URLSearchParams(hash.slice(1))
   const y = params.get('y')
   const { timeline, entities, setYear, setSelected } = useStore.getState()
   if (!timeline || !entities) return
   if (y && Number.isFinite(Number(y))) setYear(Number(y))
   const id = linkedState(params, timeline, entities, useStore.getState().year)
-  if (id) setSelected(id)
+  if (id !== useStore.getState().selectedId) setSelected(id)
 }
 
 /** keep the hash in sync (debounced) so any moment is shareable */
 export function syncUrlState(): () => void {
   let timer: number | undefined
-  return useStore.subscribe((state, prev) => {
+  // our own updates do not count as a change of address, but one still waiting can replace the new address before this runs
+  const follow = (e: HashChangeEvent) => initUrlState(new URL(e.newURL).hash)
+  window.addEventListener('hashchange', follow)
+  const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.year === prev.year && state.selectedId === prev.selectedId) return
     clearTimeout(timer)
     timer = window.setTimeout(() => {
@@ -42,4 +45,8 @@ export function syncUrlState(): () => void {
       history.replaceState(null, '', linkTo(year, selectedId))
     }, 250)
   })
+  return () => {
+    window.removeEventListener('hashchange', follow)
+    unsubscribe()
+  }
 }

@@ -7,9 +7,10 @@ import Nearby from './Nearby'
 
 /** the field the year turns into when it is pressed: takes "480 BC", "AD 117", "1492" */
 function YearField({ done }: { done: () => void }) {
-  const [draft, setDraft] = useState(() => formatYear(useStore.getState().year))
+  const [opened] = useState(() => formatYear(useStore.getState().year))
+  const [draft, setDraft] = useState(opened)
   const parsed = parseYear(draft)
-  // leaving the field takes the year, but Escape does not
+  // leaving the field takes a year typed into it, but Escape does not
   const left = useRef(false)
   const leave = (year: number | null) => {
     if (left.current) return
@@ -31,7 +32,7 @@ function YearField({ done }: { done: () => void }) {
       size={Math.max(4, draft.length)}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => leave(parsed)}
+      onBlur={() => leave(draft === opened ? null : parsed)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') leave(parsed)
         if (e.key === 'Escape') leave(null)
@@ -51,12 +52,13 @@ const Note = ({ dash, children }: { dash: string; children: string }) => (
 )
 
 /** what to know to read the map this year */
-function Key() {
+function Key({ missing }: { missing: boolean }) {
   const firstBorder = useStore((s) => s.timeline!.dates[0])
   const year = useStore((s) => s.year)
   const hatched = useStore((s) => [...(s.peoplesNow?.km2.keys() ?? [])].some((id) => s.entities?.[id]?.k === 's'))
   return (
     <div className="map-key">
+      {missing && <span className="year-note">the borders of this year did not load</span>}
       {year >= firstBorder && year < 1650 && <Note dash="5 3.4">borders approximate</Note>}
       {year >= 1650 && year < 1815 && <Note dash="2.6 2">borders partly surveyed</Note>}
       {hatched && (
@@ -70,13 +72,13 @@ function Key() {
 }
 
 /** the year as the map's own title, with the era set small beside the figures, and what happened around it */
-export default function YearReadout() {
+export default function YearReadout({ missing }: { missing: boolean }) {
   const year = useStore((s) => s.year)
   const [typing, setTyping] = useState(false)
   const [, before, figures, after] = /^(AD )?([\d,]+)( BC)?$/.exec(formatYear(year))!
   return (
     <div className="year-readout">
-      {typing ? <span className="year-note">such as 480 BC, AD 117 or 1492</span> : <Key />}
+      {typing ? <span className="year-note">such as 480 BC, AD 117 or 1492</span> : <Key missing={missing} />}
       {typing ? (
         <YearField done={() => setTyping(false)} />
       ) : (
@@ -86,7 +88,15 @@ export default function YearReadout() {
             {figures}
             {after && <small>{after}</small>}
           </span>
-          <button className="icon-btn year-edit" onClick={() => setTyping(true)} aria-label="Go to a year" title="Type a year">
+          <button
+            className="icon-btn year-edit"
+            onClick={() => {
+              useStore.getState().setPlaying(false)
+              setTyping(true)
+            }}
+            aria-label="Go to a year"
+            title="Type a year"
+          >
             <EditIcon />
           </button>
         </div>

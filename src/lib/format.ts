@@ -14,7 +14,8 @@ export const formatArea = (km2: number): string => {
 }
 
 export const formatShare = (fraction: number): string =>
-  fraction >= 0.1 ? `${(fraction * 100).toFixed(0)}%` : `${(fraction * 100).toFixed(1)}%`
+  fraction < 0.0005 ? 'under 0.1%'
+  : fraction >= 0.1 ? `${(fraction * 100).toFixed(0)}%` : `${(fraction * 100).toFixed(1)}%`
 
 /** how settled a border was, by date: neither source rates individual borders for every year */
 export const precisionLabel = (year: number): string =>

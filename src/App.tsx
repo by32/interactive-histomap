@@ -33,7 +33,12 @@ export default function App() {
   // null leaves it to the stylesheet, which follows the window
   const [height, setHeight] = useState(storedHeight)
   const dragging = useRef(false)
-  const clampHeight = (h: number) => Math.max(210, Math.min(Math.round(window.innerHeight * 0.65), Math.round(h)))
+  /** the map keeps a third of the window, and room for what is written on it */
+  const clampHeight = (h: number) => Math.round(Math.max(210, Math.min(window.innerHeight * 0.65, window.innerHeight - 290, h)))
+  const resize = (h: number | null) => {
+    setHeight(h)
+    storeHeight(h)
+  }
 
   useEffect(() => {
     loadBoot()
@@ -49,13 +54,16 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (useStore.getState().aboutOpen) return
       const target = e.target as HTMLElement
-      // typing is typing, and Space belongs to the button that has the focus
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return
+      // typing is typing, the arrows move a slider, and Space belongs to the button that has the focus
+      const slider = target.matches('input[type=range]')
+      if (target.tagName === 'INPUT' && !(slider && e.key === ' ')) return
       if (e.key === ' ' && ['BUTTON', 'A'].includes(target.tagName)) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const { step, year, setYear, setPlaying, togglePlay } = useStore.getState()
       const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+      if (delta) e.stopPropagation() // the map would slide away with them
       if (delta && e.shiftKey) {
         // Shift moves a single year, whether or not anything changed in it
         setPlaying(false)
@@ -69,8 +77,8 @@ export default function App() {
         togglePlay()
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
   if (error)
@@ -87,32 +95,32 @@ export default function App() {
       </div>
     )
   return (
-    <div className="app" style={height === null ? undefined : ({ '--timeline': `${clampHeight(height)}px` } as React.CSSProperties)}>
+    <div className="app" style={height === null ? undefined : ({ '--timeline': `clamp(210px, ${height}px, max(210px, min(65dvh, 100dvh - 290px)))` } as React.CSSProperties)}>
       <Header />
       <RibbonPanel />
       <div
         className="split-divider"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Resize the histomap panel (drag; double-click to reset)"
+        aria-label="Resize the histomap panel (drag, or Up and Down; double-click to reset)"
         title="Drag to resize · double-click to reset"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          const by = e.key === 'ArrowUp' ? 24 : e.key === 'ArrowDown' ? -24 : 0
+          if (by) resize(clampHeight(document.querySelector('.ribbon-panel')!.clientHeight + by))
+        }}
         onPointerDown={(e) => {
           dragging.current = true
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {
           if (!dragging.current) return
-          const h = clampHeight(window.innerHeight - e.clientY)
-          setHeight(h)
-          storeHeight(h)
+          resize(clampHeight(window.innerHeight - e.clientY))
         }}
         onPointerUp={() => {
           dragging.current = false
         }}
-        onDoubleClick={() => {
-          setHeight(null)
-          storeHeight(null)
-        }}
+        onDoubleClick={() => resize(null)}
       >
         <span className="divider-grip" />
       </div>

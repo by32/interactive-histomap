@@ -229,6 +229,32 @@ test('with the world on screen twice, a state is named on the copy that nothing 
   expect(cut.map(({ name }) => name.n)).toEqual([])
 })
 
+test('no name shows through the year or the notes over it', () => {
+  // the year lets the map through, so a name behind it would be read with it
+  const under: string[] = []
+  for (const [w, h, zoom] of [[1440, 540, Math.log2(1440 / 512)], [1920, 700, 0.6], [1280, 420, 0.6]])
+    for (const year of [-600, 1300, 1500, 1700, 1900]) {
+      const bottom = h - 14
+      const notes: Box[] = [[16, bottom - 200, 200, bottom - 154], [24, bottom - 140, 290, bottom - 60], [16, bottom - 50, 320, bottom]]
+      const { names, lands } = mapOf(year)
+      const screen = { ...screenOf({ w, h, zoom, middle: [0, 28], covered: [[16, 16, 436, 64], ...notes] }, year), seeThrough: notes }
+      const world = 512 * 2 ** zoom
+      for (const { name, box } of placeMapNames(names, lands, screen, null).names)
+        for (const copy of [-2, -1, 0, 1, 2])
+          if (notes.some((n) => box[0] + copy * world < n[2] && n[0] < box[2] + copy * world && box[1] < n[3] && n[1] < box[3]))
+            under.push(`${name.n} in ${year} at ${w}px`)
+    }
+  expect(under).toEqual([])
+})
+
+test('a name is not moved to an outpost while the country itself is on screen', () => {
+  // in 1943 Iceland is recorded with the United States, here with only its coast in view on a phone
+  const { names, lands } = mapOf(1943)
+  const view = screenOf({ ...PHONE, zoom: 1.5, middle: [-20, 45] }, 1943)
+  const usa = placeMapNames(names, lands, view, null).names.find(({ name }) => name.n === 'United States')
+  expect(usa && usa.at[0] > -60, `named at ${usa?.at}`).toBeFalsy()
+})
+
 test('peoples are named sparingly beside states, and freely before there are any', () => {
   const peoples = (year: number, size = DESKTOP) => placed(year, size).seen.flatMap(({ name }) => (name.kind === 'c' ? [name.n] : []))
   expect(peoples(1700)).toHaveLength(15)

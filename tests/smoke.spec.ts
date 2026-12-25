@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 
 test('the histomap loads, renders, and responds', async ({ page }) => {
   await page.goto('')
@@ -66,6 +67,32 @@ test('the histomap loads, renders, and responds', async ({ page }) => {
   await page.screenshot({ path: 'test-results/smoke-desktop.png' })
 })
 
+test('every city of 1700 is marked on the opening map', async ({ page }) => {
+  await page.goto('')
+  await expect(page.locator('.nearby .past')).toBeVisible({ timeout: 20_000 })
+  await page.waitForTimeout(2500) // the names and rings come after the borders
+  const map = (await page.locator('.maplibregl-canvas').boundingBox())!
+  // the opening map is the world once from edge to edge, with 28 degrees north in the middle
+  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+  const at = ({ x, y }: { x: number; y: number }) => [map.x + map.width * (0.5 + x / 360), map.y + map.height / 2 - (northing(y) - northing(28)) * map.width]
+  const covered = await page.locator('.header, .year-readout, .maplibregl-ctrl').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()))
+  const cities = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { n: string; x: number; y: number; f: number; t?: number }[])
+    .filter((p) => p.f <= 1700 && (p.t ?? 1700) >= 1700)
+    .map((p) => ({ n: p.n, at: at(p) }))
+    .filter(({ at: [x, y] }) => y > map.y && y < map.y + map.height && !covered.some((r) => x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4))
+  expect(cities.map(({ n }) => n)).toEqual(expect.arrayContaining(['Paris', 'Rome', 'Beijing', 'Cairo']))
+  const unmarked: string[] = []
+  const note = page.locator('.tooltip strong')
+  for (const { n, at: [x, y] } of cities) {
+    // where rings touch, the note is about the one on top
+    const near = cities.filter((c) => Math.hypot(c.at[0] - x, c.at[1] - y) < 8).map((c) => c.n)
+    await page.mouse.move(map.x + map.width - 200, map.y + 120)
+    await page.mouse.move(x, y)
+    await expect.poll(async () => near.includes((await note.count()) ? ((await note.first().textContent()) ?? '') : ''), { timeout: 1500, intervals: [20, 50, 100] }).toBe(true).catch(() => unmarked.push(n))
+  }
+  expect(unmarked).toEqual([])
+})
+
 test('any year can be linked, disputed areas show both sources, and the ribbon zooms', async ({ page }) => {
   // 1641 was not one of the 52 dates the one-source map could show
   await page.goto('#y=1641&e=merina')
@@ -92,6 +119,111 @@ test('any year can be linked, disputed areas show both sources, and the ribbon z
   await expect(page.locator('.overview-window')).toHaveCount(1)
   await expect(page.locator('.ribbon-title')).toBeVisible()
   await expect(page.locator('.year-label')).toHaveText('1641')
+})
+
+test('a link, a typed year and the keys each do one thing', async ({ page }) => {
+  await page.goto('#y=1400')
+  const year = page.locator('.year-label')
+  await expect(year).toHaveText('1400', { timeout: 20_000 })
+  await expect(page.locator('.nearby .past')).toBeVisible()
+
+  // the figures stay where they are when it plays, though the lines under them make way
+  const top = () => year.evaluate((el) => el.getBoundingClientRect().top)
+  const before = await top()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await expect(year).not.toHaveText('1400')
+  expect(await top()).toBe(before)
+
+  // opening the field stops it, and leaving the field as it was goes nowhere
+  await page.getByRole('button', { name: 'Go to a year' }).click()
+  const field = page.getByRole('textbox', { name: 'Go to year' })
+  const opened = await field.inputValue()
+  await page.locator('.search-box input').click()
+  await expect(field).toHaveCount(0)
+  await page.waitForTimeout(700)
+  await expect(year).toHaveText(opened)
+  // a press on the timeline while it is open takes the year pressed
+  await page.getByRole('button', { name: 'Go to a year' }).click()
+  const ribbon = (await page.locator('svg.ribbon').boundingBox())!
+  await page.mouse.click(ribbon.x + ribbon.width * 0.3, ribbon.y + ribbon.height * 0.4)
+  await expect(field).toHaveCount(0)
+  await expect(year).toHaveText(/BC$/)
+
+  // a link pasted over this one is followed, with its state or without
+  await page.goto('#y=1279&s=mongol-empire')
+  await expect(year).toHaveText('1279')
+  await expect(page.locator('.info-panel h2')).toHaveText('Mongol Empire')
+  await page.goto('#y=1500')
+  await expect(year).toHaveText('1500')
+  await expect(page.locator('.info-panel')).toHaveCount(0)
+
+  // search from the keyboard: a year, a name further down the list, and one that is not there
+  const search = page.locator('.search-box input')
+  await search.fill('480 BC')
+  await expect(page.locator('.search-results .name').first()).toHaveText('Go to 480 BC')
+  await page.keyboard.press('Enter')
+  await expect(year).toHaveText('480 BC')
+  await search.fill('ro')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  const third = await page.locator('.search-results .name').nth(2).textContent()
+  await expect(page.locator('.search-results [aria-selected="true"] .name')).toHaveText(third!)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.info-panel h2')).toHaveText(third!)
+  await search.fill('xyzzy')
+  await expect(page.locator('.search-none')).toBeVisible()
+  await search.fill('')
+
+  // with the About text open, the keys scroll it and leave the map behind it alone
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: /^About/ }).click()
+  const now = await year.textContent()
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.locator('.modal').evaluate((el) => el.scrollTop)).toBeGreaterThan(50)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: 'Play', exact: true, includeHidden: true })).toHaveCount(1)
+  await expect(year).toHaveText(now!)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.modal')).toHaveCount(0)
+
+  // the line between map and timeline moves with the keys as well
+  const height = () => page.locator('.map-view').evaluate((el) => el.clientHeight)
+  const was = await height()
+  await page.locator('.split-divider').focus()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(height).toBeLessThan(was)
+})
+
+test('the arrow keys step the year and leave the map where it is', async ({ page }) => {
+  await page.goto('')
+  const map = page.locator('.maplibregl-canvas')
+  await expect(page.locator('.nearby .past')).toBeVisible({ timeout: 20_000 })
+  await page.waitForTimeout(1500)
+  const box = (await map.boundingBox())!
+  // the ring of Paris is at the same place after the map has had the focus and the keys
+  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+  const paris = [box.x + box.width * (0.5 + 2.35 / 360), box.y + box.height / 2 - (northing(48.86) - northing(28)) * box.width]
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.35) // the Atlantic
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.year-label')).not.toHaveText('1700')
+  await page.waitForTimeout(800)
+  await page.mouse.move(paris[0], paris[1])
+  await expect(page.locator('.tooltip')).toContainText('Paris')
+})
+
+test('a border file that does not load is said, not covered up with the last one', async ({ page }) => {
+  await page.goto('')
+  await expect(page.locator('.nearby .past')).toBeVisible({ timeout: 20_000 })
+  await page.route('**/data/states/**', (route) => route.abort())
+  await page.locator('.search-box input').fill('AD 117')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.map-key')).toContainText('did not load', { timeout: 30_000 })
+  await page.unroute('**/data/states/**')
+  await page.keyboard.press('Escape')
+  await page.locator('.split-divider').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.map-key')).not.toContainText('did not load', { timeout: 20_000 })
 })
 
 test('on a short phone the details keep clear of the search bar', async ({ page }) => {
@@ -141,7 +273,7 @@ test('mobile layout: horizontal ribbon below the map', async ({ page }) => {
 })
 
 test('the ribbon tooltip, details and search say what is true for the year', async ({ page }) => {
-  // 2000 BC: Rome's band is on the ribbon, but not on the map
+  // 2000 BC: Rome is not on the map, and its band is described in the year pointed at
   await page.goto('#y=-2000')
   const rome = page.locator('.stream-label[data-label="rome"]')
   await expect(rome).toBeAttached({ timeout: 20_000 })
@@ -149,7 +281,7 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
   const tooltip = page.locator('.tooltip')
   await expect(tooltip).toContainText('Rome')
-  await expect(tooltip).toContainText('750 BC')
+  await expect(tooltip).toContainText(/AD \d+: [\d.]+ million km² · \d+%/)
   await expect(tooltip).not.toContainText('not counted')
 
   // between Egypt's two stretches of rule, the panel names who held it that year
@@ -174,6 +306,17 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   await expect(page).toHaveURL(/y=19(5|6[0-4])\d?&s=algeria-modern/)
   await page.reload()
   await expect(page.locator('.info-panel h2')).toHaveText('Algeria')
+
+  // the word beside a figure is about that figure: it names the year the sources were compared in, and
+  // is left out where the state was not there or was another size
+  for (const [link, said] of [['#y=1705&s=ottoman', /^Sources .+ in 1700$/], ['#y=1943&s=germany', null], ['#y=1846&s=portugal', null]] as const) {
+    await page.goto(link)
+    await expect(page.locator('.cross-check')).toBeVisible()
+    if (said) await expect(page.locator('.source-note')).toHaveText(said)
+    else await expect(page.locator('.source-note')).toHaveCount(0)
+  }
+  await page.goto('#y=1949&s=china-modern')
+  await expect(page.locator('.info-panel')).toContainText('Not on the map in 1949. Our source first shows it in 1950.')
 
   // a published figure keeps its own author and year
   await page.goto('#y=1270&e=mongol-empire')

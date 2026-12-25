@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useStore } from '../store'
 import { loadDisputes } from '../data/loader'
 import { colourOf, deep, pale } from '../lib/colour'
@@ -68,16 +69,20 @@ const nameOf = (entities: EntityIndex, id: string) => entities[id]?.n ?? 'anothe
 /** how far apart the two sources are, in as few words as will do */
 const times = (ratio: number) => `${ratio.toFixed(ratio < 9.95 ? 1 : 0)}×`
 
-/** the outcome of the comparison in one line, beside the figure it is about; on a phone it pulls the details up */
-function SourceNote({ id, year, disputes, onClick }: { id: string; year: number; disputes: Disputes; onClick: () => void }) {
+/** the outcome of the comparison in one line, beside the figure it is about, and the way to the rest of it */
+function SourceNote({ id, year, km2, disputes, onClick }: { id: string; year: number; km2: number; disputes: Disputes; onClick: () => void }) {
   const figure = figureFor(disputes.figures[id], disputes.years, year)
   if (!figure) return null
   const [i, ours, theirs] = figure
+  // compared in another year, when it was not there or was another size, it says nothing about this figure
+  if (!ours || Math.max(km2, ours) / Math.min(km2, ours) > disputes.ratio) return null
   const ratio = ratioOf(figure)
   const agree = ratio <= disputes.ratio
+  const then = disputes.years[i] === year ? '' : ` in ${formatYear(disputes.years[i])}`
   return (
-    <button className={`source-note${agree ? ' agree' : ''}`} onClick={onClick} title={`Compared in ${formatYear(disputes.years[i])}`}>
-      {agree ? 'Sources agree' : ours && theirs ? `Sources differ ${times(ratio)}` : 'In only one source'}
+    <button className={`source-note${agree ? ' agree' : ''}`} onClick={onClick} title="Compare the two sources">
+      {agree ? 'Sources agree' : theirs ? `Sources differ ${times(ratio)}` : 'In only one source'}
+      {then}
     </button>
   )
 }
@@ -94,7 +99,7 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
     ? 'The sources agree within 25%.'
     : ours && theirs
       ? `The sources differ by ${times(ratio)}.`
-      : `Only ${ours ? 'Cliopatria' : 'historical-basemaps'} shows this state${
+      : `Only ${ours ? 'Cliopatria' : 'historical-basemaps'} shows this state in ${formatYear(disputes.years[i])}${
           holder ? `; ${ours ? 'historical-basemaps' : 'Cliopatria'} gives the land to ${nameOf(entities, holder)}` : ''
         }.`
   return (
@@ -126,14 +131,16 @@ function CrossCheck({ id, year, disputes, entities }: { id: string; year: number
   )
 }
 
-/** why a state is missing in a year */
+/** why a state is missing in a year, in whole sentences */
 function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes | null, id: string, year: number): string {
   const gap = timeline.gaps[id]?.find(([from, to]) => from <= year && year <= to)
   if (!gap) {
     const [, , empire, partly] = disputes?.inside?.[id]?.find(([from, to]) => from <= year && year <= to) ?? []
-    return empire
-      ? `not recorded separately. ${partly ? 'Most of its' : 'Its'} land is counted under ${nameOf(entities, empire)}.`
-      : 'not on the map this year'
+    if (empire) return `Not recorded separately in ${formatYear(year)}. ${partly ? 'Most of its' : 'Its'} land is counted under ${nameOf(entities, empire)}.`
+    const spans = entities[id].spans
+    return spans?.length && year < spans[0][0]
+      ? `Not on the map in ${formatYear(year)}. Our source first shows it in ${formatYear(spans[0][0])}.`
+      : `Not on the map in ${formatYear(year)}.`
   }
   const [from, to, held, why] = gap
   const by = held.findLast(([date]) => date <= year)?.[1] ?? 'none'
@@ -141,7 +148,7 @@ function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes |
     by === 'none' ? 'no state is recorded on most of its land'
     : by === 'divided' ? 'its land is divided among several states'
     : `most of its land is counted under ${nameOf(entities, by)}`
-  return `not recorded ${formatSpan([from, to])}. ${why ?? `In ${formatYear(year)} ${then}.`}`
+  return `Not recorded ${from === to ? `in ${formatYear(from)}` : `from ${formatYear(from)} to ${formatYear(to)}`}. ${why ?? `In ${formatYear(year)} ${then}.`}`
 }
 
 export default function InfoPanel() {
@@ -173,12 +180,15 @@ export default function InfoPanel() {
     loadDisputes('disputes.json').then(setDisputes, () => {})
   }, [])
 
+  // closed with everything showing, it opens low again for the next state
+  if (!selectedId && raised) setRaised(false)
   if (!selectedId || !entities || !timeline) return null
   const info = entities[selectedId]
   if (!info) return null
 
   const family = info.f ? timeline.families.find((f) => f.id === info.f) : undefined
   const recorded = inSpans(info.spans, year)
+  const km2 = recorded ? areaAt(timeline, selectedId, year) : 0
   const onBasemap = recorded ? undefined : peoplesNow?.km2.get(selectedId)
   // the state that was clicked, or once the year has moved past it, the one that
   // stands for the band now, if there is only one
@@ -192,6 +202,11 @@ export default function InfoPanel() {
   const article = member
     ? wikipediaUrl(valueIn(member.wiki ?? member.label, year), member.name)
     : wikipediaUrl(info.w && valueIn(info.w, year), info.n)
+
+  const compare = () => {
+    flushSync(() => setRaised(true))
+    document.querySelector('.cross-check')?.scrollIntoView({ block: 'nearest' })
+  }
 
   const colour = colourOf(entities, selectedId)
   // the chart gives the peak and both ends of the record
@@ -226,17 +241,16 @@ export default function InfoPanel() {
           </h2>
           {recorded ? (
             <p className="now">
-              <strong>{formatArea(areaAt(timeline, selectedId, year))}</strong>
-              {disputes && <SourceNote id={selectedId} year={year} disputes={disputes} onClick={() => setRaised(true)} />}
+              <strong>{formatArea(km2)}</strong>
+              {disputes && <SourceNote id={selectedId} year={year} km2={km2} disputes={disputes} onClick={compare} />}
               <span className="share">
                 {formatShare(shareAt(timeline, selectedId, year))} of state-held land in {formatYear(year)}
               </span>
             </p>
           ) : (
             <p className="now absent">
-              In {formatYear(year)}{' '}
               {onBasemap !== undefined && peoplesNow
-                ? `about ${formatArea(onBasemap)}, from the ${formatYear(peoplesNow.year)} map${info.k === 's' ? '. Only historical-basemaps draws it, so it is hatched and not counted.' : ''}`
+                ? `In ${formatYear(year)} about ${formatArea(onBasemap)}, from the ${formatYear(peoplesNow.year)} map${info.k === 's' ? '. Only historical-basemaps draws it, so it is hatched and not counted.' : ''}`
                 : absence(timeline, entities, disputes, selectedId, year)}
             </p>
           )}
@@ -309,6 +323,7 @@ export default function InfoPanel() {
         <CloseIcon />
       </button>
       <div className="info-actions">
+        {focusOn && life && <p className="focus-note">Shaded on the map: all the land it held, {life}</p>}
         <button
           className="text-btn focus-btn"
           aria-pressed={focusOn}

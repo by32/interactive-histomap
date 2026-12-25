@@ -209,6 +209,7 @@ a:hover {
   transition: opacity 0.12s ease, width 0.12s ease;
 }
 .split-divider:hover .divider-grip,
+.split-divider:focus-visible .divider-grip,
 .split-divider:active .divider-grip {
   opacity: 1;
   width: 72px;
@@ -276,6 +277,12 @@ a:hover {
   border: none;
   font-size: 15px;
 }
+/* a phone's browser zooms the whole page in on smaller type */
+@media (pointer: coarse) {
+  .search-box input {
+    font-size: 16px;
+  }
+}
 .search-box input::placeholder {
   color: var(--ink-2);
   opacity: 1;
@@ -296,6 +303,7 @@ a:hover {
   box-shadow: 0 0 0 2px var(--ink), var(--lift);
 }
 .search-results,
+.search-none,
 .popover {
   position: absolute;
   top: calc(100% + 6px);
@@ -305,6 +313,12 @@ a:hover {
   background: var(--surface);
   border-radius: var(--radius);
   box-shadow: var(--lift);
+}
+.search-none {
+  left: 0;
+  right: 0;
+  padding: 12px 16px;
+  color: var(--ink-2);
 }
 .search-results {
   left: 0;
@@ -341,7 +355,7 @@ a:hover {
 .menu-item:hover {
   background: var(--tint);
 }
-.search-results li:first-child button {
+.search-results [aria-selected='true'] button {
   background: var(--tint); /* what Enter chooses */
 }
 .search-results .name {
@@ -451,8 +465,8 @@ a:hover {
   pointer-events: auto;
   width: auto;
   max-width: calc(100vw - 2 * var(--gap) - 16px);
-  height: 1.06em;
-  margin: 0 0 -0.13em -0.08em;
+  height: 0.96em;
+  margin: 0 0 -0.08em -0.08em; /* the figures stay put, and the line below it clear */
   padding: 0 0.08em;
   background: var(--surface);
   border: 0;
@@ -499,11 +513,15 @@ a:hover {
 /* what happened around the year */
 .nearby {
   display: grid;
+  align-content: start;
   justify-items: start;
+  /* both lines, also at the ends of history where there is only one: the year above does not move */
+  min-height: 52px;
   margin: 12px 0 0 -8px;
   font-size: 14px;
 }
 .nearby button {
+  display: block; /* [hidden] would take it out, and its line with it */
   pointer-events: auto;
   min-height: 26px;
   padding: 2px 8px;
@@ -761,15 +779,14 @@ a:hover {
   font-size: 14px;
   font-weight: 650;
 }
-.cross-check dl {
-  display: block;
-}
-.cross-check .source {
-  display: grid;
+/* one grid for both rows, so that their bars share a scale */
+.info-panel .cross-check dl {
   grid-template-columns: 140px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
+  gap: 4px 10px;
+}
+.cross-check .source {
+  display: contents;
 }
 .cross-check .bar {
   display: block;
@@ -789,9 +806,17 @@ a:hover {
   display: inline-block;
   vertical-align: -3px;
 }
+.focus-note {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 1px 0 5px 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
 .info-actions {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 6px 18px 6px 8px;
@@ -811,6 +836,10 @@ a:hover {
   .info-panel {
     top: 72px; /* below the bar */
     max-height: calc(100% - 72px - var(--gap));
+  }
+  /* no room for both what happened and the zoom buttons: pinching and scrolling do for them */
+  .map-wrap:has(.info-panel) .maplibregl-ctrl-group {
+    display: none;
   }
 }
 /* the map's own controls and credits step aside for it */
@@ -1138,6 +1167,10 @@ a:hover {
 .track-title {
   fill: var(--ink-2);
   font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 6px;
+  stroke-linejoin: round;
 }
 .event-marks {
   fill: none;
@@ -1198,10 +1231,15 @@ a:hover {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
   display: grid;
   place-items: center;
   padding: 20px;
+  border: 0;
+  color: inherit;
   background: rgb(20 34 46 / 0.42);
 }
 .modal {
@@ -1216,6 +1254,9 @@ a:hover {
   box-shadow: 0 20px 60px rgb(20 40 60 / 0.3);
   font-size: 15px;
   line-height: 1.55;
+}
+.modal:focus {
+  outline: none;
 }
 .modal .close-btn {
   position: sticky;
@@ -1365,6 +1406,7 @@ a:hover {
     margin-bottom: 12px;
   }
   .nearby {
+    min-height: 44px;
     margin-top: 6px;
   }
   .nearby button {
@@ -1392,6 +1434,7 @@ a:hover {
   .map-wrap:has(.info-panel) .year-edit,
   .app:has(.info-panel) .split-divider,
   .map-wrap:has(.info-panel) .maplibregl-ctrl-group,
+  .map-wrap:has(.info-panel.raised) .maplibregl-ctrl-attrib,
   .map-wrap:has(.info-panel.raised) .year-readout {
     display: none;
   }
@@ -1408,8 +1451,13 @@ a:hover {
   .info-panel:not(.raised) .info-scroll::after {
     display: none;
   }
-  .info-head {
+  .info-head,
+  .sheet-grip {
     touch-action: none;
+  }
+  /* pulled up, a swipe reads on, and the grip puts it away */
+  .info-panel.raised .info-head {
+    touch-action: pan-y;
   }
   .info-head h2 {
     padding: 22px 56px 0 16px;
@@ -1453,6 +1501,19 @@ a:hover {
   }
   .wiki-link {
     padding: 13px 0;
+  }
+  /* beside the button, in the link's place: a line of its own would cover the state it is about */
+  .info-actions {
+    flex-wrap: nowrap;
+  }
+  .focus-note {
+    order: 1;
+    flex: 1;
+    padding: 0 0 0 12px;
+    line-height: 1.25;
+  }
+  .focus-note ~ .wiki-link {
+    display: none;
   }
   .modal-backdrop {
     padding: 8px;

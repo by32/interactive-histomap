@@ -141,9 +141,11 @@ export function fitNames(bands: Band[], f: Frame, o: NameOptions): Name[] {
     // spread the attempts over the band's whole life on screen
     const step = Math.max(1, Math.floor(spots.length / 40))
     for (let i = 0; i < spots.length; i += step) {
-      const [at, , y] = spots[i]
+      if (w > o.extent) break
+      const [at, , mid] = spots[i]
       const x = Math.max(w / 2 + 2, Math.min(o.extent - w / 2 - 2, at))
-      if (w > o.extent || y < o.start + TAG_HEIGHT / 2 || y > o.start + o.breadth - TAG_HEIGHT / 2) continue
+      // a band along the edge has its tag just inside
+      const y = Math.max(o.start + TAG_HEIGHT / 2, Math.min(o.start + o.breadth - TAG_HEIGHT / 2, mid))
       const touches = out.some((n) => {
         const [bw, bh] = box(n)
         return Math.abs(n.x - x) < (bw + w) / 2 + 4 && Math.abs(n.y - y) < (bh + TAG_HEIGHT) / 2 + 3

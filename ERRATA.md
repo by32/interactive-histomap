@@ -54,9 +54,9 @@ version still opens the right state, and every name it could find is still found
 <!-- end:agreement -->
 
 The ribbon always uses Cliopatria. Where the sources differ by more than 25%, the ribbon can be
-hatched (the *disputed* switch) and the details panel shows both figures. Where they differ by
-more than 2× on a state of at least 500,000 km², either the data shows which other state holds
-the land in the other source, or there is a written ruling below. A ruling says what the
+hatched (the *Hatch where sources differ* switch) and the details panel shows both figures. Where
+they differ by more than 2× on a state of at least 500,000 km², either the data shows which other
+state holds the land in the other source, or there is a written ruling below. A ruling says what the
 conflict is and how much to trust our figure; it does not change the figure. The articles cited
 support the dates and events mentioned; the judgement is ours. `scripts/rulings.json` records the
 sentence relied on in each, copied word for word. Most were read in the Wikipedia snapshot of
@@ -591,8 +591,8 @@ the conventional date, so the event's own state is not yet on the map:
   on the map but are not counted in the ribbon. Cliopatria decides what counts as a state there;
   states drawn only by historical-basemaps are hatched and not counted.
 - **Which states get a band.** Those that ever held 1.5% of state land, plus a list of pivotal smaller
-  ones (France, Britain, Japan, the Aztecs…). The rest add up to "Other states". Every state can be
-  found by search and has its own page, whether or not it has a band.
+  ones (Prussia, Venice, the Netherlands, the Aztecs…). The rest add up to "Other states". Every
+  state can be found by search and has its own page, whether or not it has a band.
 - **Territory is not power**, and a share of state land is not a share of people or wealth.
 - **Names and groupings** are ours. Cliopatria's 1,551 states are grouped into 502 by
   `scripts/cliopatria.json`; for example, Castile, Aragon and Spain share a band. The details panel

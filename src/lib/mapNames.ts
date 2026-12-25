@@ -30,6 +30,8 @@ export interface Screen {
   fromPx: (x: number, y: number) => Position
   /** what floats over the map */
   covered: Box[]
+  /** those parts of it a name would show through */
+  seeThrough?: Box[]
   /** the cities on the map: a line to a name keeps clear of their rings */
   cities: Point[]
   /** width of a name in px at 1px type */
@@ -251,7 +253,7 @@ function groundOf(lands: Lands, s: Screen): Ground {
 
 // ---------- where names go ----------
 
-const touch = (a: Box, b: Box, air: number, above = air) =>
+export const touch = (a: Box, b: Box, air: number, above = air) =>
   a[0] < b[2] + air && b[0] < a[2] + air && a[1] < b[3] + above && b[1] < a[3] + above
 const boxAt = (cx: number, cy: number, w: number, h: number): Box => [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
 
@@ -321,13 +323,15 @@ export function placeMapNames(
     for (const t of taken) if (touch(b, t, 6, above)) return false
     return isClear(b, s) && !copies.some((c) => halfHidden([b[0] + c, b[1], b[2] + c, b[3]]))
   }
-  /** far enough out the world is on screen more than once, and every name with it */
-  const copies = world < s.w ? [-world, world] : []
+  /** far enough out the world is on screen up to three times, and every name with it */
+  const copies = [-2, -1, 1, 2].map((n) => n * world)
   const halfHidden = (b: Box) =>
-    s.covered.some((c) => touch(b, c, 0) && !(b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[2] && b[3] <= c[3]))
+    s.covered.some((c) =>
+      s.seeThrough?.includes(c) ? touch(b, c, 4) : touch(b, c, 0) && (b[0] < c[0] || b[1] < c[1] || b[2] > c[2] || b[3] > c[3]),
+    )
   const take = (b: Box) => {
     // near the edge of the world a name is also drawn on the next copy of it
-    for (const c of [-world, 0, world]) if (b[2] + c > -BEYOND && b[0] + c < s.w + BEYOND) taken.push([b[0] + c, b[1], b[2] + c, b[3]])
+    for (const c of [0, ...copies]) if (b[2] + c > -BEYOND && b[0] + c < s.w + BEYOND) taken.push([b[0] + c, b[1], b[2] + c, b[3]])
   }
   const show = (name: MapName, size: number, em: number, box: Box, home?: boolean) => {
     placed.push({ name, size, em, box, at: home ? name.at : s.fromPx((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) })
@@ -396,21 +400,28 @@ export function placeMapNames(
       }
     }
     if (inView) around()
-    // no good place there: anywhere else on its larger lands that is in view
+    // no good place there: anywhere else on its larger lands that is in view, but not on an outpost while
+    // the country itself is on screen, or Iceland in 1943 would read as the United States
     const [{ w, h }] = sizes
-    if ((best?.score ?? 0) < GOOD)
-      for (const { box } of trace(name.shape))
-        for (const copy of [-world, 0, world]) {
+    if ((best?.score ?? 0) < GOOD) {
+      const inSight = trace(name.shape).flatMap(({ box }) =>
+        [-world, 0, world].flatMap((copy) => {
           const [x0, y0] = [Math.max(0, ground.left + box[0] * world + copy), Math.max(0, ground.top + box[1] * world)]
           const [x1, y1] = [Math.min(s.w, ground.left + box[2] * world + copy), Math.min(s.h, ground.top + box[3] * world)]
-          if (x1 < x0 || y1 < y0 || (x1 - x0) * (y1 - y0) < 0.6 * w * h) continue
-          for (let i = 0.5; i < 7; i++)
-            for (let j = 0.5; j < 7; j++) {
-              const [cx, cy] = [x0 + ((x1 - x0) * i) / 7, y0 + ((y1 - y0) * j) / 7]
-              if (cellAt(cx, cy) !== mine) continue
-              for (const c of sizes) consider(c, cx, cy, LITTLE, 0.35, (0.5 * Math.hypot(aside(cx - x), cy - y)) / (Math.sqrt(land) + 100))
-            }
-        }
+          return x1 < x0 || y1 < y0 ? [] : [{ x0, y0, x1, y1, size: (box[2] - box[0]) * (box[3] - box[1]) }]
+        }),
+      )
+      const largest = Math.max(...inSight.map(({ size }) => size))
+      for (const { x0, y0, x1, y1, size } of inSight) {
+        if (size < largest * 0.1 || (x1 - x0) * (y1 - y0) < 0.6 * w * h) continue
+        for (let i = 0.5; i < 7; i++)
+          for (let j = 0.5; j < 7; j++) {
+            const [cx, cy] = [x0 + ((x1 - x0) * i) / 7, y0 + ((y1 - y0) * j) / 7]
+            if (cellAt(cx, cy) !== mine) continue
+            for (const c of sizes) consider(c, cx, cy, LITTLE, 0.35, (0.5 * Math.hypot(aside(cx - x), cy - y)) / (Math.sqrt(land) + 100))
+          }
+      }
+    }
     if (!best && !inView) around()
     return [best, spare]
   }

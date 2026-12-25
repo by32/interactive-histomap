@@ -16,6 +16,18 @@ const getJson = async <T>(name: string): Promise<T> => {
   return res.json() as Promise<T>
 }
 
+/** a file the whole map depends on is worth a few tries on a poor connection */
+async function getPatiently<T>(name: string): Promise<T> {
+  for (const wait of [500, 2000, 6000]) {
+    try {
+      return await getJson<T>(name)
+    } catch {
+      await new Promise((done) => setTimeout(done, wait))
+    }
+  }
+  return getJson<T>(name)
+}
+
 /** remember results by key; a failed load is forgotten so it can be retried */
 function cached<K, V>(load: (key: K) => Promise<V>): (key: K) => Promise<V> {
   const cache = new Map<K, Promise<V>>()
@@ -54,7 +66,7 @@ const point = (lon: unknown, lat: unknown): Position | null =>
   lon === null ? null : [lon as number, lat as number]
 
 const loadEraFile = cached(async (from: number): Promise<StateShape[]> => {
-  const file = await getJson<PackedShapes>(`states/${from}.json`)
+  const file = await getPatiently<PackedShapes>(`states/${from}.json`)
   const geometry = unpack(file)
   return file.rows.map((r, i) => ({
     polity: r[0] as number,
@@ -92,18 +104,6 @@ export const loadPeoples = cached(async (mapYear: number): Promise<PeopleShape[]
     geometry: () => geometry(i),
   }))
 })
-
-/** a file the whole map depends on is worth a few tries on a poor connection */
-async function getPatiently<T>(name: string): Promise<T> {
-  for (const wait of [500, 2000, 6000]) {
-    try {
-      return await getJson<T>(name)
-    } catch {
-      await new Promise((done) => setTimeout(done, wait))
-    }
-  }
-  return getJson<T>(name)
-}
 
 export const loadLand = cached(async (name: 'land.json'): Promise<MultiPolygon> => {
   const topo = await getPatiently<Topology<Record<string, GeometryCollection>>>(name)

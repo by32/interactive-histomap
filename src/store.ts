@@ -16,6 +16,8 @@ interface HistomapState {
   hoveredPolity: number | null
   /** a ribbon band can be hovered in a year other than the one on the map */
   hoveredOn: 'map' | 'ribbon'
+  /** which year that is */
+  hoveredYear: number | null
   selectedId: string | null
   selectedPolity: number | null
   /** km² of the peoples and basemap-only states now on the map */
@@ -43,7 +45,7 @@ interface HistomapState {
   setYear: (year: number) => void
   /** go to the previous or next year in which the map changes */
   step: (delta: 1 | -1) => void
-  setHovered: (id: string | null, polity?: number | null, on?: 'map' | 'ribbon') => void
+  setHovered: (id: string | null, polity?: number | null, on?: 'map' | 'ribbon', year?: number | null) => void
   setSelected: (id: string | null, polity?: number | null) => void
   setPlaying: (playing: boolean) => void
   togglePlay: () => void
@@ -74,6 +76,7 @@ export const useStore = create<HistomapState>((set, get) => ({
   hoveredId: null,
   hoveredPolity: null,
   hoveredOn: 'map',
+  hoveredYear: null,
   selectedId: null,
   selectedPolity: null,
   peoplesNow: null,
@@ -99,10 +102,10 @@ export const useStore = create<HistomapState>((set, get) => ({
     const { timeline, year } = get()
     if (timeline) set({ year: stepStop(timeline, year, delta), playing: false })
   },
-  setHovered: (hoveredId, hoveredPolity = null, hoveredOn = 'map') => {
+  setHovered: (hoveredId, hoveredPolity = null, hoveredOn = 'map', hoveredYear = null) => {
     const s = get()
-    if (s.hoveredId !== hoveredId || s.hoveredPolity !== hoveredPolity || s.hoveredOn !== hoveredOn)
-      set({ hoveredId, hoveredPolity, hoveredOn })
+    if (s.hoveredId !== hoveredId || s.hoveredPolity !== hoveredPolity || s.hoveredOn !== hoveredOn || s.hoveredYear !== hoveredYear)
+      set({ hoveredId, hoveredPolity, hoveredOn, hoveredYear })
   },
   setSelected: (selectedId, selectedPolity = null) => set({ selectedId, selectedPolity, focusOn: false }),
   setPlaying: (playing) => set({ playing }),
