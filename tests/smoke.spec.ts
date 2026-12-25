@@ -243,10 +243,14 @@ for (const [width, height, state] of [[1560, 940, ''], [768, 1024, '&s=rome'], [
     const map = (await page.locator('.map-view').boundingBox())!
     const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
     const [x, y] = [map.x + map.width * (0.5 + 47.2 / 360), map.y + map.height / 2 - (northing(-17.6) - northing(28)) * map.width]
-    if (!state) {
+    // a pointer that rests where the map is not drawn yet is told nothing when it is
+    const pointed = async () => {
+      await page.mouse.move(x + 4, y)
       await page.mouse.move(x, y)
-      await expect.poll(note).toContain('Merina')
+      await page.waitForTimeout(250)
+      return note()
     }
+    if (!state) await expect.poll(pointed, { timeout: 20_000 }).toContain('Merina')
     await page.route('**/data/states/**', (route) => route.abort())
     await page.goto(`#y=117${state}`)
     await expect(missing).toHaveText('The borders of this year did not load', { timeout: 30_000 })
@@ -264,10 +268,7 @@ for (const [width, height, state] of [[1560, 940, ''], [768, 1024, '&s=rome'], [
     expect(clear[1] ?? false, 'the message covers the details').toBe(false)
     if (!state) {
       // the hatched states of 1700 went with the others
-      await page.mouse.move(x + 4, y)
-      await page.mouse.move(x, y)
-      await page.waitForTimeout(400)
-      expect(await note()).not.toContain('Merina')
+      expect(await pointed()).not.toContain('Merina')
     }
     await page.unroute('**/data/states/**')
     await page.goto(`#y=200${state}`)
