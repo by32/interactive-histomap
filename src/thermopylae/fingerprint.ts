@@ -1,4 +1,4 @@
-import { EXTENT, heightAt, modernHeightAt } from './terrain'
+import { EXTENT, GRID, gridRow, heightAt, modernHeightAt } from './terrain'
 import * as THREE from 'three'
 import { CAMERA_FOV, GROUPS, STILL_SECONDS, type Stage } from './script'
 import { formationHash, layoutHash } from './units'
@@ -22,22 +22,28 @@ export function fnv(text: string): string {
  * (scripts/blender/bake.py) record it, and the page only uses them while it
  * still matches, so an edit to terrain.ts can never drape a stale texture over
  * a new heightfield. Heights are rounded to centimetres so the value is the
- * same in every browser's floating-point maths.
+ * same in every browser's floating-point maths. Where the mesh's rows lie counts
+ * too: the baked colours are laid out by them.
  */
 export function terrainFingerprint(modern = false): string {
   const at = modern ? modernHeightAt : heightAt
   let h = 0x811c9dc5
   const N = 48
+  const add = (metres: number) => {
+    let v = Math.round(metres * 100) | 0
+    for (let k = 0; k < 4; k++) {
+      h ^= v & 0xff
+      h = Math.imul(h, 0x01000193)
+      v >>>= 8
+    }
+  }
+  add(GRID.nx)
+  for (let iz = 0; iz <= GRID.nz; iz++) add(gridRow(iz))
   for (let i = 0; i <= N; i++) {
     for (let j = 0; j <= N; j++) {
       const x = EXTENT.xMin + ((EXTENT.xMax - EXTENT.xMin) * i) / N
       const z = EXTENT.zMin + ((EXTENT.zMax - EXTENT.zMin) * j) / N
-      let v = Math.round(at(x, z) * 100) | 0
-      for (let k = 0; k < 4; k++) {
-        h ^= v & 0xff
-        h = Math.imul(h, 0x01000193)
-        v >>>= 8
-      }
+      add(at(x, z))
     }
   }
   return (h >>> 0).toString(16).padStart(8, '0')

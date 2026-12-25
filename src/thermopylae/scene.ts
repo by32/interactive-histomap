@@ -377,7 +377,7 @@ export function buildPath(): THREE.Mesh {
   const across: [number, number][] = [[-1.9, 0], [-0.9, 1], [0, 0.8], [0.9, 1], [1.9, 0]] // metres from the centre line, and how worn
   const pos: number[] = [], shade: number[] = [], index: number[] = []
   // steps short enough to follow the mesh over its creases
-  const STEPS = 4
+  const STEPS = 8
   const p = new THREE.Vector3(), t = new THREE.Vector3()
   const count = (points.length - 1) * STEPS
   const earth = new THREE.Color(0xb59a70)
