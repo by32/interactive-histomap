@@ -143,7 +143,9 @@ export const GATE = -121
 /**
  * The Spartans' feigned retreat (Herodotus 7.211), in seconds from the start of its chapter: they
  * break off, run, halt and face about, and the Immortals, slow to see it and then all in a rush,
- * come on to their spears. `ground`: how far back the fight has moved, metres.
+ * come on to their spears. `ground`: how far back the fight has moved, metres. The open ground
+ * between them and the ground lost are ours, so that the trick can be read: in Herodotus they turn
+ * as they are being overtaken, and the Persians win no part of the pass.
  */
 export const FEINT = { breaks: 2.5, runs: 3.6, chase: 5.6, halts: 10.2, faces: 11.3, meets: 15.4, ground: 19.5 } as const
 
@@ -203,7 +205,7 @@ export const STAGES: Stage[] = [
     kicker: 'The Persian camp',
     title: 'Xerxes waits at Trachis',
     text:
-      'The Great King camps on the Spercheios plain beneath Trachis, across the river Asopos. Herodotus counts 1,700,000 foot soldiers; modern estimates run from 70,000 to 300,000, and any of them dwarfs the 7,000 Greeks. The Immortals bring covered wagons for their households, and camels and pack animals to carry their food. A mounted scout rides up to the pass and reports Spartans exercising and combing their long hair. Demaratus, the exiled Spartan king in Xerxes’ train, explains what it means: they are preparing to die. Xerxes waits four days for the Greeks to run away.',
+      'The Great King camps on the Spercheios plain beneath Trachis, across the river Asopos. Herodotus counts 1,700,000 foot soldiers; modern estimates run from 70,000 to 300,000, and any of them dwarfs the 7,000 Greeks. The Persian troops, the Immortals among them, have brought covered wagons for their concubines and servants, and camels and pack animals to carry their food. A mounted scout rides up to the pass and reports Spartans exercising and combing their long hair. Demaratus, the exiled Spartan king in Xerxes’ train, explains what it means: they are preparing to die. Xerxes waits four days for the Greeks to run away.',
     camera: { pos: [-2540, -470, 48], target: [-2850, -345, 0] },
     light: 'day',
     units: { ...greeksAtWall, ...persianCamp },
@@ -213,7 +215,7 @@ export const STAGES: Stage[] = [
     kicker: 'The Greek position',
     title: 'The Middle Gate and the Phocian Wall',
     text:
-      'Leonidas holds the middle gate. Herodotus describes even tighter, wagon-width approaches elsewhere along the pass. The Phocians had once built a wall here against Thessalian raids; the Greeks rebuild it and pitch camp behind. Roughly 7,000 hoplites: 300 Spartans, each chosen because he had a living son; 700 Thespians; 400 Thebans; some 2,800 other Peloponnesians; the Opuntian Locrians in full force; and 1,000 Phocians, posted on the mountain. The hot springs bubble a few hundred paces to the west. Food comes up from the village of Alpeni, and on the beach a thirty-oared galley lies ready to carry news to the fleet at Artemisium.',
+      'Leonidas holds the middle gate. Herodotus describes even tighter, wagon-width approaches elsewhere along the pass. The Phocians had once built a wall here against Thessalian raids; the Greeks rebuild it and pitch camp behind. Roughly 7,000 hoplites: 300 Spartans, each chosen because he had a living son; 700 Thespians; 400 Thebans; some 2,800 other Peloponnesians; the Opuntian Locrians in full force; and 1,000 Phocians, posted on the mountain. The hot springs bubble a few hundred paces to the west. For food they count on the village of Alpeni, and a thirty-oared galley lies ready to carry news to the fleet at Artemisium.',
     camera: { pos: [-150, -450, 45], target: [50, -285, 5] },
     light: 'day',
     units: { ...greeksAtWall, ...persianCamp },
@@ -243,7 +245,7 @@ export const STAGES: Stage[] = [
     kicker: 'Day one, afternoon',
     title: 'The Immortals fare no better',
     text:
-      'Xerxes sends in the Immortals: Hydarnes’ 10,000, the royal guard, so called because a fallen man was replaced at once. In the gate their shorter spears and restricted frontage put them at a disadvantage, and the phalanx holds. Watching from a throne set on the slope, the king is said to have leapt to his feet three times in fear for his army.',
+      'Xerxes sends in the Immortals: Hydarnes’ 10,000, the royal guard, so called because a fallen man was replaced at once. In the gate their shorter spears and restricted frontage put them at a disadvantage, and the phalanx holds. The king, watching from a throne, is said to have leapt to his feet three times in fear for his army.',
     camera: { pos: [-380, -440, 38], target: [-170, -280, 6] },
     light: 'day',
     moment: at('immortals', 18),
@@ -283,7 +285,7 @@ export const STAGES: Stage[] = [
     kicker: 'Night of day two',
     title: 'Ephialtes leads the Immortals over the mountain',
     text:
-      'At the hour when the lamps are lit, Hydarnes and the Immortals leave camp with Ephialtes as their guide. The Anopaea path climbs from the gorge of the Asopos, follows the spine of Kallidromo through oak forest, and comes down behind the East Gate at Alpeni. They march all night. Leonidas knew of the path: it is why the 1,000 Phocians were posted near its summit, on ground of their own choosing.',
+      'At the hour when the lamps are lit, Hydarnes and the Immortals leave camp with Ephialtes as their guide. The Anopaea path climbs from the gorge of the Asopos, follows the spine of Kallidromo through oak forest, and comes down behind the East Gate at Alpeni. They march all night. Leonidas knew of the path: it is why the 1,000 Phocians, who had offered to guard it, were posted near its summit.',
     camera: { pos: [-3520, -1640, 880], target: [-1500, 500, -40] },
     light: 'night',
     path: true,
@@ -351,7 +353,7 @@ export const STAGES: Stage[] = [
     kicker: 'Aftermath',
     title: '“Go, tell the Spartans”',
     text:
-      'The pass is open. The fleet withdraws from Artemisium, and Xerxes’ sailors take every boat they can find to come and look at the dead; Athens is evacuated and burned; the war is decided at Salamis that September and at Plataea the following summer. On this mound the Amphictyons later set up Simonides’ epitaph: <em>Stranger, tell the Spartans that here we lie, obedient to their words.</em> In 1939 Spyridon Marinatos found Persian bronze arrowheads scattered over Kolonos — the spot where the missiles fell.',
+      'The pass is open. The fleet withdraws from Artemisium, and Xerxes’ sailors take every boat they can find to come and look at the dead; Athens is evacuated and burned; the war is decided at Salamis that September and at Plataea the following summer. On this mound the Amphictyons later set up the epitaph that tradition gives to Simonides: <em>Stranger, tell the Spartans that here we lie, obedient to their words.</em> In 1939 Spyridon Marinatos found Persian bronze arrowheads scattered over Kolonos — the spot where the missiles fell.',
     camera: { pos: [432, -103, 20], target: [345, -108, 2] },
     light: 'dusk',
     moment: at('aftermath', 4),

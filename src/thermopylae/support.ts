@@ -13,12 +13,15 @@ import { during, type ChapterId } from './timeline'
  * scripts/blender/gear, at life size.
  *
  * From Herodotus: the king encamped in the plain of Trachis, the Greeks in the
- * pass (7.201); the Immortals' covered wagons, and camels and beasts of burden
- * for their food (7.83); the horse kept apart from the camels, which they
- * cannot abide (7.87); the throne (7.212); the Greeks' food from Alpeni
- * (7.176) and the thirty-oared boat that lay ready by Leonidas (8.21); the
- * boats that brought the fleet to see the dead (8.25). How the camps were laid
- * out no one says: the messes round their fires are a guess.
+ * pass (7.201); the Persians' covered wagons, and camels and beasts of burden
+ * for their food (7.83); horses that cannot abide camels, which marched well
+ * apart from them (7.87); the throne (7.212); Alpeni, where the Greeks meant to
+ * get their food (7.176); the thirty-oared boat that waited by Leonidas (8.21);
+ * the boats that brought the fleet to see the dead (8.25).
+ *
+ * Guesses: how the camps were laid out, where the galley lay and where the
+ * throne stood, for no one says; and the soldiers' tents. On the march only the
+ * king had one (7.119), though the Greeks found many at Plataea (9.80).
  */
 
 /** Gear is drawn as much larger than life as the men who use it (soldier.ts: FIGURE_SIZE). */
@@ -246,7 +249,7 @@ function layOut() {
     kept.add(plot(x, z, w + 1, d + 1, 0))
     kept.add(plot(x + w + 14, z, 16, side + 4, 0))
   }
-  // the Immortals' covered wagons, their camels and their beasts of burden, by the road (7.83)
+  // the Persians' covered wagons, their camels and their beasts of burden, by the road (7.83)
   for (let i = 0; i < 26; i++) {
     const along = -2740 + (i % 13) * 13.5, row = Math.floor(i / 13), s = stripZ(along + 4, CAMP_ROAD) - stripZ(along - 4, CAMP_ROAD)
     const turn = Math.atan2(8, s) + (rnd() - 0.5) * 0.16, off = 33 + row * 15
@@ -316,7 +319,7 @@ function layOut() {
       if (put(rnd() < 0.68 ? 'house1' : 'house2', x, z(x), Math.round(rnd() * 3) * EAST + (rnd() - 0.5) * 0.5, { steep, room, tint: shade(0.2), size: 0.9 + rnd() * 0.2 })) stood++
     }
   }
-  // Alpeni, whose people fed the Greeks (7.176, 7.229); Anthela (7.200); Trachis under its crags
+  // Alpeni, where the Greeks meant to get their food (7.176); Anthela (7.200); Trachis under its crags
   village(20, 1800, 1990, (x) => stripZ(x, rnd() < 0.4 ? 0.08 + rnd() * 0.2 : 0.5 + rnd() * 0.24), 0.2, 3)
   village(11, -1190, -1030, (x) => stripZ(x, 0.05 + rnd() * 0.17), 0.2, 3)
   village(34, -3480, -2960, () => 200 + rnd() * 160, 0.3, 2)
