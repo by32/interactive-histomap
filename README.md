@@ -158,8 +158,8 @@ changed by hand: without it, old pictures still count as current and are shown o
 **The rendered film.** `.github/workflows/render-film.yml` renders the page's 226-second
 battle film in Cycles on a farm of GitHub-hosted runners. It is manually dispatched from the
 Actions tab. The 5,424 frames are split into 40 ranges, rendered 20 at a time (an
-estimated one to one and a half minutes a frame on a 4-core runner, night scenes the slowest,
-with a lighter path budget than the stills; four to six hours for the whole film), then stitched into MP4 and WebM with a poster and chapter track, published as the
+estimated 40 to 80 seconds a frame on a 4-core runner, night scenes the slowest,
+with a lighter path budget than the stills; about five hours for the whole film), then stitched into MP4 and WebM with a poster and chapter track, published as the
 `thermopylae-film` release and deployed with the site (a cut with `frames` set is never
 published; `publish-film.yml` publishes a finished run's film later). The Pages deploy downloads
 that release into the site, and the film controls then offer a **Cycles render** button, as long as
