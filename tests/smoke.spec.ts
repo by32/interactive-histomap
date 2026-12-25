@@ -35,6 +35,10 @@ test('the histomap loads, renders, and responds', async ({ page }) => {
   // the step button moves to the next recorded change
   await page.getByRole('button', { name: 'Next change' }).click()
   await expect(year).not.toHaveText(afterScrub!)
+  // and the arrow keys still work after it
+  const stepped = await year.textContent()
+  await page.keyboard.press('ArrowRight')
+  await expect(year).not.toHaveText(stepped!)
 
   // the time scale switches, and pressing the one in use changes nothing
   const scale = page.locator('.scale-toggle')

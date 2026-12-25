@@ -50,9 +50,9 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      // leave focused controls alone: Space on a button must not also toggle playback
-      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(target.tagName) || target.isContentEditable)
-        return
+      // typing is typing, and Space belongs to the button that has the focus
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return
+      if (e.key === ' ' && ['BUTTON', 'A'].includes(target.tagName)) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const { step, year, setYear, setPlaying, togglePlay } = useStore.getState()
       const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
