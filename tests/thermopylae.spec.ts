@@ -15,6 +15,8 @@ function faults(page: Page): string[] {
 // the walkthrough is a second page of the site: a three.js scene with a
 // scripted tour and a seekable film of the whole battle
 test('the Thermopylae page opens on the film and returns to the walkthrough', async ({ page }) => {
+  // the film opens on the Persian camp, one of its heaviest scenes, at two seconds a frame in software WebGL: give it room
+  test.setTimeout(240_000)
   const errors = faults(page)
   await page.goto('thermopylae.html')
   await expect(page).toHaveTitle(/Thermopylae/)
