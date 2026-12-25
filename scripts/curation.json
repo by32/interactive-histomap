@@ -803,7 +803,7 @@
     { "n": "Great Zimbabwe", "x": 30.94, "y": -20.27, "f": 1000, "t": 1600, "w": "Great Zimbabwe" },
     { "n": "Yaroslavl", "x": 39.87, "y": 57.62, "f": 1010, "w": "Yaroslavl" },
     { "n": "Delhi", "x": 77.23, "y": 28.65, "f": 1052, "w": "Delhi" },
-    { "n": "Timbuktu", "x": -3, "y": 16.68, "f": 1100, "w": "Timbuktu" },
+    { "n": "Timbuktu", "x": -3.01, "y": 16.77, "f": 1100, "w": "Timbuktu" },
     { "n": "Cusco", "x": -71.97, "y": -13.53, "f": 1100, "w": "Cusco" },
     { "n": "Moscow", "x": 37.62, "y": 55.76, "f": 1147, "w": "Moscow" },
     { "n": "Karakorum", "x": 102.85, "y": 47.21, "f": 1220, "t": 1585, "w": "Karakorum" },
