@@ -705,8 +705,8 @@ setupRenderedFilm(() => film.time, () => { film.playing = false; renderFilm(true
 $('#film-follow').addEventListener('click', () => { followCamera = !followCamera; renderFilm(true) })
 $('#film-speed').addEventListener('change', (event) => { film.speed = Number((event.target as HTMLSelectElement).value) })
 scrub.addEventListener('input', () => { film.playing = false; film.seek(Number(scrub.value)); renderFilm(true) })
-document.addEventListener('evidence-open', () => { if (filmActive) { film.playing = false; updateFilmControls() } setAutoplay(false) })
-document.addEventListener('visibilitychange', () => { if (document.hidden && filmActive) { film.playing = false; updateFilmControls() } })
+document.addEventListener('evidence-open', () => { if (filmActive) { film.playing = false; renderFilm(true) } setAutoplay(false) })
+document.addEventListener('visibilitychange', () => { if (document.hidden && filmActive) { film.playing = false; renderFilm(true) } })
 
 /* ---------- legend ---------- */
 const legendList = $('#legend-list')

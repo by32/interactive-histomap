@@ -2,19 +2,19 @@
 # GitHub-hosted runners: the frames are split into ranges, each rendered on its
 # own runner, then stitched into MP4 and WebM, published as a release and
 # deployed with the site. Run it from the Actions tab. A cut (frames set) is
-# never published; publish-film.yml publishes any finished run's film later.
+# never published, nor is a run from any branch but the default one.
+# publish-film.yml publishes a finished whole-film run's film later.
 #
-# A full 192 s film at 1280x720 is 4,608 frames at about a minute each on a
-# 4-core runner. 40 shards of ~115 frames take about 2 h apiece, 20 at a time,
-# so the whole film takes about 4 h and no job nears the 6 h limit.
-# Try a short cut first, e.g. frames 1440-1679 (the night march) with 4 shards.
+# The whole film is 226 s: 5,424 frames at 1280x720, in 40 shards of 136 frames,
+# 20 at a time. The last full render (4,608 frames, September 2026) took 3 h 40 min.
+# Try a short cut first, e.g. frames 2256-2495 (the night march) with 4 shards.
 name: Render the Thermopylae film
 
 on:
   workflow_dispatch:
     inputs:
       frames:
-        description: 'Frame range first-last (empty for the whole film, 0-4607)'
+        description: 'Frame range first-last (empty for the whole film, 0-5423)'
         default: ''
       shards:
         description: 'Frame ranges, one runner each (20 run at a time)'
@@ -27,7 +27,7 @@ on:
         description: 'Cycles samples per pixel (adaptive, denoised)'
         default: '20'
       publish:
-        description: 'Publish the film as the thermopylae-film release and deploy the site (whole-film runs only)'
+        description: 'Publish the film as the thermopylae-film release and deploy the site (whole-film runs from the default branch only)'
         type: boolean
         default: true
 
@@ -85,7 +85,8 @@ jobs:
         with:
           path: .cache/assets
           key: human-base-meshes-v1.4.1
-      - run: npm run export:scene -- --film ${{ matrix.start }}-${{ matrix.end }}
+      # the export thins the far torches by the picture's height, so it needs the render's
+      - run: npm run export:scene -- --film ${{ matrix.start }}-${{ matrix.end }} --height ${{ inputs.height }}
       - run: node scripts/thermopylae/blender.mjs selftest
       - name: Render frames ${{ matrix.start }}-${{ matrix.end }}
         run: >
@@ -129,14 +130,15 @@ jobs:
           name: thermopylae-film
           path: .cache/thermopylae/film/out
       - name: Publish the thermopylae-film release
-        if: ${{ inputs.publish && inputs.frames == '' }}
+        if: ${{ inputs.publish && inputs.frames == '' && github.ref_name == github.event.repository.default_branch }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          jq -e .whole .cache/thermopylae/film/out/film.json
           gh release view thermopylae-film >/dev/null 2>&1 || gh release create thermopylae-film --title "Thermopylae film (Cycles render)" --notes "Rendered by the render-film workflow from ${GITHUB_SHA}." --latest=false
           gh release upload thermopylae-film .cache/thermopylae/film/out/* --clobber
       - name: Deploy the site with the new film
-        if: ${{ inputs.publish && inputs.frames == '' }}
+        if: ${{ inputs.publish && inputs.frames == '' && github.ref_name == github.event.repository.default_branch }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref "${{ github.event.repository.default_branch }}"

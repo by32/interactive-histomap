@@ -45,28 +45,40 @@ test('the Thermopylae page opens on the film and returns to the walkthrough', as
 })
 
 test('the film waits for the camps, but not for ever', async ({ page }) => {
-  test.setTimeout(120_000)
-  // the camp models never come
+  test.setTimeout(150_000)
+  // the camp models never come, and the longest wait ends when the test says so
   await page.route(/gear\.glb/, () => {})
-  // when the film first moved, by the page's own clock, and what its clock face said before that
   await page.addInitScript(() => {
-    const w = window as unknown as { moved: number; said: string[] }
-    w.moved = 0
-    w.said = []
-    setInterval(() => {
-      const scrub = document.querySelector<HTMLInputElement>('#film-scrub'), face = document.querySelector('#film-time')?.textContent
-      if (!scrub || w.moved) return
-      if (Number(scrub.value) > 0) w.moved = performance.now()
-      else if (face && !w.said.includes(face)) w.said.push(face)
-    }, 50)
+    const later = window.setTimeout
+    window.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms !== 8000) return later(run, ms, ...rest)
+      Object.assign(window, { giveUp: run })
+      return 0
+    }) as typeof window.setTimeout
   })
   await page.goto('thermopylae.html')
-  await page.waitForFunction(() => (window as unknown as { moved: number }).moved > 0, null, { timeout: 90_000 })
-  const { moved, said } = await page.evaluate(() => { const { moved, said } = window as unknown as { moved: number; said: string[] }; return { moved, said } })
-  expect(moved).toBeGreaterThan(8000)
-  expect(said).toContain('Loading…')
-  await expect(page.locator('body')).toHaveAttribute('data-soldiers', 'blender', { timeout: 60_000 })
-  await expect(page.locator('body')).toHaveAttribute('data-scenery', 'loading')
+  const body = page.locator('body'), clock = page.locator('#film-time'), at = async () => Number(await page.locator('#film-scrub').inputValue())
+  const frames = () => page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)) })
+  // the men alone do not start it
+  await expect(body).toHaveAttribute('data-soldiers', 'blender', { timeout: 60_000 })
+  await frames()
+  expect(await at()).toBe(0)
+  await expect(clock).toHaveText('Loading…')
+  // paused while it waits, it does not look stuck
+  await page.evaluate(() => document.dispatchEvent(new Event('evidence-open')))
+  await expect(clock).toHaveText('0:00 / 3:46')
+  await page.locator('#film-play').click()
+  await expect(clock).toHaveText('Loading…')
+  await page.evaluate(() => (window as unknown as { giveUp: () => void }).giveUp())
+  await expect.poll(at, { timeout: 30_000 }).toBeGreaterThan(0)
+  await expect(body).toHaveAttribute('data-scenery', 'loading')
+})
+
+test('the way back opens the map in the year of the battle', async ({ page, request }) => {
+  const back = /class="back" href="([^"]+)"/.exec(await (await request.get('thermopylae.html')).text())![1]
+  await page.goto(back)
+  await expect(page.locator('.year-label')).toHaveText('480 BC')
+  await expect(page.locator('.info-panel h2')).toHaveText(/Achaemenid/)
 })
 
 test('the walkthrough steps through its scenes', async ({ page }) => {
