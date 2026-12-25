@@ -49,11 +49,18 @@ function dataVersion(): string {
   return hash.digest('hex').slice(0, 10)
 }
 
+// src/thermopylae/asset.ts: each model and texture's address carries a mark of its contents
+function assetMarks(): Record<string, string> {
+  const root = path.resolve(import.meta.dirname, 'public/thermopylae')
+  const files = ['models', 'scenery'].flatMap((dir) => fs.readdirSync(path.join(root, dir)).map((name) => `${dir}/${name}`))
+  return Object.fromEntries(files.map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex').slice(0, 10)]))
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/interactive-histomap/',
-  define: { __DATA_VERSION__: JSON.stringify(dataVersion()) },
   plugins: [react(), maplibreWorkerAssets()],
+  define: { __DATA_VERSION__: JSON.stringify(dataVersion()), __ASSET_MARKS__: JSON.stringify(assetMarks()) },
   build: {
     // MapLibre is ~1 MB minified and needed on first paint; splitting it buys nothing
     chunkSizeWarningLimit: 1400,

@@ -1,52 +1,71 @@
 import * as THREE from 'three'
-import { heightAt, shoreline, modernShore, EXTENT } from './terrain'
+import { SEA_TIME, SHADOW_REACH, SHALLOWS, shadowReach } from './ground'
+import { inMountainShade } from './mountain-shade'
+import { shoreline, modernShore, EXTENT, COUNTRY_REACH } from './terrain'
 import type { LightPreset } from './scene'
-
-const noise = `
-  float hash31(vec3 p) { return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
-  float stoneNoise(vec3 p) {
-    vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(mix(hash31(i),hash31(i+vec3(1,0,0)),f.x),mix(hash31(i+vec3(0,1,0)),hash31(i+vec3(1,1,0)),f.x),f.y),
-      mix(mix(hash31(i+vec3(0,0,1)),hash31(i+vec3(1,0,1)),f.x),mix(hash31(i+vec3(0,1,1)),hash31(i+vec3(1,1,1)),f.x),f.y),f.z);
-  }
-`
-
-/** World-space limestone strata and granular ground, with derivative bump detail. */
-export function limestoneMaterial(vertexColors = true) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors, color: vertexColors ? 0xffffff : 0x9b9684, roughness: 0.96 })
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGround; varying vec3 vGroundNormal;')
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz; vGroundNormal = normalize(mat3(modelMatrix) * normal);')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGround; varying vec3 vGroundNormal;\n${noise}`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float coarse = stoneNoise(vGround * .055);
-      float grain = stoneNoise(vGround * .7);
-      float strata = pow(.5 + .5*sin(vGround.y * .62 + coarse * 9.0), 7.0);
-      float cliff = 1.0 - smoothstep(.55, .93, abs(normalize(vGroundNormal).y));
-      diffuseColor.rgb *= .78 + coarse * .36 + grain * .18;
-      diffuseColor.rgb *= 1.0 - strata * .23 * cliff;
-    `)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      float relief = stoneNoise(vGround * .31) * .32 + stoneNoise(vGround * 1.3) * .09;
-      normal = normalize(normal - vec3(dFdx(relief), dFdy(relief), 0.0) * 1.8);
-    `)
-  }
-  material.customProgramCacheKey = () => 'limestone-strata-v2'
-  return material
-}
 
 /** the sea's tiles a side: 300 m each */
 export const SEA_TILES = 200
 
-export function flowingWater() {
-  const time = { value: 0 }
+/**
+ * Haze that thickens the way air does, exponentially with distance, instead of
+ * three.js' straight ramp. Call before any material compiles.
+ */
+export function naturalHaze() {
+  THREE.ShaderChunk.fog_fragment = `
+    #ifdef USE_FOG
+      float fogFactor = 1.0 - exp(-1.55 * max(0.0, vFogDepth - fogNear) / (fogFar - fogNear));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+    #endif`
+}
+
+/** A tile of choppy sea: the slope of many small waves from a spread of quarters, which repeats without a seam. */
+export const WAVE_TILE = 256
+export function waveTile(): Uint8Array {
+  const n = WAVE_TILE
+  const slope = new Float32Array(n * n * 2)
+  let seed = 11
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+  const sin = Float32Array.from({ length: 4096 }, (_, i) => Math.cos(i / 4096 * Math.PI * 2))
+  for (let w = 0; w < 46; w++) {
+    const k = 2 + 26 * random() ** 1.6, a = -0.6 + (random() + random() + random() - 1.5) * 1.5
+    const kx = Math.round(Math.cos(a) * k), kz = Math.round(Math.sin(a) * k)
+    const size = Math.pow(Math.hypot(kx, kz) || 1, -0.62), phase = random()
+    if (!kx && !kz) continue
+    const len = Math.hypot(kx, kz)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = sin[Math.floor(((kx * i + kz * j) / n + phase) * 4096) & 4095] * size
+      slope[(j * n + i) * 2] += v * kx / len
+      slope[(j * n + i) * 2 + 1] += v * kz / len
+    }
+  }
+  const data = new Uint8Array(n * n * 4)
+  for (let i = 0; i < n * n; i++) data.set([128 + slope[i * 2] * 52, 128 + slope[i * 2 + 1] * 52, 0, 255].map((v) => Math.max(0, Math.min(255, Math.round(v)))), i * 4)
+  return data
+}
+
+function chop(): THREE.DataTexture {
+  const t = new THREE.DataTexture(waveTile(), WAVE_TILE, WAVE_TILE)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 8
+  t.needsUpdate = true
+  return t
+}
+
+interface Reflected { top: { value: THREE.Color }; bottom: { value: THREE.Color }; fog: { value: THREE.Color } }
+
+export function flowingWater(sky: Reflected = { top: { value: new THREE.Color(0x2c62a6) }, bottom: { value: new THREE.Color(0xbcd3e6) }, fog: { value: new THREE.Color(0xb4c6d4) } }) {
+  const time = SEA_TIME
   const modern = { value: 0 }
   // Store both coastlines in one linearly filtered, 16-bit-per-coast texture.
   // Foam belongs to the water shader: no almost-coplanar transparent overlay.
-  const samples = 2048
+  const samples = 4096, west = EXTENT.xMin - COUNTRY_REACH, east = EXTENT.xMax + COUNTRY_REACH
   const data = new Uint8Array(samples * 4)
   for (let i = 0; i < samples; i++) {
-    const x = EXTENT.xMin + i / (samples - 1) * (EXTENT.xMax - EXTENT.xMin)
+    const x = west + i / (samples - 1) * (east - west)
     for (const [j, coast] of [shoreline(x), modernShore(x)].entries()) {
       const value = Math.round((coast + 6000) / 9000 * 65535)
       data[i * 4 + j * 2] = value >> 8
@@ -56,52 +75,99 @@ export function flowingWater() {
   const coastMap = new THREE.DataTexture(data, samples, 1, THREE.RGBAFormat)
   coastMap.minFilter = coastMap.magFilter = THREE.LinearFilter
   coastMap.needsUpdate = true
-  const material = new THREE.MeshStandardMaterial({ color: 0x28736e, roughness: 0.48, metalness: 0.12 })
+  const waves = chop()
+  const material = new THREE.MeshStandardMaterial({ color: 0x124650, roughness: 0.2, metalness: 0, envMapIntensity: 0 })
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.waterTime = time
-    shader.uniforms.coastMap = { value: coastMap }
-    shader.uniforms.modernCoast = modern
+    Object.assign(shader.uniforms, { waterTime: time, coastMap: { value: coastMap }, modernCoast: modern, waves: { value: waves }, skyTop: sky.top, skyBottom: sky.bottom, skyFog: sky.fog })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWater;')
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = (modelMatrix * vec4(position,1.0)).xyz;')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWater;
-      uniform float waterTime;
-      uniform sampler2D coastMap;
-      uniform float modernCoast;
-      // Average away ripples smaller than a pixel rather than letting specular
-      // highlights shimmer as the camera or adaptive pixel ratio changes.
-      float filteredCos(float phase) { return cos(phase) * (1.0 - smoothstep(.7, 3.0, fwidth(phase))); }
+      uniform float waterTime, modernCoast;
+      uniform sampler2D coastMap, waves;
+      uniform vec3 skyTop, skyBottom, skyFog;
+      float waterFoam;
+      vec2 swell(vec2 p, float size, vec2 drift) { return texture2D(waves, p / size + drift * waterTime / size).rg * 2.0 - 1.0; }
     `)
+    // Every size of wave is filtered by its mipmaps: near by it is chop, far
+    // off it averages to a calm sheen, and nowhere does it shimmer or stripe.
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      // a gentle warp keeps the wave trains from ruling straight lines, and far
-      // off, where a pixel covers metres of sea, ripples give way to a calm
-      // surface instead of drawing regular stripes across it
-      vec2 p = vWater.xz + 16.0 * sin(vWater.zx * vec2(.021, .017) + vec2(1.7, 4.1)) + 5.0 * sin(vWater.zx * vec2(.061, .053));
-      float t = waterTime;
-      float calm = 1.0 - smoothstep(150.0, 600.0, distance(cameraPosition, vWater));
-      // several short wave trains from different quarters: a choppy gulf, never ruled lines of glitter
-      float waveX = (filteredCos(p.x*.14 + p.y*.07 + t*.7)*.012 + filteredCos(p.x*.63-p.y*.21+t*1.2)*.011
-        + filteredCos(p.x*.31+p.y*.37-t*.8)*.009 + filteredCos(-p.x*.43+p.y*.19+t*1.1)*.008) * calm;
-      float waveZ = (filteredCos(p.y*.18-p.x*.04+t*.6)*.011 + filteredCos(p.y*.49+p.x*.29-t*.9)*.010
-        + filteredCos(p.y*.27-p.x*.33+t*.95)*.009 + filteredCos(p.y*.58+p.x*.11-t*1.3)*.007) * calm;
-      normal = normalize((viewMatrix * vec4(-waveX, 1.0, -waveZ, 0.0)).xyz);
+      // the breeze lies on the water in patches, which also breaks up the repeats of the tile
+      vec2 gust = texture2D(waves, vWater.zx / 1370.0 + waterTime * vec2(.0009, .0004)).rg + texture2D(waves, vWater.xz / 610.0 - waterTime * vec2(.0011, .0005)).gr;
+      float breeze = .45 + 1.1 * smoothstep(.72, 1.28, gust.x);
+      // Each size of wave runs its own way, or their repeats line up and weave a
+      // cloth far off; and each stills as it recedes, the sheen roughening instead.
+      // The wandering of the breeze bends the rows that can be told apart far out.
+      float off = distance(cameraPosition, vWater);
+      vec2 slope = swell(vWater.xz * mat2(.939, .343, -.343, .939), 11.0, vec2(.55, .35)) * .10 * (1.0 - smoothstep(90.0, 420.0, off))
+        + swell(vWater.xz * mat2(-.323, .946, -.946, -.323) + 9.0 * (gust.yx - 1.0), 27.0, vec2(-.4, .7)) * .11 * (1.0 - smoothstep(160.0, 700.0, off))
+        + swell(vWater.xz * mat2(.8, .6, -.6, .8) + 22.0 * (gust - 1.0), 83.0, vec2(1.1, .5)) * .10 * (1.0 - smoothstep(250.0, 1300.0, off))
+        + swell(vWater.xz * mat2(.362, .932, -.932, .362), 390.0, vec2(1.9, 1.2)) * .05 * (1.0 - smoothstep(3000.0, 14000.0, off));
+      slope *= breeze;
+      vec3 waterNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
+      normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float coastU = clamp((vWater.x + 3600.0) / 6600.0, 0.0, 1.0);
-      vec4 encoded = texture2D(coastMap, vec2((coastU * 2047.0 + .5) / 2048.0, .5));
+      float coastU = clamp((vWater.x - ${west.toFixed(1)}) / ${(east - west).toFixed(1)}, 0.0, 1.0);
+      vec4 encoded = texture2D(coastMap, vec2((coastU * ${samples - 1}.0 + .5) / ${samples}.0, .5));
       vec2 pair = mix(encoded.rg, encoded.ba, modernCoast);
       float coastZ = dot(pair, vec2(256.0, 1.0)) * (255.0 / 65535.0) * 9000.0 - 6000.0;
       float offshore = coastZ - vWater.z;
-      float footprint = max(1.0, fwidth(offshore));
-      float shoreWidth = 4.5 + footprint;
-      float foam = (1.0 - smoothstep(1.5, shoreWidth, abs(offshore - 4.0))) * (4.5 / shoreWidth);
-      foam *= .30 + .04 * filteredCos(vWater.x * .055 + waterTime * .38) + .03 * filteredCos(vWater.x * .0213 - waterTime * .23);
-      float inMap = step(-3600.0, vWater.x) * step(vWater.x, 3000.0);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.19,.40,.34), (1.0 - smoothstep(0.0,45.0,offshore)) * .35 * inMap);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.64,.73,.63), foam * inMap);
+      float footprint = max(.5, fwidth(offshore));
+      vec2 ragged = texture2D(waves, vWater.xz / 46.0 + waterTime * vec2(.004, .002)).rg - .5;
+      vec2 lace = texture2D(waves, vWater.xz / 9.0 - waterTime * vec2(.011, .006)).rg - .5;
+      // the terrain meets the water a little way out from the line the coast is mapped by
+      float away = max(0.0, offshore - 1.5);
+      float o = offshore + ragged.x * 4.5;
+      // the wash runs up the shingle and back, and low breakers roll in behind it
+      float wash = 2.6 + 1.5 * sin(waterTime * .62 + ragged.y * 9.0);
+      float width = 1.5 + footprint;
+      waterFoam = (1.0 - smoothstep(.4, width, abs(o - wash))) * (1.5 / width) * .75;
+      float roll = o * .42 + waterTime * .75 + ragged.y * 4.0;
+      float crest = smoothstep(.72, 1.0, sin(roll)) * smoothstep(3.0, 7.0, o) * (1.0 - smoothstep(14.0, 27.0, o));
+      waterFoam += crest * smoothstep(-.06, .16, lace.x + ragged.y * .5) * .75 * (1.0 - smoothstep(1.0, 7.0, footprint));
+      waterFoam += smoothstep(.02, .2, lace.y + lace.x * .4) * .3 * (1.0 - smoothstep(4.0, 15.0, o)) * (1.0 - smoothstep(.8, 4.0, footprint));
+      // foam is lace, not paint: near by it is full of holes
+      vec2 holes = texture2D(waves, vWater.zx / 3.7 + waterTime * vec2(.017, -.012)).rg - .5;
+      waterFoam *= mix(.3 + .95 * smoothstep(-.1, .16, holes.x + lace.y * .6), 1.0, smoothstep(.15, 1.2, fwidth(vWater.x) + fwidth(vWater.z)));
+      // and none of it is cut off where the water ends: the sand carries the last of the wave from there
+      waterFoam = clamp(waterFoam, 0.0, 1.0) * smoothstep(0.0, 3.0, away);
+      // sand shows through the shallows; the gulf darkens as the bottom drops away
+      float shallow = exp(-max(0.0, offshore) / 24.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.010, .052, .092), smoothstep(40.0, 420.0, offshore));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .36, .27), shallow * .85);
+      // the last of it is a skin over wet sand, so the edge is nowhere to be seen
+      float skin = exp(-away / 2.2);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SHALLOWS.join(', ')}), skin * .9);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .82, .78), waterFoam);
     `)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(.17, .4, smoothstep(60.0, 1800.0, distance(cameraPosition, vWater))) + waterFoam * .5;`)
+    // the sky in the water, stronger the more it is seen edge-on
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      {
+        vec3 look = normalize(vWater - cameraPosition);
+        float far = smoothstep(100.0, 2500.0, distance(cameraPosition, vWater));
+        vec3 n = normalize(mix(waterNormal, vec3(0.0, 1.0, 0.0), far * .7));
+        float edge = .02 + .98 * pow(1.0 - max(0.0, dot(-look, n)), 5.0);
+        // rough water never turns quite edge-on
+        edge = min(edge, mix(.75, .5, far)) * (1.0 - waterFoam) * (1.0 - skin);
+        vec3 up = reflect(look, n);
+        vec3 sky = mix(mix(skyFog, skyBottom, smoothstep(0.0, .1, up.y)), skyTop, clamp(pow(max(up.y, 0.0), .5) * 1.12, 0.0, 1.0));
+        // the sun on the waves rolls off softly: cut flat, its sparkle ran together into white blots
+        vec3 lit = min(outgoingLight, vec3(.6)) + .75 * (1.0 - exp(-max(outgoingLight - .6, vec3(0.0)) / 1.3));
+        outgoingLight = lit * (1.0 - edge) + sky * edge;
+      }
+      #include <opaque_fragment>`)
+    inMountainShade(shader, 'vWater')
+    // the lamp that fills the cliffs' shade stands for the whole sky, and leaves no glint of its own
+    shader.fragmentShader = shader.fragmentShader.replace(/(NUM_DIR_LIGHTS; i \+\+ \)[\s\S]*?)(RE_Direct\([^;]*;)/, `$1{
+        vec3 glint = reflectedLight.directSpecular;
+        $2
+        if (UNROLLED_LOOP_INDEX > 0) reflectedLight.directSpecular = glint;
+      }`)
   }
-  material.customProgramCacheKey = () => 'water-integrated-coast-v6'
+  material.customProgramCacheKey = () => 'water-reflecting-sky-v14'
   // Tiled, not two vast triangles: depth interpolated across a triangle 60 km
   // wide is too coarse near the camera, and the sea flashed over the beach and
   // the men standing on it for a frame at a time.
@@ -126,21 +192,9 @@ export function nightSky() {
   return {mesh,material}
 }
 
-/** Round, soft-edged points. Additive for sparse lights (camp fires); a torch
- * column blends normally, or distant torches stack into a flare. */
-export function softenPoints(material: THREE.PointsMaterial, additive = true) {
-  material.blending=additive ? THREE.AdditiveBlending : THREE.NormalBlending
-  material.onBeforeCompile=(shader)=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float radius=length(gl_PointCoord-.5)*2.0;
-      if(radius>1.0) discard;
-      diffuseColor.a *= pow(1.0-radius,2.0);
-      diffuseColor.rgb *= 1.0 + 2.0*pow(1.0-radius,8.0);`)
-  }
-}
-
 export function focusLight(light: THREE.DirectionalLight, target: THREE.Vector3, eye: THREE.Vector3, preset: LightPreset) {
-  const radius=THREE.MathUtils.clamp(eye.distanceTo(target)*.7,95,1400)
+  // as tight as the shot allows: every metre saved is sharper shadows
+  const radius=THREE.MathUtils.clamp(eye.distanceTo(target)*.72,90,1400)
   light.target.position.copy(target)
   light.position.copy(target).addScaledVector(preset.sunDir,2500)
   const c=light.shadow.camera
@@ -151,6 +205,7 @@ export function focusLight(light: THREE.DirectionalLight, target: THREE.Vector3,
   c.near=10
   c.far=2500+radius*1.5
   c.updateProjectionMatrix()
+  shadowReach.value=SHADOW_REACH/(c.far-c.near)
   // a texel and a half of slack: enough that nothing shadows itself, never a man's height
   const texel=2*radius/light.shadow.mapSize.x
   light.shadow.bias=-Math.max(SHADOW_GAP,1.5*texel)/(c.far-c.near)
@@ -159,22 +214,3 @@ export function focusLight(light: THREE.DirectionalLight, target: THREE.Vector3,
 
 /** metres between a caster and the shadow it may leave out, at most */
 export const SHADOW_GAP=.05
-
-/** Natural scatter at the pass adds near-ground scale without changing geography. */
-export function coastalRocks() {
-  const g=new THREE.IcosahedronGeometry(1,1)
-  const mesh=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({color:0x9b967f,roughness:.95}),1500)
-  let seed=115
-  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-  const dummy=new THREE.Object3D()
-  for(let i=0;i<1500;i++) {
-    const x=-2700+rnd()*5300, z=shoreline(x)+15+rnd()*90
-    const size=.3+rnd()*1.6
-    dummy.position.set(x,heightAt(x,z)-size*.18,z)
-    dummy.rotation.set(rnd(),rnd()*6.28,rnd())
-    dummy.scale.set(size,size*(.4+rnd()*.7),size*(.7+rnd()))
-    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
-  }
-  mesh.castShadow=mesh.receiveShadow=true
-  return mesh
-}

@@ -2,15 +2,20 @@
 // (plays everywhere) and VP9 WebM (smaller), a poster, WebVTT chapters and a
 // film.json describing them. Needs ffmpeg on the PATH.
 //   node scripts/thermopylae/stitch.mjs [frames dir] [out dir]
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const [frames = '.cache/thermopylae/film/frames', out = '.cache/thermopylae/film/out'] = process.argv.slice(2)
 const scene = JSON.parse(readFileSync('.cache/thermopylae/scene/scene.json', 'utf8'))
-const { fps, chapters, fingerprint } = scene.film
+const { fps, chapters, fingerprint, frames: all } = scene.film
 const files = readdirSync(frames).filter((f) => /^\d{5}\.png$/.test(f)).sort()
 if (!files.length) throw new Error(`no frames in ${frames}`)
+// film.py notes which battle it drew
+const note = join(frames, 'render.json')
+if (!existsSync(note)) throw new Error(`no render.json in ${frames} to say which battle its frames show: copy it from the folder film.py wrote them to`)
+const drawn = JSON.parse(readFileSync(note, 'utf8')).film
+if (drawn !== fingerprint) throw new Error(`the frames show another battle (${drawn}) than the export (${fingerprint})`)
 const numbers = files.map((f) => Number(f.slice(0, 5)))
 const first = numbers[0]
 const missing = []
@@ -39,6 +44,8 @@ const film = {
   start,
   duration: end - start,
   frames: files.length,
+  // a cut must not be taken for the film
+  whole: first === 0 && files.length === all,
   width: Number(process.env.FILM_WIDTH ?? 0) || undefined,
   height: Number(process.env.FILM_HEIGHT ?? 0) || undefined,
   sources: [

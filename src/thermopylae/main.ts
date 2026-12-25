@@ -4,16 +4,30 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { flowingWater, nightSky, focusLight, coastalRocks } from './atmosphere'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { flowingWater, nightSky, focusLight, naturalHaze } from './atmosphere'
+import { CLOUD_DRIFT } from './clouds'
+import { smallDevice } from './device'
+import { Effects } from './effects'
+import { GRADE } from './grade'
+import { frugalGround, loadGround } from './ground'
+import { Pace } from './pace'
+import { Scenery } from './scenery'
+import { buildHearths, buildWall, campFires } from './props'
+import { Gear } from './gear'
+import { setsAt, setsOfStep } from './support'
 import { BattleEffects } from './battle'
+import { arrowTime } from './arrow-time'
 import { AtlasRenderer } from './atlas-renderer'
 import { setupEvidence } from './evidence'
 import './style.css'
 import { heightAt, modernHeightAt } from './terrain'
-import { GROUPS, STAGES, LABELS, FIGURE_SCALE, CAMERA_FOV, STILL_SECONDS, type Stage } from './script'
+import { GROUPS, STAGES, MOST_TILT, LABELS, FIGURE_SCALE, CAMERA_FOV, STILL_SECONDS, type Stage } from './script'
 import { loadSoldierModels } from './models'
 import { accentColour, useRig } from './soldier'
+import { asset } from './asset'
 import { applyBakedTerrain } from './baked'
+import { castMountainShade } from './mountain-shade'
 import { Cinematic } from './cinematic'
 import { setupRenderedFilm } from './rendered-film'
 import { Armies } from './units'
@@ -22,15 +36,14 @@ import { FilmCamera } from './film-camera'
 import { FilmClock, FILM_DURATION, clampTime } from './timeline'
 import {
   buildTerrain,
+  buildCountry,
   buildModernFeatures,
   buildModernCoastGhost,
   buildSky,
-  buildForest,
-  buildCamps,
-  buildWall,
   buildPath,
+  PATH_OPACITY,
   buildSprings,
-  LIGHTS,
+  LIGHTS, cloudLight,
   lerpPreset,
   filmLight,
   clonePreset,
@@ -40,14 +53,17 @@ import {
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!
 
 /* ---------- renderer & scene ---------- */
+naturalHaze()
 const canvas = $<HTMLCanvasElement>('#scene')
 let gpu: THREE.WebGLRenderer | null = null
 try { gpu = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) } catch { /* The relief atlas keeps the story usable on devices without WebGL. */ }
 const renderer = gpu ?? new AtlasRenderer(canvas)
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 760 ? 1.35 : 1.75))
+const SHARPNESS = Math.min(window.devicePixelRatio, window.innerWidth < 760 ? 1.35 : 1.75)
+renderer.setPixelRatio(SHARPNESS)
 renderer.outputColorSpace = THREE.SRGBColorSpace
-renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.08
+// the film's own response (Blender's AgX), so the page and the render agree
+renderer.toneMapping = THREE.AgXToneMapping
+renderer.toneMappingExposure = 1.3
 
 const scene = new THREE.Scene()
 scene.fog = new THREE.Fog(0xcdd9e4, 1800, 10500)
@@ -64,6 +80,7 @@ if (gpu) {
   composer.addPass(new RenderPass(scene,camera))
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(1,1),.19,.5,1.05))
   composer.addPass(new OutputPass())
+  composer.addPass(new ShaderPass(GRADE))
 }
 setupEvidence()
 
@@ -73,7 +90,7 @@ controls.enableDamping = true
 controls.dampingFactor = 0.08
 controls.minDistance = 12
 controls.maxDistance = 9000
-controls.maxPolarAngle = Math.PI * 0.49
+controls.maxPolarAngle = MOST_TILT
 controls.screenSpacePanning = false
 
 const sun = new THREE.DirectionalLight(0xffffff, 2.4)
@@ -84,13 +101,16 @@ const hemi = new THREE.HemisphereLight(0xbcd6ee, 0x6b6046, 0.75)
 const ambient = new THREE.AmbientLight(0xffffff, 0.3)
 const WHITE = new THREE.Color(0xffffff)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048,2048)
+const small = smallDevice()
+const SHADOW_TEXELS = small || !gpu || gpu.capabilities.maxTextureSize < 8192 ? 2048 : 4096
+sun.shadow.mapSize.setScalar(SHADOW_TEXELS)
 sun.shadow.radius = 2
 scene.add(sun, sun.target, fill, hemi, ambient)
 
 const sky = buildSky()
 scene.add(sky.mesh)
 const terrainAncient = buildTerrain(false)
+terrainAncient.add(buildCountry(false))
 scene.add(terrainAncient)
 /** drape the Blender-baked texture over a terrain mesh when one matches it */
 function bakeTerrain(mesh: THREE.Mesh, isModern: boolean) {
@@ -109,13 +129,31 @@ let modernFeatures: THREE.Group | null = null
 let modern = false
 /** the ground under the current topography */
 let groundAt: (x: number, z: number) => number = heightAt
-const water = flowingWater()
+const water = flowingWater(sky.uniforms)
 const stars = nightSky()
 scene.add(water.mesh, stars.mesh)
-scene.add(coastalRocks())
-scene.add(buildForest())
-const camps = buildCamps()
-scene.add(camps.tents, camps.fires)
+scene.add(buildHearths())
+const gear = new Gear()
+scene.add(gear.root)
+// scanned ground, trees, shrubs, stones and grass arrive after the first frame
+const scenery = new Scenery()
+scene.add(scenery.root)
+document.body.dataset.scenery = 'loading'
+let campsCome: Promise<void> = Promise.resolve()
+if (gpu) {
+  gear.oneByOne = !gpu.extensions.has('WEBGL_multi_draw')
+  // the camps first: the film opens among their tents
+  const camps = gear.load()
+    // a dropped connection gets a second chance
+    .catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => gear.load()))
+  campsCome = camps.catch((err) => { console.warn('the camps are unavailable', err) })
+  Promise.all([loadGround(Math.min(4, gpu.capabilities.getMaxAnisotropy())), scenery.load(small), camps])
+    .then(() => { document.body.dataset.scenery = 'ready' })
+    .catch((err) => {
+      console.warn('scanned scenery unavailable', err)
+      document.body.dataset.scenery = 'failed'
+    })
+}
 scene.add(buildWall())
 scene.add(buildSprings())
 const path = buildPath()
@@ -129,7 +167,10 @@ cinematic.enabled = new URLSearchParams(location.hash.slice(1)).get('c') !== '0'
 // No one sees the primitive figures unless the models fail to load
 document.body.dataset.soldiers = 'loading'
 armies.root.visible = false
-loadSoldierModels(`${import.meta.env.BASE_URL}thermopylae/models/soldiers.glb`)
+const fetchSoldiers = () => loadSoldierModels(asset('models/soldiers.glb'))
+const menCome = fetchSoldiers()
+  // a dropped connection gets a second chance
+  .catch(() => new Promise((r) => setTimeout(r, 1500)).then(fetchSoldiers))
   .then(({ models, rig }) => {
     useRig(rig)
     armies.useModels(models)
@@ -140,8 +181,15 @@ loadSoldierModels(`${import.meta.env.BASE_URL}thermopylae/models/soldiers.glb`)
     document.body.dataset.soldiers = 'failed'
   })
   .finally(() => { armies.root.visible = true })
+/** the film waits at its first moment until the men and their tents are there, though never longer than this, s */
+const LONGEST_WAIT = 8
+// (the relief atlas draws the men as marks, and needs neither)
+let castReady = !gpu
+Promise.race([Promise.all([menCome, campsCome]), new Promise((r) => setTimeout(r, LONGEST_WAIT * 1000))]).then(() => { castReady = true })
 const battleEffects = new BattleEffects()
 scene.add(battleEffects.root)
+const effects = new Effects(armies, campFires())
+scene.add(effects.root)
 const film = new FilmClock()
 let filmActive = false
 let followCamera = true
@@ -162,28 +210,31 @@ const LIGHT_S = 2.4
 function applyLight(p: LightPreset) {
   sun.position.copy(p.sunDir).multiplyScalar(5000)
   stars.material.opacity = p.fires * .8
-  // the sky's reflected light scales with the sun: a day sky must not light the night
-  scene.environmentIntensity = .45 * Math.min(1, p.sunIntensity / 3.1)
+  const night = THREE.MathUtils.smoothstep(p.fires, .5, 1)
+  // the sky's reflected light scales with the sun: it is a day sky, and must not light the night
+  scene.environmentIntensity = .4 * Math.min(1, p.sunIntensity / 3.1) * (1 - .75 * night)
   sun.color.copy(p.sunColor)
   sun.intensity = p.sunIntensity
-  fill.intensity = 0.22 * p.sunIntensity
+  // What fills the shade is measured against the film, where the sky alone does it: any more and
+  // shadows wash out. Under the moon there is less still, and torches are what lights the night.
+  const dark = 1 - .5 * night
+  fill.intensity = 0.09 * p.sunIntensity * dark
   hemi.color.copy(p.hemiSky)
   hemi.groundColor.copy(p.hemiGround)
-  hemi.intensity = p.hemiIntensity
+  hemi.intensity = .7 * p.hemiIntensity * dark
   ambient.color.copy(p.hemiSky).lerp(WHITE, .5)
-  ambient.intensity = 0.12 * p.sunIntensity
+  ambient.intensity = 0.05 * p.sunIntensity * dark
+  castMountainShade(p.sunDir, lightK >= 1)
   sky.uniforms.top.value.copy(p.skyTop)
   sky.uniforms.bottom.value.copy(p.skyBottom)
   sky.uniforms.fog.value.copy(p.fog)
   sky.uniforms.sun.value.copy(p.sunDir)
   sky.uniforms.glow.value = 1 - p.fires * .94
+  sky.uniforms.lit.value.copy(p.sunColor).multiplyScalar(cloudLight(p))
   const fog = scene.fog as THREE.Fog
   fog.color.copy(p.fog)
   fog.near = p.fogNear
   fog.far = p.fogFar
-  ;(camps.fires.material as THREE.PointsMaterial).opacity = p.fires
-  camps.fires.visible = p.fires > 0.01
-  armies.setTorchGlow(p.fires)
 }
 
 /* ---------- camera tour ---------- */
@@ -234,8 +285,12 @@ const labelEls = LABELS.map((l) => {
   el.textContent = l.text
   labelLayer.appendChild(el)
   const ground = l.mode === 'modern' ? modernHeightAt : heightAt
-  return { el, mode: l.mode, pos: new THREE.Vector3(l.x, ground(l.x, l.z) + (l.up ?? 6), l.z) }
+  return { el, minor: l.minor ?? false, set: l.set, size: null as [number, number] | null, mode: l.mode, pos: new THREE.Vector3(l.x, ground(l.x, l.z) + (l.up ?? 6), l.z) }
 })
+// the places the story turns on get their names first; a lesser one gives way
+labelEls.sort((a, b) => Number(a.minor) - Number(b.minor))
+const labelKeepOut = ['.topbar h1', '.topbar .back', '.topbar .tools'].map((s) => $(s))
+const storyBoxes = ['#panel', '#cinema'].map((s) => $(s))
 let labelsOn = true
 
 const projected = new THREE.Vector3()
@@ -254,8 +309,12 @@ function occluded(p: THREE.Vector3): boolean {
 function updateLabels() {
   const w = canvas.clientWidth
   const h = canvas.clientHeight
-  for (const { el, pos, mode } of labelEls) {
-    if (!labelsOn || (mode && mode !== (modern ? 'modern' : 'ancient'))) {
+  // names already written, and the title and the buttons, keep their room
+  const taken = labelKeepOut.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+  const story = storyBoxes.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+  for (const label of labelEls) {
+    const { el, pos, mode } = label
+    if (!labelsOn || (mode && mode !== (modern ? 'modern' : 'ancient')) || (label.set && !gear.shows(label.set))) {
       el.style.display = 'none'
       continue
     }
@@ -266,7 +325,19 @@ function updateLabels() {
     const show = inFront && onScreen && dist < 9000 && !occluded(pos)
     el.style.display = show ? 'block' : 'none'
     if (!show) continue
-    el.style.transform = `translate(-50%, -100%) translate(${((projected.x + 1) / 2) * w}px, ${((1 - projected.y) / 2) * h}px)`
+    const [wide, high] = (label.size ??= [el.offsetWidth, el.offsetHeight])
+    const x = ((projected.x + 1) / 2) * w, y = ((1 - projected.y) / 2) * h
+    const box = new DOMRect(x - wide / 2 - 4, y - high, wide + 8, high)
+    const crowded = box.left < 0 || box.top < 0 || box.right > w || box.bottom > h
+      || taken.some((r) => box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top)
+      // the story's box is mostly empty at its right: a name may overhang it, not stand in it
+      || story.some((r) => x > r.left - 10 && x < r.right + 10 && box.bottom > r.top && box.top < r.bottom)
+    if (crowded) {
+      el.style.display = 'none'
+      continue
+    }
+    taken.push(box)
+    el.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`
     el.style.opacity = String(Math.max(0.35, 1 - dist / 12000))
   }
 }
@@ -307,7 +378,8 @@ function go(i: number, fly = true) {
   Array.from(dotsEl.children).forEach((d, k) => d.classList.toggle('on', k === idx))
   prevBtn.disabled = idx === 0
   nextBtn.disabled = idx === STAGES.length - 1
-  armies.setStage(stage.units)
+  armies.setStage(stage.units, false, stage.moment ?? null)
+  gear.show(setsOfStep(stage.id))
   arriveStill(stage)
   lightFrom = clonePreset(lightNow)
   lightTo = LIGHTS[stage.light]
@@ -315,7 +387,7 @@ function go(i: number, fly = true) {
   const pm = path.material as THREE.MeshStandardMaterial
   // the step about the path shows it plainly; elsewhere it is a faint worn track
   pm.emissiveIntensity = stage.path ? 0.6 : 0
-  pm.opacity = stage.path ? 0.9 : 0.45
+  pm.opacity = stage.path ? 0.9 : PATH_OPACITY
   if (fly) flyTo(stage)
   autoTimer = 0
   document.body.dataset.stage = stage.id
@@ -341,7 +413,7 @@ $('#refly').addEventListener('click', () => {
   } else {
     flyTo(STAGES[current])
     // the columns may have marched on: re-form the step so the still lines up again
-    armies.setStage(STAGES[current].units)
+    armies.setStage(STAGES[current].units, false, STAGES[current].moment ?? null)
     arriveStill(STAGES[current])
   }
 })
@@ -359,11 +431,14 @@ $('#cinematic-toggle').classList.toggle('on', cinematic.enabled)
 function setModern(on: boolean) {
   if (on && !terrainModern) {
     terrainModern = buildTerrain(true)
+    terrainModern.add(buildCountry(true))
     bakeTerrain(terrainModern, true)
     modernFeatures = buildModernFeatures()
     scene.add(terrainModern, modernFeatures)
   }
   modern = on
+  armies.standOnToday(on)
+  gear.standOnToday(on)
   groundAt = on ? modernHeightAt : heightAt
   terrainAncient.visible = !on
   modernCoastGhost.visible = !on && !filmActive
@@ -502,6 +577,7 @@ function updateFilmControls() {
   follow.classList.toggle('on', followCamera)
   follow.setAttribute('aria-pressed', String(followCamera))
   document.body.dataset.playing = String(film.playing)
+  if (film.playing && !castReady && film.time === 0) $('#film-time').textContent = 'Loading…'
 }
 
 function renderFilm(force = false) {
@@ -510,15 +586,14 @@ function renderFilm(force = false) {
   if (!force && renderedFilmTime === film.time) return
   renderedFilmTime = film.time
   armies.sampleFilm(film.time)
-  battleEffects.sample(film.time,true)
   filmLight(film.time, lightNow)
   applyLight(lightNow)
-  // A tiny deterministic flicker freezes and rewinds along with the torches.
-  armies.setTorchGlow(lightNow.fires * (0.94 + 0.06 * Math.sin(film.time * 11)))
   if (followCamera) {
     filmCamera.sample(film.time, camera.position, controls.target)
     controls.update()
   }
+  battleEffects.sample(film.time,true,camera.position)
+  gear.show(setsAt(film.time))
   const chapterIndex = FILM_CHAPTERS.findLastIndex((chapter) => film.time >= chapter.time)
   const chapter = FILM_CHAPTERS[chapterIndex]
   if (filmChapter !== chapterIndex) {
@@ -556,6 +631,7 @@ function renderFilm(force = false) {
 
 function enterFilm(time = 0, play = true) {
   if (!filmActive) previousTopography = modern
+  tryAgain()
   if (!filmPrepared) {
     armies.prepareFilm(UNIT_KEYS)
     filmPrepared = true
@@ -576,7 +652,7 @@ function enterFilm(time = 0, play = true) {
   filmPanel.hidden = false
   const material = path.material as THREE.MeshStandardMaterial
   material.emissiveIntensity = 0
-  material.opacity = .45
+  material.opacity = PATH_OPACITY
   // Reduced-motion mode uses the existing overview while the viewer controls the camera.
   if (!followCamera) {
     resolve(STAGES[0].camera.pos, camera.position)
@@ -587,6 +663,7 @@ function enterFilm(time = 0, play = true) {
 }
 
 function exitFilm() {
+  tryAgain()
   const stage = FILM_CHAPTERS[Math.max(0, filmChapter)].stage
   filmActive = false
   film.playing = false
@@ -602,7 +679,7 @@ function exitFilm() {
   history.replaceState(null, '', `#${params.toString()}`)
   current = -1
   go(stage, !reducedMotion.matches)
-  armies.setStage(STAGES[stage].units, true)
+  armies.setStage(STAGES[stage].units, true, STAGES[stage].moment ?? null)
   setModern(previousTopography)
   $('#watch-film').focus({ preventScroll: true })
 }
@@ -623,13 +700,13 @@ function toggleFilm() {
 $('#watch-film').addEventListener('click', () => { enterFilm(); playFilmBtn.focus({ preventScroll: true }) })
 $('#exit-film').addEventListener('click', exitFilm)
 playFilmBtn.addEventListener('click', toggleFilm)
-function replayFilm() { followCamera = !reducedMotion.matches; film.seek(0); film.play(); renderFilm(true) }
+function replayFilm() { tryAgain(); followCamera = !reducedMotion.matches; film.seek(0); film.play(); renderFilm(true) }
 setupRenderedFilm(() => film.time, () => { film.playing = false; renderFilm(true) })
 $('#film-follow').addEventListener('click', () => { followCamera = !followCamera; renderFilm(true) })
 $('#film-speed').addEventListener('change', (event) => { film.speed = Number((event.target as HTMLSelectElement).value) })
 scrub.addEventListener('input', () => { film.playing = false; film.seek(Number(scrub.value)); renderFilm(true) })
-document.addEventListener('evidence-open', () => { if (filmActive) { film.playing = false; updateFilmControls() } setAutoplay(false) })
-document.addEventListener('visibilitychange', () => { if (document.hidden && filmActive) { film.playing = false; updateFilmControls() } })
+document.addEventListener('evidence-open', () => { if (filmActive) { film.playing = false; renderFilm(true) } setAutoplay(false) })
+document.addEventListener('visibilitychange', () => { if (document.hidden && filmActive) { film.playing = false; renderFilm(true) } })
 
 /* ---------- legend ---------- */
 const legendList = $('#legend-list')
@@ -652,6 +729,7 @@ function resize() {
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     composer?.setSize(w,h)
+    for (const label of labelEls) label.size = null
   }
 }
 
@@ -659,8 +737,52 @@ const stillEye = new THREE.Vector3()
 const stillTarget = new THREE.Vector3()
 const timer = new THREE.Timer()
 let environmentTime = 0
-let qualitySeconds = 0
-let qualityFrames = 0
+/* ---------- keeping up ---------- */
+/** Gives up a little of the picture: sharpness down to one pixel a pixel, then small detail, then sharpness again. */
+function easeOff() {
+  const ratio = renderer.getPixelRatio()
+  if (ratio <= 1 && !scenery.frugal) {
+    scenery.frugal = gear.frugal = true
+    frugalGround.value = 1
+    shadowTexels(1024)
+  } else if (ratio > 0.5) {
+    renderer.setPixelRatio(Math.max(ratio > 1 ? 1 : 0.5, ratio - 0.25))
+    composer!.setPixelRatio(renderer.getPixelRatio())
+  } else return
+  document.body.dataset.eased = String(Number(document.body.dataset.eased ?? 0) + 1)
+}
+/** The whole picture once more, when the viewer starts something new: the machine
+ * may only have been busy. One that falls behind again has had its chance. */
+function tryAgain() {
+  pace.restart()
+  if (!gpu || inSoftware || secondChance || !document.body.dataset.eased) return
+  secondChance = true
+  scenery.frugal = gear.frugal = false
+  frugalGround.value = 0
+  renderer.setPixelRatio(SHARPNESS)
+  composer!.setPixelRatio(SHARPNESS)
+  shadowTexels(SHADOW_TEXELS)
+  delete document.body.dataset.eased
+}
+let secondChance = false
+function shadowTexels(n: number) {
+  sun.shadow.mapSize.setScalar(n)
+  sun.shadow.map?.dispose()
+  sun.shadow.map = null
+}
+// `q=full` holds the whole picture however slow the machine: the review clips are recorded with it
+const holdQuality = new URLSearchParams(location.hash.slice(1)).get('q') === 'full'
+scenery.atOnce = holdQuality
+const pace = new Pace()
+document.addEventListener('visibilitychange', () => pace.restart())
+/** a browser without a graphics card draws every pixel on the processor */
+function drawnInSoftware() {
+  const gl = gpu!.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info')
+  return /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
+}
+const inSoftware = Boolean(gpu) && drawnInSoftware()
+if (gpu && !holdQuality && inSoftware) while (renderer.getPixelRatio() > 0.5) easeOff()
+
 function frame() {
   timer.update()
   const dt = Math.min(0.1, timer.getDelta())
@@ -668,6 +790,7 @@ function frame() {
   if (!reducedMotion.matches) environmentTime += dt
   const time = filmActive ? film.time : environmentTime
   water.time.value = time
+  sky.uniforms.drift.value = time * CLOUD_DRIFT
 
   if (camK < 1) {
     camK = Math.min(1, camK + dt / CAM_S)
@@ -676,8 +799,9 @@ function frame() {
     controls.target.lerpVectors(camFrom.target, camTo.target, k)
   }
   // never let the eye sink under the ground
+  // (the film's own camera keeps its own distance)
   const floor = groundAt(camera.position.x, camera.position.z) + 3
-  if (camera.position.y < floor) camera.position.y = floor
+  if (camera.position.y < floor && !(filmActive && followCamera)) camera.position.y = floor
   controls.update()
 
   if (lightK < 1) {
@@ -687,7 +811,7 @@ function frame() {
   }
 
   if (filmActive) {
-    film.tick(dt)
+    if (castReady || film.time > 0) film.tick(dt)
     renderFilm()
   } else armies.update(dt)
 
@@ -718,6 +842,15 @@ function frame() {
   }
   if (gpu) {
     armies.updateDetail(camera.position)
+    scenery.time = time
+    scenery.update(camera.position, controls.target)
+    gear.update(camera.position)
+    const moment = STAGES[current]?.moment
+    if (!filmActive) battleEffects.sample(arrowTime(moment ?? 0, armies.sinceArrival), moment !== undefined, camera.position)
+    effects.sample({
+      time, film: filmActive, scene: `${current}${armies.settled}`, eye: camera.position, target: controls.target, fires: lightNow.fires,
+      pixel: 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight,
+    }, lightNow)
     focusLight(sun, controls.target, camera.position, lightNow)
     // High above the pass, a near plane of 2 m leaves the depth buffer too coarse
     // to tell the sea from the beach: the waterline crept up and down the sand.
@@ -725,14 +858,7 @@ function frame() {
     const near = THREE.MathUtils.clamp((camera.position.y - Math.max(0, groundAt(camera.position.x, camera.position.z))) / 6, 2, 30)
     if (Math.abs(camera.near - near) > .25) { camera.near = near; camera.updateProjectionMatrix() }
     composer!.render()
-    qualitySeconds += dt; qualityFrames++
-    if (qualityFrames === 180) {
-      if (qualitySeconds > 6.7 && renderer.getPixelRatio() > 1) {
-        renderer.setPixelRatio(Math.max(1,renderer.getPixelRatio()-.25))
-        composer!.setPixelRatio(renderer.getPixelRatio())
-      }
-      qualityFrames=0; qualitySeconds=0
-    }
+    if (!holdQuality) for (let steps = pace.frame(performance.now()); steps > 0; steps--) easeOff()
   } else renderer.render(scene, camera)
   requestAnimationFrame(frame)
 }

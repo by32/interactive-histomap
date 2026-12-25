@@ -26,7 +26,7 @@ const ffmpeg = process.env.FFMPEG ?? 'ffmpeg'
 
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader'] })
-const page = await browser.newPage({ viewport: { width, height } })
+const page = await browser.newPage({ viewport: { width, height }, /* what a desktop sees: a small screen gets lighter scenery */ screen: { width: 1920, height: 1080 } })
 // Screenshots wait on a compositor the busy page rarely frees (half a minute
 // each in software WebGL): keep the drawing buffer and read the canvas instead
 await page.addInitScript(() => {
@@ -38,8 +38,10 @@ await page.addInitScript(() => {
   })
 })
 page.on('pageerror', (e) => console.error('page error:', e.message))
-await page.goto(`${base}#film=0&c=0`)
+page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text().slice(0, 1500)) })
+await page.goto(`${base}#film=0&c=0&q=full`)
 await page.locator('body[data-soldiers="blender"]').waitFor({ timeout: 120_000 })
+await page.locator('body[data-scenery="ready"]').waitFor({ timeout: 120_000 })
 const seek = (t: number) => page.evaluate(async (time) => {
   const scrub = document.querySelector<HTMLInputElement>('#film-scrub')!
   scrub.step = 'any'

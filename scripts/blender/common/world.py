@@ -1,126 +1,142 @@
-"""Sky, sun, haze and grading for a light preset exported from the page.
+"""Sun, sky, firelight and haze for a light preset exported from the page.
 
-The page's LIGHTS presets (day, dawn, dusk, night) give the sun direction,
-colours and fog distances; GRADE holds only the art direction a physically
-based render needs on top: how bright the sun and sky are, how much haze
-hangs over the gulf, and the exposure.
+The page's LIGHTS are used as they stand: three.js' sun and Blender's are both
+measured in light falling on a surface facing them, and the sky below is
+buildSky()'s own formula with its own clouds. The finish (finish.py) does the
+rest, so a frame looks as the page does, lit by real bounces and shadows.
 """
 import math
 
 import bpy
 from mathutils import Vector
 
-GRADE = {
-    #          sun W/m2  sky   haze  air   dust  exposure
-    "day": dict(sun=4.0, sky=0.42, haze=0.25, air=1.0, dust=1.2, exposure=-0.55),
-    # dawn sits about half a stop under the day, not level with it
-    "dawn": dict(sun=3.0, sky=0.3, haze=0.4, air=1.4, dust=2.4, exposure=-0.75),
-    "dusk": dict(sun=2.8, sky=0.34, haze=0.38, air=1.4, dust=2.2, exposure=-0.2),
-    "night": dict(sun=0.09, sky=0.0, haze=0.3, air=1.0, dust=1.0, exposure=1.2),
-}
+from .coords import to_blender
+from .finish import FLAME
+from .materials import data_image
+from .nodes import Graph, Wire
+
+MIST_REACH = 4.0  # fog lengths the mist pass spans; beyond it the haze is all but solid
+FIRE_REACH = 420.0  # metres from the eye within which fires light the ground (firelight.ts)
+LAMPS = 260  # at most, the nearest
 
 
 def sun_vector(light):
     """three.js sunDir -> Blender vector pointing toward the sun."""
-    x, y, z = light["sunDir"]
-    return Vector((x, -z, y)).normalized()
+    return Vector(to_blender(light["sunDir"])).normalized()
 
 
-def blend_grade(a, b, k):
-    return {key: GRADE[a][key] + (GRADE[b][key] - GRADE[a][key]) * k for key in GRADE[a]}
+class World:
+    def __init__(self, scene, data):
+        self.scene = scene
+        self.drift = data["look"]["clouds"]["drift"]
+        self.sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
+        self.sun.data.angle = math.radians(0.9)
+        self.sun.rotation_mode = "QUATERNION"
+        scene.collection.objects.link(self.sun)
+        world = bpy.data.worlds.new("World")
+        scene.world = world
+        world.use_nodes = True
+        world.cycles.sampling_method = "MANUAL"
+        world.cycles.sample_map_resolution = 256
+        self.dials = {}
+        self._sky(world.node_tree, data["look"]["clouds"], data)
+        world.mist_settings.falloff = "LINEAR"
+        layer = scene.view_layers[0]
+        layer.use_pass_mist = layer.use_pass_environment = layer.use_pass_z = True
+        scene.render.film_transparent = True
+        self.fires = []
 
+    def _dial(self, g, name, vector=True):
+        n = g.node("ShaderNodeCombineXYZ" if vector else "ShaderNodeValue")
+        self.dials[name] = n
+        return Wire(g, n.outputs[0], vector)
 
-def setup(scene, light, grade):
-    """light: a preset from scene.json (linear colours); grade: a GRADE entry (or a blend)."""
-    d = sun_vector(light)
-    # the sun lamp
-    sun = bpy.data.objects.get("Sun")
-    if sun is None:
-        sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
-        scene.collection.objects.link(sun)
-    sun.rotation_mode = "QUATERNION"
-    sun.rotation_quaternion = (-d).to_track_quat("-Z", "Y")
-    sun.data.energy = grade["sun"]
-    sun.data.color = light["sunColor"]
-    sun.data.angle = math.radians(1.2)
+    def _set(self, name, value):
+        n = self.dials[name]
+        if n.bl_idname == "ShaderNodeValue":
+            n.outputs[0].default_value = value
+        else:
+            for s, v in zip(n.inputs, value):
+                s.default_value = v
 
-    world = scene.world or bpy.data.worlds.new("World")
-    scene.world = world
-    world.use_nodes = True
-    nt = world.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputWorld")
-    bg = nt.nodes.new("ShaderNodeBackground")
-    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
-    if grade["sky"] > 0:
-        sky = nt.nodes.new("ShaderNodeTexSky")
-        sky.sky_type = "NISHITA"
-        sky.sun_disc = False
-        sky.sun_elevation = max(math.asin(max(-1.0, min(1.0, d.z))), math.radians(1.0))
-        sky.sun_rotation = math.atan2(d.x, d.y)
-        sky.air_density = grade["air"]
-        sky.dust_density = grade["dust"]
-        sky.ozone_density = 1.0
-        sky.altitude = 200.0
-        nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
-        bg.inputs["Strength"].default_value = grade["sky"]
-    else:
-        # night: the page's own sky gradient, moonlit
-        coord = nt.nodes.new("ShaderNodeTexCoord")
-        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-        nt.links.new(coord.outputs["Generated"], sep.inputs["Vector"])
-        grad = nt.nodes.new("ShaderNodeValToRGB")
-        grad.color_ramp.elements[0].position = 0.5
-        grad.color_ramp.elements[0].color = (*light["skyBottom"], 1)
-        grad.color_ramp.elements[1].position = 0.75
-        grad.color_ramp.elements[1].color = (*light["skyTop"], 1)
-        nt.links.new(sep.outputs["Z"], grad.inputs["Fac"])
-        nt.links.new(grad.outputs["Color"], bg.inputs["Color"])
-        bg.inputs["Strength"].default_value = 0.9
-    # haze: a mist pass mixed toward the page's fog colour in the compositor
-    world.mist_settings.start = light["fogNear"] * 0.4
-    world.mist_settings.depth = light["fogFar"] * 1.4
-    world.mist_settings.falloff = "QUADRATIC"
-    compositor(scene, light["fog"], grade["haze"])
-    scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - High Contrast"
-    scene.view_settings.exposure = grade["exposure"]
+    def _sky(self, nt, clouds, data):
+        """scene.ts buildSky, without the sun's own disc: the lamp is that"""
+        nt.nodes.clear()
+        g = Graph(nt)
+        top, bottom, fog, sun, lit = (self._dial(g, n) for n in ("top", "bottom", "fog", "sun", "lit"))
+        glow, drift = self._dial(g, "glow", False), self._dial(g, "drift", False)
+        ray = Wire(g, g.node("ShaderNodeTexCoord").outputs["Generated"], True)
+        ray = g.vec(ray.x, ray.z, ray.y * -1.0)
+        h = ray.y
+        up = g.math("SQRT", g.math("MAXIMUM", h + 0.03, 0.0))
+        c = g.mix(bottom, top, g.math("MINIMUM", up * 1.12, 1.0))
+        to_sun = g.math("MAXIMUM", g.vmath("DOT_PRODUCT", ray, sun), 0.0)
+        power = lambda p: g.math("POWER", to_sun, p)  # noqa: E731
+        c = c + lit * ((power(7.0) * 0.10 + power(90.0) * 0.35) * glow)
+        bearing = g.math("ARCTAN2", ray.z, ray.x) * (1 / (2 * math.pi)) + drift
+        w, tall = clouds["width"], clouds["height"]
+        sheet = data_image("clouds", data.f32(clouds["data"]), w, tall)
+        cloud = g.image(sheet, g.vec(bearing, g.math("MINIMUM", g.math("MAXIMUM", h, 0.004), 0.996)))[0]
+        sunny = lit * (power(3.0) * 0.5 + 0.62) + bottom * 0.28
+        shaded = lit * 0.22 + g.mix(bottom, top, 0.35) * 0.5
+        c = g.mix(c, g.mix(sunny, shaded, cloud.y * 0.85), cloud.x * g.step(0.015, 0.13, h) * 0.92)
+        c = g.mix(fog, c, g.step(0.0, 0.11, h))
+        out, bg = g.node("ShaderNodeOutputWorld"), g.node("ShaderNodeBackground")
+        # What lights the scene is a little fuller and greyer than the sky the eye and
+        # the sea see: haze and pale rock all round fill the shade, as the page's lamps do.
+        direct = g.node("ShaderNodeLightPath")
+        seen = g.math("MAXIMUM", Wire(g, direct.outputs["Is Camera Ray"]), Wire(g, direct.outputs["Is Glossy Ray"]))
+        grey = g.lum(c)
+        fill = g.mix(c, g.vec(grey, grey, grey), 0.35) * 1.25
+        g.feed(bg.inputs["Color"], g.mix(fill, c, seen))
+        nt.links.new(bg.outputs[0], out.inputs["Surface"])
 
+    def set(self, light, time, eye, flames):
+        strength = light["sunIntensity"]
+        self.sun.rotation_quaternion = (-sun_vector(light)).to_track_quat("-Z", "Y")
+        self.sun.data.energy = strength
+        self.sun.data.color = light["sunColor"]
+        self._set("top", light["skyTop"])
+        self._set("bottom", light["skyBottom"])
+        self._set("fog", light["fog"])
+        d = Vector(light["sunDir"]).normalized()
+        self._set("sun", d)
+        self._set("lit", [v * light["clouds"] for v in light["sunColor"]])
+        self._set("glow", 1 - light["fires"] * 0.94)
+        self._set("drift", time * self.drift)
+        mist = self.scene.world.mist_settings
+        mist.start = light["fogNear"]
+        mist.depth = (light["fogFar"] - light["fogNear"]) * MIST_REACH
+        self._firelight(light["fires"], time, eye, flames.reshape(-1, FLAME))
 
-def compositor(scene, fog_rgb, haze):
-    scene.render.film_transparent = True
-    layer = scene.view_layers[0]
-    layer.use_pass_mist = True
-    layer.use_pass_environment = True
-    scene.use_nodes = True
-    nt = scene.node_tree
-    nt.nodes.clear()
-    rl = nt.nodes.new("CompositorNodeRLayers")
-    fog = nt.nodes.new("CompositorNodeRGB")
-    fog.outputs[0].default_value = (*fog_rgb, 1)
-    strength = nt.nodes.new("CompositorNodeMath")
-    strength.operation = "MULTIPLY"
-    strength.inputs[1].default_value = haze
-    nt.links.new(rl.outputs["Mist"], strength.inputs[0])
-    # the fog colour is premultiplied by the image's alpha, so sky stays untouched
-    fog_a = nt.nodes.new("CompositorNodeSetAlpha")
-    fog_a.mode = "REPLACE_ALPHA"
-    nt.links.new(fog.outputs[0], fog_a.inputs["Image"])
-    nt.links.new(rl.outputs["Alpha"], fog_a.inputs["Alpha"])
-    premul = nt.nodes.new("CompositorNodePremulKey")
-    premul.mapping = "STRAIGHT_TO_PREMUL"
-    nt.links.new(fog_a.outputs["Image"], premul.inputs["Image"])
-    mix = nt.nodes.new("CompositorNodeMixRGB")
-    nt.links.new(strength.outputs[0], mix.inputs["Fac"])
-    nt.links.new(rl.outputs["Image"], mix.inputs[1])
-    nt.links.new(premul.outputs["Image"], mix.inputs[2])
-    over = nt.nodes.new("CompositorNodeAlphaOver")
-    nt.links.new(rl.outputs["Env"], over.inputs[1])
-    nt.links.new(mix.outputs["Image"], over.inputs[2])
-    glare = nt.nodes.new("CompositorNodeGlare")
-    glare.glare_type = "FOG_GLOW"
-    glare.inputs["Threshold"].default_value = 1.5
-    nt.links.new(over.outputs["Image"], glare.inputs["Image"])
-    comp = nt.nodes.new("CompositorNodeComposite")
-    comp.use_alpha = False
-    nt.links.new(glare.outputs["Image"], comp.inputs["Image"])
+    def _spent(self, lamp):
+        """A torch is a light in the dark near by, not on the next hill (firelight.ts stops at 15 m)"""
+        lamp.use_nodes = True
+        g = Graph(lamp.node_tree)
+        glow = next(n for n in lamp.node_tree.nodes if n.type == "EMISSION")
+        far = Wire(g, g.node("ShaderNodeLightPath").outputs["Ray Length"])
+        g.feed(glow.inputs["Strength"], g.step(38.0, 9.0, far))
+
+    def _firelight(self, fires, time, eye, flames):
+        """A small lamp at every torch and camp fire near enough to matter"""
+        lit = []
+        if fires > 0.05:
+            e = Vector(eye)
+            lit = [f for f in flames.tolist() if (Vector(f[:3]) - e).length < FIRE_REACH][-LAMPS:]  # they come far to near
+        while len(self.fires) < len(lit):
+            lamp = bpy.data.lights.new(f"Fire{len(self.fires)}", "POINT")
+            lamp.color = (1.0, 0.42, 0.13)
+            lamp.shadow_soft_size = 0.25
+            self._spent(lamp)
+            obj = bpy.data.objects.new(lamp.name, lamp)
+            self.scene.collection.objects.link(obj)
+            self.fires.append(obj)
+        flicker = fires * (0.93 + 0.07 * math.sin(time * 9))
+        for i, obj in enumerate(self.fires):
+            obj.hide_render = i >= len(lit)
+            if i < len(lit):
+                x, y, z, tall, _ = lit[i]
+                obj.location = to_blender((x, y + tall * 0.6, z))
+                # a torch goes out by degrees, as effects.ts thins them far off
+                fade = min(1.0, (FIRE_REACH - (Vector(lit[i][:3]) - e).length) / 60.0)
+                obj.data.energy = (190.0 if tall > 0.8 else 80.0 * min(1.0, tall / 0.62)) * flicker * fade

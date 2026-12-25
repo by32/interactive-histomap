@@ -2,13 +2,17 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
   EXTENT,
+  COUNTRY_REACH,
   BEACH,
+  GRID,
+  gridRow,
   heightAt,
+  drawnHeight,
+  cornerHeight,
+  onTheMap,
   modernHeightAt,
   modernShore,
-  slopeAt,
   shoreline,
-  cliffFoot,
   fbm,
   smooth,
   SPERCHEIOS_XZ,
@@ -20,26 +24,24 @@ import { anopaea } from './units'
 import type { Lighting } from './script'
 import { FILM_CHAPTERS, LIGHT_KEYS } from './film'
 import { interval, smoothstep, FILM_DURATION } from './timeline'
-import { limestoneMaterial, softenPoints } from './atmosphere'
-
-const mulberry = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-}
+import { groundMaterial, coverAt } from './ground'
+import { cloudTexture } from './clouds'
+import { FIRELIGHT, GLSL_FIRELIGHT } from './firelight'
+import { shaded } from './mountain-shade'
 
 /* ---------- terrain ---------- */
 const C = {
   seabed: new THREE.Color(0x7d8f74),
   seabedDeep: new THREE.Color(0x3d5a5c),
-  sand: new THREE.Color(0xd9c89b),
-  grass: new THREE.Color(0x707856),
-  dry: new THREE.Color(0x9b9772),
-  scrub: new THREE.Color(0x505f42),
-  rock: new THREE.Color(0x9f9c8f),
-  rockPale: new THREE.Color(0xc1bcaa),
-  rockDark: new THREE.Color(0x6e6357),
+  // late summer: shingle and pale dust, straw-dry grass, grey-green maquis, weathered limestone
+  sand: new THREE.Color(0xa69879),
+  earth: new THREE.Color(0x8f7a5a),
+  grass: new THREE.Color(0x777350),
+  dry: new THREE.Color(0xa1946f),
+  scrub: new THREE.Color(0x646648),
+  rock: new THREE.Color(0xa49e90),
+  rockPale: new THREE.Color(0xc4bdac),
+  rockDark: new THREE.Color(0x938a7b),
 }
 
 const FIELD_COLORS = [0x8fa257, 0xa9a862, 0x7d9346, 0xb5a56a, 0x9aa86b, 0x86995a].map((c) => new THREE.Color(c))
@@ -55,27 +57,68 @@ function hash2(ix: number, iy: number): number {
  * mountain and the coastal strip are shared.
  */
 export function buildTerrain(modern = false): THREE.Mesh {
-  const hAtXZ = modern ? modernHeightAt : heightAt
-  const nx = 760
-  const nz = 460
-  const w = EXTENT.xMax - EXTENT.xMin
-  // z rows are spent unevenly: most of them across the coastal strip, where the
-  // gates are a few metres wide, and the rest over the gulf and the mountain
-  const zRow = (iz: number): number => {
-    const u = iz / nz
-    const seaEnd = 0.3
-    const stripEnd = 0.7
-    const z0 = -700
-    const z1 = 80
-    if (u < seaEnd) return EXTENT.zMin + (u / seaEnd) * (z0 - EXTENT.zMin)
-    if (u < stripEnd) return z0 + ((u - seaEnd) / (stripEnd - seaEnd)) * (z1 - z0)
-    return z1 + ((u - stripEnd) / (1 - stripEnd)) * (EXTENT.zMax - z1)
+  const mesh = groundMesh(modern, GRID.nx, GRID.nz, (ix) => EXTENT.xMin + (ix / GRID.nx) * (EXTENT.xMax - EXTENT.xMin), gridRow)
+  mesh.name = modern ? 'terrain-today' : 'terrain-480bc'
+  return mesh
+}
+
+/** width of the strip that joins the map's close-set corners to the country's wide ones, metres */
+const FRINGE = 18
+/** the country takes every eighth column of the map's and every second row */
+const EIGHTH = 8, SECOND = 2
+
+/**
+ * The country beyond the map, coarser the farther it lies, out to where the haze
+ * takes it. Without it the plain ends in a ruled edge with open sea behind. Along
+ * the map it is a fringe of narrow triangles that uses every corner of the map's
+ * own edge: a coarser edge would stand over it or under it, and leave holes.
+ */
+export function buildCountry(modern = false): THREE.Mesh {
+  const steps = [0]
+  for (let d = FRINGE, step = FRINGE * 1.22; d < COUNTRY_REACH; d += step, step = Math.min(300, step * 1.22)) steps.push(d)
+  const column = (ix: number) => EXTENT.xMin + (ix / GRID.nx) * (EXTENT.xMax - EXTENT.xMin)
+  const xs = steps.map((d) => EXTENT.xMin - d).reverse(), zs: number[] = []
+  for (let ix = EIGHTH; ix < GRID.nx; ix += EIGHTH) xs.push(column(ix))
+  for (const d of steps) xs.push(EXTENT.xMax + d)
+  for (let iz = 0; iz <= GRID.nz; iz += SECOND) zs.push(gridRow(iz))
+  for (const d of steps) if (d && d < 9000) zs.push(EXTENT.zMax + d)
+  const beside = (x: number, z: number, dx: number, dz: number) => x > EXTENT.xMin - dx && x < EXTENT.xMax + dx && z > EXTENT.zMin && z < EXTENT.zMax + dz
+  const mesh = groundMesh(modern, xs.length - 1, zs.length - 1, (ix) => xs[ix], (iz) => zs[iz], (x, z) => beside(x, z, FRINGE, 0) || beside(x, z, 0, FRINGE))
+
+  const parts = [mesh.geometry]
+  // `at` numbers the corners of a strip two corners wide: along it, and 0 on the map's edge or 1 off it
+  const fringe = (strip: THREE.Mesh, along: number, every: number, at: (i: number, off: 0 | 1) => number, turned: boolean) => {
+    const index: number[] = []
+    const add = (a: number, b: number, c: number) => index.push(a, ...(turned ? [c, b] : [b, c]))
+    for (let i = 0; i < along; i += every) {
+      const middle = i + every / 2
+      for (let j = i; j < i + every; j++) add(at(j < middle ? i : i + every, 1), at(j + 1, 0), at(j, 0))
+      add(at(i, 1), at(i + every, 1), at(middle, 0))
+    }
+    parts.push(strip.geometry.setIndex(index))
+    strip.geometry.computeVertexNormals()
   }
+  const { nx, nz } = GRID
+  fringe(groundMesh(modern, nx, 1, column, (iz) => EXTENT.zMax + iz * FRINGE), nx, EIGHTH, (i, off) => off * (nx + 1) + i, false)
+  fringe(groundMesh(modern, 1, nz, (ix) => EXTENT.xMin - FRINGE + ix * FRINGE, gridRow), nz, SECOND, (i, off) => i * 2 + 1 - off, false)
+  fringe(groundMesh(modern, 1, nz, (ix) => EXTENT.xMax + ix * FRINGE, gridRow), nz, SECOND, (i, off) => i * 2 + off, true)
+  mesh.geometry = mergeGeometries(parts)
+  mesh.name = 'country'
+  return mesh
+}
+
+/** Ground drawn over the given lines, but for the cells whose middle `without` names. */
+function groundMesh(modern: boolean, nx: number, nz: number, xAt: (ix: number) => number, zRow: (iz: number) => number, without?: (x: number, z: number) => boolean): THREE.Mesh {
+  const known = !modern && nx === GRID.nx && nz === GRID.nz && onTheMap()
+  const hAtXZ = modern ? modernHeightAt : heightAt
   const positions = new Float32Array((nx + 1) * (nz + 1) * 3)
   const colors = new Float32Array((nx + 1) * (nz + 1) * 3)
   // UVs follow the grid, so a baked texture spends its texels where the rows are:
   // about 40% of it covers the few hundred metres of the coastal strip
   const uvs = new Float32Array((nx + 1) * (nz + 1) * 2)
+  // bare rock and worn earth at each vertex, for the scanned ground textures
+  const covers = new Float32Array((nx + 1) * (nz + 1) * 2)
+  const cover = { rock: 0, dirt: 0 }
   for (let iz = 0; iz <= nz; iz++)
     for (let ix = 0; ix <= nx; ix++) uvs.set([ix / nx, iz / nz], (iz * (nx + 1) + ix) * 2)
   const col = new THREE.Color()
@@ -84,9 +127,9 @@ export function buildTerrain(modern = false): THREE.Mesh {
   for (let iz = 0; iz <= nz; iz++) {
     const z = zRow(iz)
     for (let ix = 0; ix <= nx; ix++) {
-      const x = EXTENT.xMin + (ix / nx) * w
+      const x = xAt(ix)
       positions[p] = x
-      positions[p + 1] = hAtXZ(x, z)
+      positions[p + 1] = known ? cornerHeight(ix, iz) : hAtXZ(x, z)
       positions[p + 2] = z
       p += 3
     }
@@ -98,7 +141,7 @@ export function buildTerrain(modern = false): THREE.Mesh {
     const z = zRow(iz)
     const dz = (zRow(Math.min(nz, iz + 1)) - zRow(Math.max(0, iz - 1))) || 1
     for (let ix = 0; ix <= nx; ix++) {
-      const x = EXTENT.xMin + (ix / nx) * w
+      const x = xAt(ix)
       const y = positions[p + 1]
       const n = fbm(x * 0.004, z * 0.004, 3)
       const onPlain = modern && z < shoreline(x) + BEACH && z > modernShore(x) + BEACH
@@ -108,21 +151,29 @@ export function buildTerrain(modern = false): THREE.Mesh {
         col.copy(FIELD_COLORS[Math.floor(f * FIELD_COLORS.length)]).lerp(C.dry, 0.25 * n)
       } else if (y < 0) {
         col.copy(C.seabed).lerp(C.seabedDeep, smooth(0, -45, y))
-      } else if (y < 2.2) {
-        col.copy(C.sand).lerp(C.grass, smooth(0.8, 2.2, y))
+        covers[(p / 3) * 2 + 1] = 1
       } else {
-        const sx = (hAt(Math.min(nx, ix + 1), iz) - hAt(Math.max(0, ix - 1), iz)) / (2 * (w / nx))
+        const dx = xAt(Math.min(nx, ix + 1)) - xAt(Math.max(0, ix - 1))
+        const sx = (hAt(Math.min(nx, ix + 1), iz) - hAt(Math.max(0, ix - 1), iz)) / dx
         const sz = (hAt(ix, Math.min(nz, iz + 1)) - hAt(ix, Math.max(0, iz - 1))) / dz
         const slope = Math.hypot(sx, sz)
-        col.copy(C.grass).lerp(C.dry, n)
-        tmp.copy(C.scrub).lerp(C.rock, smooth(0.35, 0.9, slope))
-        col.lerp(tmp, smooth(4, 60, y))
-        tmp.copy(C.rock).lerp(C.rockPale, n).lerp(C.rockDark, smooth(0.9, 1.6, slope))
-        col.lerp(tmp, smooth(0.45, 1.1, slope) * smooth(20, 120, y))
-        col.lerp(C.rockPale, smooth(850, 1300, y) * 0.6)
+        coverAt(x, z, y, slope, cover)
+        const broad = fbm(x * 0.013 + 3.3, z * 0.013, 3)
+        col.copy(C.grass).lerp(C.dry, smooth(0.3, 0.75, broad))
+        // the wooded mountain darkens with maquis and leaf litter between its trees
+        col.lerp(C.scrub, smooth(12, 90, y) * smooth(0.36, 0.62, n) * 0.8)
+        tmp.copy(C.sand).lerp(C.earth, smooth(1.2, 3.2, y))
+        // stony grey where the soil is thin, darker where it is trodden damp
+        const soil = fbm(x * 0.045 + 71, z * 0.045 + 13, 3)
+        tmp.lerp(C.rockDark, smooth(0.5, 0.68, soil) * 0.55).lerp(C.scrub, smooth(0.46, 0.3, soil) * 0.4)
+        col.lerp(tmp, cover.dirt)
+        tmp.copy(C.rock).lerp(C.rockPale, smooth(0.35, 0.7, n)).lerp(C.rockDark, smooth(0.55, 0.8, broad) * 0.7)
+        col.lerp(tmp, cover.rock)
+        col.lerp(C.rockPale, smooth(850, 1300, y) * 0.45)
+        covers[(p / 3) * 2] = cover.rock
+        covers[(p / 3) * 2 + 1] = cover.dirt
       }
-      // fine grain so the slopes read as ground rather than plastic
-      const grain = 0.88 + 0.24 * fbm(x * 0.035, z * 0.035, 2)
+      const grain = 0.8 + 0.4 * fbm(x * 0.035, z * 0.035, 3)
       colors[p] = col.r * grain
       colors[p + 1] = col.g * grain
       colors[p + 2] = col.b * grain
@@ -133,6 +184,7 @@ export function buildTerrain(modern = false): THREE.Mesh {
   let k = 0
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
+      if (without?.((xAt(ix) + xAt(ix + 1)) / 2, (zRow(iz) + zRow(iz + 1)) / 2)) continue
       const a = iz * (nx + 1) + ix
       const b = a + 1
       const c = a + nx + 1
@@ -149,15 +201,15 @@ export function buildTerrain(modern = false): THREE.Mesh {
   geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
-  geom.setIndex(new THREE.BufferAttribute(index, 1))
+  geom.setAttribute('cover', new THREE.BufferAttribute(covers, 2))
+  geom.setIndex(new THREE.BufferAttribute(k < index.length ? index.slice(0, k) : index, 1))
   geom.computeVertexNormals()
-  const mat = limestoneMaterial()
+  const mat = groundMaterial()
   const mesh = new THREE.Mesh(geom, mat)
   // The ground takes the shadows of men, trees and walls but casts none of its
   // own: a camera-sized shadow map on a mountainside draws a striped, swimming
   // patch (it read as water), and its relief is already in the shading.
   mesh.receiveShadow = true
-  mesh.name = modern ? 'terrain-today' : 'terrain-480bc'
   return mesh
 }
 
@@ -168,6 +220,7 @@ type Ground = (x: number, z: number) => number
 function ribbon(xz: [number, number][], width: number, color: number, ground: Ground, lift = 0.4): THREE.Mesh {
   const pts = xz.map(([x, z]) => new THREE.Vector3(x, 0, z))
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5)
+  curve.arcLengthDivisions = Math.max(200, pts.length * 4)
   const n = Math.max(8, Math.round(curve.getLength() / 25))
   const spaced = curve.getSpacedPoints(n)
   const pos = new Float32Array((n + 1) * 2 * 3)
@@ -180,7 +233,8 @@ function ribbon(xz: [number, number][], width: number, color: number, ground: Gr
     const px = -dir.z * width * 0.5
     const pz = dir.x * width * 0.5
     const c = spaced[i]
-    const y = Math.max(ground(c.x, c.z), 0) + lift
+    // the coarse country beyond the map stands up to a metre off the true height
+    const y = Math.max(ground(c.x, c.z), 0) + lift + smooth(0, 150, Math.max(EXTENT.xMin - c.x, c.x - EXTENT.xMax))
     pos.set([c.x + px, y, c.z + pz, c.x - px, y, c.z - pz], i * 6)
     if (i < n) {
       const o = i * 2
@@ -251,271 +305,180 @@ export function buildModernFeatures(): THREE.Group {
   const figure = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6, 2.2), new THREE.MeshStandardMaterial({ color: 0x6b5a3e, roughness: 0.5, metalness: 0.4 }))
   figure.position.set(mx, my + 10, mz + 2.5)
   g.add(plinth, stele, figure)
-  const ghost = dashedAlongX(shoreline, 0x2f8fc9, ground, 0.5, 9)
+  const ghost = dashedAlongX(shoreline, 0x2f8fc9, ground, 0.15, 9)
   ghost.name = 'ghost-ancient-shore'
   g.add(ghost)
   return g
 }
 
-/* ---------- sea ---------- */
-export function buildSea(): THREE.Mesh {
-  const geom = new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2)
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x2c6a8a,
-    roughness: 0.55,
-    metalness: 0.05,
-    transparent: true,
-    opacity: 0.86,
-  })
-  const mesh = new THREE.Mesh(geom, mat)
-  mesh.position.y = 0
-  mesh.name = 'sea'
-  return mesh
+/* ---------- sky ---------- */
+export interface SkyUniforms {
+  top: { value: THREE.Color }
+  bottom: { value: THREE.Color }
+  fog: { value: THREE.Color }
+  sun: { value: THREE.Vector3 }
+  glow: { value: number }
+  /** the light on the clouds */
+  lit: { value: THREE.Color }
+  drift: { value: number }
 }
 
-/* ---------- sky ---------- */
-export function buildSky(): {
-  mesh: THREE.Mesh
-  uniforms: { top: { value: THREE.Color }; bottom: { value: THREE.Color }; fog: { value: THREE.Color }; sun: { value: THREE.Vector3 }; glow: { value: number } }
-} {
-  const uniforms = {
-    top: { value: new THREE.Color(0x4a7fc4) },
-    bottom: { value: new THREE.Color(0xcfe0f0) },
-    fog: { value: new THREE.Color(0xcdd9e4) },
-    sun: { value: new THREE.Vector3(.5,.3,.2).normalize() },
+export function buildSky(): { mesh: THREE.Mesh; uniforms: SkyUniforms } {
+  const uniforms: SkyUniforms = {
+    top: { value: LIGHTS.day.skyTop.clone() },
+    bottom: { value: LIGHTS.day.skyBottom.clone() },
+    fog: { value: LIGHTS.day.fog.clone() },
+    sun: { value: LIGHTS.day.sunDir.clone() },
     glow: { value: 1 },
+    lit: { value: new THREE.Color(1, 1, 1) },
+    drift: { value: 0 },
   }
   const mat = new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: { ...uniforms, clouds: { value: cloudTexture() } },
     side: THREE.BackSide,
     depthWrite: false,
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform vec3 fog; uniform vec3 sun; uniform float glow; varying vec3 vW;
+    fragmentShader: `uniform vec3 top, bottom, fog, sun, lit; uniform float glow, drift; uniform sampler2D clouds; varying vec3 vW;
       void main(){
-        float h = normalize(vW).y;
-        float t = pow(max(h + 0.05, 0.0), 0.55);
-        vec3 c = mix(bottom, top, clamp(t, 0.0, 1.0));
-        // dissolve into the fog at the horizon so sea and sky meet without a seam
-        c = mix(fog, c, smoothstep(0.0, 0.14, h));
         vec3 ray = normalize(vW);
-        float lightDot = max(0.0,dot(ray,sun));
-        c += vec3(1.0,.62,.28)*pow(lightDot,18.0)*.22*glow;
-        c += vec3(1.0,.88,.63)*smoothstep(.9994,.9998,lightDot)*1.8*glow;
-        float cloud = sin(ray.x*21.0+sin(ray.z*17.0))*sin(ray.z*29.0+ray.x*12.0);
-        c = mix(c, bottom*.9, smoothstep(.35,.82,cloud)*smoothstep(.04,.21,h)*(1.0-smoothstep(.3,.7,h))*.16);
+        float h = ray.y;
+        float t = pow(max(h + 0.03, 0.0), 0.5);
+        vec3 c = mix(bottom, top, clamp(t * 1.12, 0.0, 1.0));
+        float toSun = max(0.0, dot(ray, sun));
+        c += lit * (pow(toSun, 7.0) * .10 + pow(toSun, 90.0) * .35) * glow;
+        // the bearing wraps round: take the gradients from either side of the seam
+        float bearing = atan(ray.z, ray.x) / 6.2831853 + drift;
+        vec2 at = vec2(bearing, clamp(h, .004, .996));
+        vec2 dx = dFdx(at), dy = dFdy(at); dx.x -= floor(dx.x + .5); dy.x -= floor(dy.x + .5);
+        vec4 cloud = textureGrad(clouds, at, dx, dy);
+        vec3 sunny = lit * (.62 + .5 * pow(toSun, 3.0)) + bottom * .28;
+        vec3 shaded = lit * .22 + mix(bottom, top, .35) * .5;
+        c = mix(c, mix(sunny, shaded, cloud.g * .85), cloud.r * smoothstep(.015, .13, h) * .92);
+        c += lit * smoothstep(.99945, .9998, toSun) * 2.2 * glow * (1.0 - cloud.r);
+        // dissolve into the haze at the horizon so sea and sky meet without a seam
+        c = mix(fog, c, smoothstep(0.0, 0.11, h));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(26000, 24, 12), mat)
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(26000, 48, 24), mat)
   mesh.name = 'sky'
   return { mesh, uniforms }
-}
-
-/* ---------- forest on the mountain ---------- */
-export function buildForest(): THREE.InstancedMesh {
-  const rnd = mulberry(4242)
-  const canopy = new THREE.IcosahedronGeometry(4.2, 1).scale(1, 0.72, 1).translate(0, 7.2, 0)
-  // the icosahedron is non-indexed; the trunk must match for the merge
-  const trunk = new THREE.CylinderGeometry(0.6, 0.9, 4, 5).translate(0, 2, 0).toNonIndexed()
-  const paintG = (g: THREE.BufferGeometry, c: number) => {
-    const col = new THREE.Color(c)
-    const n = g.attributes.position.count
-    const arr = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) arr.set([col.r, col.g, col.b], i * 3)
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-    return g
-  }
-  const geom = mergeGeometries([paintG(canopy, 0x35482c), paintG(canopy.clone().scale(.75,.8,.7).translate(2.5,-.5,1.4), 0x435339), paintG(canopy.clone().scale(.6,.65,.8).translate(-2,-.4,-1.6), 0x506046), paintG(trunk, 0x5a4e37)], false)!
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
-  const N = 4200
-  const mesh = new THREE.InstancedMesh(geom, mat, N)
-  const m = new THREE.Matrix4()
-  const q = new THREE.Quaternion()
-  const s = new THREE.Vector3()
-  const pos = new THREE.Vector3()
-  let placed = 0
-  let tries = 0
-  while (placed < N && tries < N * 30) {
-    tries++
-    const x = EXTENT.xMin + rnd() * (EXTENT.xMax - EXTENT.xMin)
-    const z = EXTENT.zMin + rnd() * (EXTENT.zMax - EXTENT.zMin)
-    const y = heightAt(x, z)
-    if (y < 110 || y > 1050) continue
-    if (slopeAt(x, z, 12) > 0.95) continue
-    // denser along the Anopaea (Herodotus' oak forest), thinner elsewhere
-    const nearPath = Math.abs(z - 1350) < 260 ? 1 : 0.35
-    if (rnd() > nearPath * (0.4 + 0.6 * fbm(x * 0.003, z * 0.003, 2))) continue
-    const sc = 0.8 + rnd() * 0.7
-    pos.set(x, y, z)
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2)
-    s.set(sc, sc * (0.9 + rnd() * 0.4), sc)
-    m.compose(pos, q, s)
-    mesh.setMatrixAt(placed++, m)
-  }
-  mesh.count = placed
-  mesh.instanceMatrix.needsUpdate = true
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.name = 'forest'
-  return mesh
-}
-
-/* ---------- tents and fires ---------- */
-export interface Camp {
-  tents: THREE.InstancedMesh
-  fires: THREE.Points
-}
-
-export function buildCamps(): Camp {
-  const rnd = mulberry(99)
-  const tent = new THREE.ConeGeometry(4.2, 4, 5).translate(0, 2, 0)
-  const mat = new THREE.MeshStandardMaterial({ color: 0xd6c39c, roughness: 0.95 })
-  const spots: [number, number, number, number, number][] = [
-    // cx, cz, rx, rz, count
-    [-2950, -450, 620, 520, 720],
-    [-2450, -900, 230, 220, 90],
-    [-3000, -1300, 260, 200, 90],
-    [640, -150, 280, 70, 48],
-  ]
-  const total = spots.reduce((a, s) => a + s[4], 0)
-  const mesh = new THREE.InstancedMesh(tent, mat, total)
-  const firePos: number[] = []
-  const m = new THREE.Matrix4()
-  const q = new THREE.Quaternion()
-  const one = new THREE.Vector3(1, 1, 1)
-  const pos = new THREE.Vector3()
-  let i = 0
-  for (const [cx, cz, rx, rz, n] of spots) {
-    for (let k = 0; k < n; k++) {
-      let x = cx
-      let z = cz
-      for (let t = 0; t < 10; t++) {
-        const a = rnd() * Math.PI * 2
-        const r = Math.sqrt(rnd())
-        x = cx + Math.cos(a) * r * rx
-        z = cz + Math.sin(a) * r * rz
-        if (heightAt(x, z) > 1) break
-      }
-      pos.set(x, heightAt(x, z), z)
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2)
-      m.compose(pos, q, one)
-      mesh.setMatrixAt(i++, m)
-      if (k % 3 === 0) firePos.push(x + 6, heightAt(x + 6, z) + 1.2, z)
-    }
-  }
-  mesh.instanceMatrix.needsUpdate = true
-  mesh.name = 'tents'
-  const fg = new THREE.BufferGeometry()
-  fg.setAttribute('position', new THREE.Float32BufferAttribute(firePos, 3))
-  const fm = new THREE.PointsMaterial({
-    color: 0xffa640,
-    size: 9,
-    sizeAttenuation: true,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  })
-  softenPoints(fm)
-  const fires = new THREE.Points(fg, fm)
-  fires.name = 'fires'
-  return { tents: mesh, fires }
-}
-
-/* ---------- the Phocian wall ---------- */
-export function buildWall(): THREE.Mesh {
-  const x = 60
-  const z0 = shoreline(x) + 4
-  const z1 = cliffFoot(x) + 14
-  const segs: THREE.BufferGeometry[] = []
-  const step = 4
-  for (let z = z0; z < z1; z += step) {
-    const zc = z + step / 2
-    // leave a gateway in the middle of the wall
-    if (Math.abs(zc - (z0 + z1) / 2) < 3) continue
-    const y = heightAt(x, zc)
-    const g = new THREE.BoxGeometry(3, 3.2, step + 0.3).translate(x, y + 1.3, zc)
-    segs.push(g)
-  }
-  const geom = mergeGeometries(segs, false)!
-  const mat = new THREE.MeshStandardMaterial({ color: 0xb2a494, roughness: 1 })
-  const mesh = new THREE.Mesh(geom, mat)
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.name = 'wall'
-  return mesh
 }
 
 /* ---------- the Anopaea path ---------- */
 /** The Anopaea as a worn track draped on the ground, along the very points the
  * column walks: never a tube cutting across the hollows between its control
- * points. Drawn after the ground and never hiding what stands on it. */
+ * points. Its edges fade into the hillside and it comes and goes as feet have
+ * used it. Drawn after the ground and never hiding what stands on it. */
 export function buildPath(): THREE.Mesh {
   const { points, tangents } = anopaea
-  const across = [-1.5, -0.5, 0.5, 1.5] // metres from the centre line
-  const pos: number[] = []
-  const index: number[] = []
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i], t = tangents[i]
-    for (const d of across) {
-      const x = p.x - t.z * d, z = p.z + t.x * d
-      pos.push(x, heightAt(x, z) + PATH_LIFT, z)
+  const across: [number, number][] = [[-1.9, 0], [-0.9, 1], [0, 0.8], [0.9, 1], [1.9, 0]] // metres from the centre line, and how worn
+  const pos: number[] = [], shade: number[] = [], index: number[] = []
+  // steps short enough to follow the mesh over its creases
+  const STEPS = 8
+  const p = new THREE.Vector3(), t = new THREE.Vector3()
+  const count = (points.length - 1) * STEPS
+  const earth = new THREE.Color(0xb59a70)
+  for (let i = 0; i <= count; i++) {
+    const k = Math.min(points.length - 2, Math.floor(i / STEPS)), u = i / STEPS - k
+    p.lerpVectors(points[k], points[k + 1], u)
+    t.lerpVectors(tangents[k], tangents[k + 1], u).normalize()
+    const worn = 0.45 + 0.55 * smooth(0.32, 0.6, fbm(p.x * 0.045 + 6.1, p.z * 0.045, 2))
+    for (const [d, on] of across) {
+      const wide = d * (0.85 + 0.45 * fbm(p.x * 0.09, p.z * 0.09 + (d < 0 ? 3.7 : 9.1), 2))
+      const x = p.x - t.z * wide, z = p.z + t.x * wide
+      pos.push(x, drawnHeight(x, z) + PATH_LIFT, z)
+      shade.push(earth.r, earth.g, earth.b, on * worn)
     }
     if (i) {
       const a = (i - 1) * across.length, b = i * across.length
-      for (let k = 0; k + 1 < across.length; k++) index.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1)
+      for (let m = 0; m + 1 < across.length; m++) index.push(a + m, b + m, a + m + 1, a + m + 1, b + m, b + m + 1)
     }
   }
   const geom = new THREE.BufferGeometry()
   geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(shade, 4))
   geom.setIndex(index)
   geom.computeVertexNormals()
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xb59a70,
+    vertexColors: true,
     emissive: 0x5b462b,
     emissiveIntensity: 0,
     roughness: 0.95,
     transparent: true,
-    opacity: 0.45,
+    opacity: PATH_OPACITY,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
     side: THREE.DoubleSide,
   })
+  draped(mat)
   const mesh = new THREE.Mesh(geom, mat)
   mesh.renderOrder = 1
   mesh.name = 'anopaea'
   return mesh
 }
 
-/** how far the track sits above the analytic ground, clear of the coarser terrain mesh */
-export const PATH_LIFT = 0.15
+/** how plainly the worn track shows, where no step is about it */
+export const PATH_OPACITY = 0.5
+/** how far the track sits above the ground, metres */
+export const PATH_LIFT = 0.12
+
+/** What lies in a thin skin on the ground takes the light the ground takes: the mountain's shade and the fires'. */
+function draped<M extends THREE.MeshStandardMaterial>(material: M): M {
+  shaded(material)
+  const base = material.onBeforeCompile
+  material.onBeforeCompile = (shader, r) => {
+    base.call(material, shader, r)
+    Object.assign(shader.uniforms, FIRELIGHT)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>' + GLSL_FIRELIGHT)
+      // on a triangle thinner than a pixel the colours and the clearness stray outside their range, and spark
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor = clamp(diffuseColor, 0.0, 1.0);')
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * firelight(vWhere);\n#include <opaque_fragment>')
+  }
+  material.customProgramCacheKey = () => 'draped-v1'
+  return material
+}
 
 /* ---------- the hot springs ---------- */
+/** x, z and radius of each pool, metres */
+export const SPRINGS: readonly [number, number, number][] = [[-215, -215, 9], [-195, -205, 6], [-232, -222, 5]]
 /** Shallow mineral pools draped over the hollow by the middle gate: men who
  * stand in them wade, and a pool never floats over the ground or cuts
- * through legs. Drawn after the ground, never hiding what stands in it. */
+ * through legs. Each has its own ragged outline, a pale crust where the water
+ * thins, and no hard edge. Drawn after the ground, never hiding what stands in it. */
 export function buildSprings(): THREE.Group {
   const g = new THREE.Group()
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x4a8580,
+    vertexColors: true,
     roughness: 0.15,
     metalness: 0.1,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.85,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   })
-  for (const [x, z, r] of [
-    [-215, -215, 9],
-    [-195, -205, 6],
-    [-232, -222, 5],
-  ]) {
-    const geom = new THREE.RingGeometry(0, r, 24, 6).rotateX(-Math.PI / 2)
+  draped(mat)
+  const water = new THREE.Color(0x4e6459), crust = new THREE.Color(0xb9ad8e), c = new THREE.Color()
+  for (const [x, z, r] of SPRINGS) {
+    const geom = new THREE.RingGeometry(0, r, 48, 14).rotateX(-Math.PI / 2)
     const p = geom.getAttribute('position') as THREE.BufferAttribute
-    for (let i = 0; i < p.count; i++) p.setY(i, heightAt(x + p.getX(i), z + p.getZ(i)) + 0.03)
+    const shade = new Float32Array(p.count * 4)
+    for (let i = 0; i < p.count; i++) {
+      const out = Math.hypot(p.getX(i), p.getZ(i)) / r, a = Math.atan2(p.getZ(i), p.getX(i))
+      const rim = 1 + 1.1 * (fbm(x + 1.6 * Math.cos(a), z + 1.6 * Math.sin(a), 3) - 0.5)
+      p.setX(i, p.getX(i) * rim).setZ(i, p.getZ(i) * rim)
+      p.setY(i, drawnHeight(x + p.getX(i), z + p.getZ(i)) + 0.03)
+      c.copy(water).lerp(crust, smooth(0.55, 0.85, out))
+      shade.set([c.r, c.g, c.b, 1 - smooth(0.66, 1, out)], i * 4)
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(shade, 4))
     geom.computeVertexNormals()
     const m = new THREE.Mesh(geom, mat)
     m.position.set(x, 0, z)
@@ -571,13 +534,16 @@ const preset = (
 })
 
 // the sun sits to the south (+z); dawn in the east (+x), dusk in the west (−x)
+/** how brightly the clouds take the sun; by moonlight they barely show */
+export const cloudLight = (p: LightPreset) => 0.3 * p.sunIntensity * (1 - 0.72 * Math.min(1, Math.max(0, (p.fires - 0.65) / 0.35)))
+
 export const LIGHTS: Record<Lighting, LightPreset> = {
-  day: preset([.55,.62,.3], 0xffe2ba, 3.1, 0x9ab7bb, 0x595941, 1.05, 0x396b7f, 0xd8d9c1, 0xaabbb6, 550, 8200, 0),
+  day: preset([.55,.62,.3], 0xffeedb, 3.9, 0xb6c6da, 0x756a55, .8, 0x2c62a6, 0xbcd3e6, 0xb4c6d4, 600, 16500, 0),
   // a low sun carries the dawn: the sky's fill stays dimmer and greyer than day's
-  dawn: preset([0.9, 0.2, 0.3], 0xffb173, 1.9, 0xb89e8c, 0x3d3830, 0.5, 0x3a5c93, 0xffbd8c, 0xc9a58a, 1500, 9000, 0.35),
-  dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.6, 0xe9a888, 0x36302a, 0.75, 0x2f3a68, 0xff9f6a, 0xd99a7c, 1400, 9000, 0.6),
+  dawn: preset([0.9, 0.2, 0.3], 0xffb173, 2.7, 0xa9a0ab, 0x3d3830, 0.62, 0x3b5f96, 0xf0bb94, 0xbfa99c, 900, 14500, 0.3),
+  dusk: preset([-0.9, 0.14, 0.28], 0xff8d4d, 1.9, 0xc9a0a4, 0x36302a, 0.8, 0x2b3869, 0xf69d72, 0xcf9a86, 900, 12500, 0.6),
   // moonlight: some two stops under the day, cool, the pass lit by torches
-  night: preset([-.3,.7,.5], 0x8fa9cf, .72, 0x4a5f7e, 0x151a22, .42, 0x071321, 0x263a50, 0x1d2b39, 180, 6200, 1),
+  night: preset([-.3,.7,.5], 0x9ab4dc, .95, 0x55709a, 0x171c26, .3, 0x070f1f, 0x1e2b40, 0x182331, 250, 7000, 1),
 }
 
 const midShot = clonePresetLazy()

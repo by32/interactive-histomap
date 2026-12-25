@@ -1,10 +1,9 @@
 """Bakes the terrain's colour texture for the page, for 480 BC and today.
 
 The texture is the live terrain's own colours (exported from buildTerrain)
-enriched in Blender with ground detail the page's vertex colours cannot
-carry — maquis scrub, bare earth and grass variation — multiplied by
-ambient occlusion baked in Cycles with the oak forest as an occluder. Rock
-strata are left to the page's limestone shader, which draws them at runtime.
+multiplied by ambient occlusion baked in Cycles: the shade that gathers in
+gullies, under ledges and at the foot of trees and boulders. The scanned rock,
+earth and grass are the page's to add, at runtime (src/thermopylae/ground.ts).
 
   python scripts/blender/run.py bake [--size 4096] [--samples 32] [--only ancient|modern]
 
@@ -19,7 +18,8 @@ import bpy
 import numpy as np
 
 from common import build
-from common.materials import terrain_colour
+from common.materials import leaf_material, painted_material
+from common.nodes import Graph
 from common.io import SceneData
 
 OUT = "public/thermopylae/terrain"
@@ -36,7 +36,8 @@ def albedo_material():
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     emit = nt.nodes.new("ShaderNodeEmission")
     nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-    nt.links.new(terrain_colour(nt), emit.inputs["Color"])
+    g = Graph(nt)
+    g.feed(emit.inputs["Color"], g.attribute("Col"))
     return mat
 
 
@@ -98,7 +99,8 @@ def main(argv):
         scene.world = world
         world.light_settings.distance = 40.0  # AO reach, metres
         ground = build.terrain(data, key)
-        build.forest(data)
+        plain = painted_material("Plain")
+        build.scatter(data, build.scenery_models(), data["scenery"]["scatter"], lambda kind: leaf_material(kind, data["look"]), plain)
         ground.data.materials.append(albedo_material())
         albedo = bake(ground, "EMIT", size, 1)
         ao = bake(ground, "AO", size, samples)

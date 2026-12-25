@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { terrainFingerprint } from './fingerprint'
+import { smallDevice } from './device'
 
 /** written by scripts/blender/bake.py */
 interface BakeManifest {
@@ -22,10 +23,8 @@ export async function applyBakedTerrain(mesh: THREE.Mesh, modern: boolean, rende
   if (!entry || entry.fingerprint !== terrainFingerprint(modern)) return false
   const sizes = Object.keys(entry.files).map(Number).sort((a, b) => b - a)
   // the full texture on capable screens, the half-size one on small or low-memory devices
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8
-  const small = Math.max(screen.width, screen.height) * devicePixelRatio < 1600 || memory < 4
   const fits = sizes.filter((s) => s <= renderer.capabilities.maxTextureSize)
-  const size = (small ? fits[fits.length - 1] : fits[0]) ?? sizes[sizes.length - 1]
+  const size = (smallDevice() ? fits[fits.length - 1] : fits[0]) ?? sizes[sizes.length - 1]
   const texture = await new THREE.TextureLoader().loadAsync(`${BASE}${entry.files[size]}`)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
