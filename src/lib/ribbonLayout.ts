@@ -463,3 +463,7 @@ export function figureFor(figures: Figure[] | undefined, years: number[], year: 
   const i = years.indexOf(nearest(years, year))
   return figures?.find((f) => f[0] === i) ?? null
 }
+
+/** the first year historical-basemaps shows a state, whether our map draws it then or gives the land to another */
+export const firstOnBasemaps = (maps: number[] | undefined, figures: Figure[] | undefined, years: number[]): number =>
+  Math.min(maps?.[0] ?? Infinity, years[figures?.find(([, , theirs]) => theirs > 0)?.[0] ?? -1] ?? Infinity)
