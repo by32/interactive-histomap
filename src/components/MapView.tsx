@@ -18,9 +18,10 @@ import { hatchTile } from '../lib/canvas'
 import { colourOf, deep, INK, LAND, quiet, SHORE, WATER } from '../lib/colour'
 import { BEYOND, isClear, middleOf, placeMapNames, touch, type Box, type Lands, type MapName, type Screen, type Shape } from '../lib/mapNames'
 import { openEvent } from '../lib/openEvent'
+import { valueIn } from '../lib/search'
 import { inRing, inShape, openSpot } from '../lib/shapes'
 import { inSpans, peoplesYear, recordSpan } from '../lib/time'
-import type { HistoricalEvent, Timeline } from '../types'
+import type { ByYear, HistoricalEvent, Timeline } from '../types'
 import events from '../data/events.json'
 import YearReadout from './YearReadout'
 
@@ -892,12 +893,12 @@ export default function MapView() {
   }, [ready, timeline, year, playing, selectedId, goHome])
 
   // historical cities visible at the current year
-  const placesRef = useRef<Place[] | null>(null)
+  const placesRef = useRef<(Omit<Place, 'n'> & { n: ByYear })[] | null>(null)
   const [placesLoaded, setPlacesLoaded] = useState(false)
   useEffect(() => {
     fetch(dataUrl('places.json'))
       .then((r) => r.json())
-      .then((places: Place[]) => {
+      .then((places: NonNullable<typeof placesRef.current>) => {
         placesRef.current = places
         setPlacesLoaded(true)
       })
@@ -907,8 +908,12 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready || !placesLoaded) return
-    const cities = (placesRef.current ?? []).filter((p) => year >= p.f && (p.t === undefined || year <= p.t))
-    if (cities.length === now.current.cities.length && cities.every((p, i) => p === now.current.cities[i])) return
+    // each under the name it had that year
+    const cities = (placesRef.current ?? [])
+      .filter((p) => year >= p.f && (p.t === undefined || year <= p.t))
+      .map((p) => ({ ...p, n: valueIn(p.n, year) }))
+    const before = now.current.cities
+    if (cities.length === before.length && cities.every((p, i) => p.n === before[i].n && p.f === before[i].f)) return
     now.current.cities = cities
     writeNames()
   }, [ready, placesLoaded, year, writeNames])

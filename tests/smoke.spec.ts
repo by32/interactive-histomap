@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { valueIn } from '../src/lib/search'
+import type { ByYear } from '../src/types'
 
 test('the histomap loads, renders, and responds', async ({ page }) => {
   await page.goto('')
@@ -76,9 +78,9 @@ test('every city of 1700 is marked on the opening map', async ({ page }) => {
   const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
   const at = ({ x, y }: { x: number; y: number }) => [map.x + map.width * (0.5 + x / 360), map.y + map.height / 2 - (northing(y) - northing(28)) * map.width]
   const covered = await page.locator('.header, .year-readout, .maplibregl-ctrl').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()))
-  const cities = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { n: string; x: number; y: number; f: number; t?: number }[])
+  const cities = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { n: ByYear; x: number; y: number; f: number; t?: number }[])
     .filter((p) => p.f <= 1700 && (p.t ?? 1700) >= 1700)
-    .map((p) => ({ n: p.n, at: at(p) }))
+    .map((p) => ({ n: valueIn(p.n, 1700), at: at(p) }))
     .filter(({ at: [x, y] }) => y > map.y && y < map.y + map.height && !covered.some((r) => x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4))
   expect(cities.map(({ n }) => n)).toEqual(expect.arrayContaining(['Paris', 'Rome', 'Beijing', 'Cairo']))
   const unmarked: string[] = []
@@ -91,6 +93,19 @@ test('every city of 1700 is marked on the opening map', async ({ page }) => {
     await expect.poll(async () => near.includes((await note.count()) ? ((await note.first().textContent()) ?? '') : ''), { timeout: 1500, intervals: [20, 50, 100] }).toBe(true).catch(() => unmarked.push(n))
   }
   expect(unmarked).toEqual([])
+  // a city that changed its name has the one of the year on screen
+  const [x, y] = at({ x: 28.98, y: 41.03 })
+  for (const [typed, name] of [['1929', 'Constantinople'], ['1931', 'Istanbul']]) {
+    await page.locator('.search-box input').fill(typed)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.year-label')).toHaveText(typed)
+    await page.mouse.move(map.x + map.width - 200, map.y + 120)
+    await expect(async () => {
+      await page.mouse.move(x + 3, y)
+      await page.mouse.move(x, y)
+      await expect(note).toHaveText(name, { timeout: 500 })
+    }).toPass({ timeout: 15_000 })
+  }
 })
 
 test('any year can be linked, disputed areas show both sources, and the ribbon zooms', async ({ page }) => {

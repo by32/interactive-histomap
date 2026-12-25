@@ -11,7 +11,7 @@ import { formatArea, formatShare, formatYear } from '../src/lib/format'
 import { inShape, openSpot } from '../src/lib/shapes'
 import { unpack } from '../src/data/eras'
 import { parsePolities } from '../src/data/polities'
-import type { Disputes, EntityIndex, HistoricalEvent, Timeline } from '../src/types'
+import type { ByYear, Disputes, EntityIndex, HistoricalEvent, Timeline } from '../src/types'
 
 // The generated map data in public/data, checked against itself and against
 // facts from outside it. Everything a visitor can reach is covered: every date,
@@ -529,6 +529,33 @@ test('published estimates keep their own year and author, and are compared with 
   }
   // the details panel shows every estimate
   expect(Object.values(disputes.published).flat().length).toBe(rows.flatMap((r) => r.rows).length)
+})
+
+test('every city has dates, a place, an article, and one name for each year', () => {
+  const places = json('public/data/places.json') as { n: ByYear; x: number; y: number; f: number; t?: number; w?: string }[]
+  const faults: string[] = []
+  for (const { n, x, y, f, t, w } of places) {
+    const who = valueIn(n, 2024)
+    if (![f, t ?? 1].every((year) => Number.isInteger(year) && year !== 0) || f < -10000 || (t ?? 2024) > 2024 || f >= (t ?? 2024)) faults.push(`${who}: ${f} to ${t}`)
+    if (Math.abs(x) > 180 || Math.abs(y) > 72) faults.push(`${who} at ${x}, ${y}`)
+    // a title, not an address
+    if (!w || /[/_]|^http/.test(w)) faults.push(`${who}: article ${w}`)
+    const names = typeof n === 'string' ? [[f, n] as const] : n
+    if (names[0][0] !== f) faults.push(`${who} has no name before ${names[0][0]}`)
+    names.forEach(([from, name], i) => {
+      if (/[,()/?\ufffd]| site$/i.test(name)) faults.push(`${who}: ${name}`)
+      if (i && (from <= names[i - 1][0] || name === names[i - 1][1] || from > (t ?? 2024))) faults.push(`${who}: ${name} from ${from}`)
+    })
+  }
+  expect(faults).toEqual([])
+  expect(places.length).toBeGreaterThan(95)
+  const on = (year: number) => places.filter((p) => p.f <= year && year <= (p.t ?? 2024)).map((p) => valueIn(p.n, year))
+  expect(new Set(on(1700)).size).toBe(on(1700).length)
+  expect(on(-500)).toEqual(expect.arrayContaining(['Byzantium', 'Athens', 'Thebes']))
+  expect(on(1000)).toEqual(expect.arrayContaining(['Constantinople', 'Baghdad', 'Heian-kyō']))
+  expect(on(2000)).toEqual(expect.arrayContaining(['Istanbul', 'Mexico City', "Xi'an", 'Kyoto']))
+  // gone by then
+  expect(on(1700).filter((n) => ['Uruk', 'Angkor', 'Cahokia', 'Tenochtitlan', 'Knossos'].includes(n))).toEqual([])
 })
 
 test('map data stays under 4.5 MB', () => {

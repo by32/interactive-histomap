@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 import mapshaper from 'mapshaper'
 import area from '@turf/area'
 import { buildCoast } from './data/coast.mjs'
-import { basemapClassifier, key, norm, slug } from './data/names.mjs'
+import { basemapClassifier, key, slug } from './data/names.mjs'
 import { hashStr, shade } from './data/colors.mjs'
 import { LAST_YEAR, loadCliopatria, nextYear, prevYear } from './data/cliopatria.mjs'
 import { applyPatches, removeDoubleClaims, worstDoubleClaim } from './data/repair.mjs'
@@ -633,20 +633,8 @@ write('disputes.json', {
   ),
 })
 
-// cities: dataset places with a founding date, plus curated capitals
-const places = readJson(SRC, 'places.geojson').features.flatMap(({ properties: p, geometry }) =>
-  p?.inhabitedSince == null || !geometry ? [] : [{
-    n: norm(p.name),
-    x: Math.round(geometry.coordinates[0] * 100) / 100,
-    y: Math.round(geometry.coordinates[1] * 100) / 100,
-    f: p.inhabitedSince,
-    ...(p.inhabitedUntil != null ? { t: p.inhabitedUntil } : {}),
-    ...(p['wiki.en'] || p.wikipedia ? { w: (p['wiki.en'] || p.wikipedia).replace(/^en:/, '') } : {}),
-  }],
-)
-const known = new Set(places.map((p) => key(p.n)))
-places.push(...curation.extraPlaces.filter((p) => !known.has(key(p.n))))
-write('places.json', places.sort((a, b) => a.f - b.f))
+// cities: our own list, each looked up in reference works
+write('places.json', curation.places.toSorted((a, b) => a.f - b.f))
 
 // ---- report --------------------------------------------------------------
 const total = written.reduce((sum, [, size]) => sum + size, 0)
