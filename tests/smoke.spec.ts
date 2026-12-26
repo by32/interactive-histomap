@@ -458,14 +458,16 @@ test('the ribbon tooltip, details and search say what is true for the year', asy
   }
   await page.goto('#y=1949&s=china-modern')
   await expect(page.locator('.info-panel')).toContainText('Not on the map in 1949. Our source first shows it in 1950.')
+  // a link from when the map called northern Iraq Mitanni 1,500 years early
+  await page.goto('#y=-3000&s=mitanni')
+  await expect(page.locator('.info-panel')).toContainText('Not on the map in 3000 BC. Our source first shows it in 1500 BC.')
   // the second source draws this one long before the first, and the map with it
   await page.goto('#y=1700&s=canada')
-  await expect(page.locator('.info-panel')).toContainText('Cliopatria first shows it in 1932, and historical-basemaps in 1815.')
-  // these before the year on screen, which is in between, and the last two while our map gives the land to others
+  await expect(page.locator('.info-panel')).toContainText('Cliopatria first shows it in 1932, and historical-basemaps, with our corrections, in 1815.')
+  // these before the year on screen, which is in between, while our map gives the land to others
   for (const [link, said] of [
-    ['#y=500&s=oman', 'Not on the map in AD 500. Cliopatria first shows it in 1169, and historical-basemaps in 1 BC.'],
-    ['#y=1550&s=senegal', 'Cliopatria first shows it in 1961, and historical-basemaps in 1530.'],
-    ['#y=1000&s=x-cyprus', 'Cliopatria first shows it in 1961, and historical-basemaps in AD 800.'],
+    ['#y=1700&s=x-moldova', 'Cliopatria first shows it in 1992, and historical-basemaps, with our corrections, in 1400.'],
+    ['#y=1000&s=x-cyprus', 'Cliopatria first shows it in 1961, and historical-basemaps, with our corrections, in AD 800.'],
   ]) {
     await page.goto(link)
     await expect(page.locator('.info-panel')).toContainText(said)

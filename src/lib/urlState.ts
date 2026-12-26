@@ -15,7 +15,9 @@ export const linkTo = (year: number, id: string | null): string =>
 /** the state a link names */
 export function linkedState(params: URLSearchParams, timeline: Timeline, entities: EntityIndex, year: number): string | null {
   const id = params.get('s')
-  if (id && entities[id]) return id
+  // some are kept only for their old name, and are drawn in no year
+  const known = id ? entities[id] : undefined
+  if (known?.spans?.length || known?.maps?.length) return id
   const old = id ?? params.get('e')
   return old ? resolveEntity(old, timeline, entities, year) : null
 }

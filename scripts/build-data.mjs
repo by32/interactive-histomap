@@ -25,8 +25,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import mapshaper from 'mapshaper'
 import area from '@turf/area'
+import { feature as unpackTopo } from 'topojson-client'
 import { buildCoast } from './data/coast.mjs'
-import { basemapClassifier, key, slug } from './data/names.mjs'
+import { basemapClassifier, correctNames, earlyNameProblems, key, slug } from './data/names.mjs'
 import { hashStr, shade } from './data/colors.mjs'
 import { LAST_YEAR, loadCliopatria, nextYear, prevYear } from './data/cliopatria.mjs'
 import { applyPatches, removeDoubleClaims, worstDoubleClaim } from './data/repair.mjs'
@@ -55,8 +56,14 @@ const YEARS = [
   1400, 1492, 1500, 1530, 1600, 1650, 1700, 1715, 1783, 1800, 1815, 1880,
   1900, 1914, 1920, 1930, 1938, 1945, 1960, 1994, 2000, 2010,
 ]
+/** a map is shown for the years nearest to it: the first of them */
+const shownFrom = (year) => {
+  const i = YEARS.indexOf(year)
+  return i ? Math.floor((YEARS[i - 1] + year) / 2) + 1 : year
+}
 const COAST_YEAR = 2010 // the snapshot whose coastline both sources are drawn on
-const PEOPLES_SIMPLIFY = '10%'
+const COAST_SIMPLIFY = '10%'
+const PEOPLES_SIMPLIFY = '15%'
 const STATES_SIMPLIFY = '40%'
 const ERA_ROWS = 1500
 /** a state gets its own ribbon band once it holds this share of all state land */
@@ -81,7 +88,7 @@ const failures = []
 
 const curation = readJson(ROOT, 'scripts', 'curation.json')
 const table = readJson(ROOT, 'scripts', 'cliopatria.json')
-const { corrections, cliopatria: patches } = readJson(ROOT, 'scripts', 'corrections.json')
+const { names: renames, corrections, cliopatria: patches } = readJson(ROOT, 'scripts', 'corrections.json')
 const gapNotes = readJson(ROOT, 'scripts', 'gaps.json')
 for (const id of Object.keys(table.entities))
   if (!curation.entities[id]) throw new Error(`cliopatria.json names an unknown state: ${id}`)
@@ -94,9 +101,15 @@ const basemap = new Map() // eid -> {id, label, kind, perYear: Map(year -> km²)
 const dissolvedByYear = new Map()
 const redirects = {} // ids from old shared links -> today's id, or [[from year, id], …] if it changes
 const matched = new Set() // corrections that found something to correct
+const renamed = new Set() // and corrected names, each by its entry
+const promised = [] // {year, entry, eid, geometry} of every corrected shape: ERRATA.md says it is drawn
+const corrected = new Set() // ids whose last redirect leads to a corrected name
+const moved = {} // ids that corrected shapes had before -> [[year, today's id], …]
 const said = new Map() // basemap state -> its names in the source -> {km2, year} of the largest
+const saidIn = new Map() // year|basemap state -> its names in the source on that map
 for (const year of YEARS) {
   const raw = readJson(SRC, year < 0 ? `world_bc${-year}.geojson` : `world_${year}.geojson`)
+  raw.features = correctNames(raw.features, renames, year, renamed)
   for (const c of corrections) {
     // a single signed year, 'all', or an inclusive from/to range of snapshots
     const applies =
@@ -113,18 +126,36 @@ for (const year of YEARS) {
     }
   }
   const features = []
+  const changed = [] // {id: what a corrected shape was called, eid, km2}
   for (const f of raw.features) {
     if (!f.geometry) continue
-    const { eid, nm, kind, legacy, said: name } = classify(f.properties ?? {}, year, f.geometry)
+    const { eid, nm, kind, legacy, said: name } = classify(f.properties ?? {}, year, f.geometry, f.kind)
+    // land without a name is only needed for the coastline, and would hide the named shapes it overlaps
+    if (kind === 'u' && year !== COAST_YEAR) continue
+    if (f.was) {
+      promised.push({ year, entry: f.entry, eid, geometry: f.geometry })
+      const was = classify(f.was, year, f.geometry)
+      for (const id of new Set([was.eid, was.legacy])) if (id && id !== eid) changed.push({ id, eid, km2: area(f) })
+    }
     if (legacy) {
       const to = (redirects[legacy] ??= [])
-      if (to.at(-1)?.[1] !== eid) to.push([year, eid])
+      // back from a corrected name as soon as this map is shown, as on the way to it
+      if (to.at(-1)?.[1] !== eid) to.push([corrected.delete(legacy) ? shownFrom(year) : year, eid])
       const names = said.get(eid) ?? new Map()
       said.set(eid, names)
+      saidIn.set(`${year}|${eid}`, [...(saidIn.get(`${year}|${eid}`) ?? []), name])
       const km2 = area(f) / 1e6
       if (km2 > (names.get(name)?.km2 ?? 0)) names.set(name, { km2, year })
     }
     features.push({ type: 'Feature', properties: { eid, nm, kind }, geometry: f.geometry })
+  }
+  // a link to a name the map no longer uses opens the largest piece of what it stood for
+  for (const [id, pieces] of Map.groupBy(changed, (c) => c.id)) {
+    const [{ eid }] = pieces.sort((a, b) => b.km2 - a.km2)
+    const to = id.startsWith('x-') ? (redirects[id] ??= []) : (moved[id] ??= [])
+    if (to.at(-1)?.[0] === year || to.at(-1)?.[1] === eid) continue
+    to.push([shownFrom(year), eid])
+    corrected.add(id)
   }
   const out = await msRun('-i in.json -clean -dissolve2 eid copy-fields=nm,kind -o out.json format=geojson', {
     'in.json': JSON.stringify({ type: 'FeatureCollection', features }),
@@ -139,6 +170,8 @@ for (const year of YEARS) {
   }
   dissolvedByYear.set(year, dissolved)
 }
+for (const [i, c] of renames.entries())
+  for (const name of [c.whereName].flat()) if (!renamed.has(`${i}|${key(name)}`)) failures.push(`corrections.json: nothing is called "${name}" in ${c.from}..${c.to}`)
 for (const c of corrections) if (!matched.has(c)) failures.push(`corrections.json: nothing is called "${c.whereName}" in ${c.year ?? `${c.from}..${c.to}`}`)
 log(`historical-basemaps: ${YEARS.length} snapshots, ${basemap.size} names`)
 
@@ -310,8 +343,8 @@ for (const s of states.values())
 const colors = new Map()
 for (const fam of curation.families) {
   const ids = Object.keys(curation.entities).filter((id) => curation.entities[id].family === fam.id)
-  const start = (id) => states.get(id)?.first ?? Math.min(...(basemap.get(id)?.perYear.keys() ?? [Infinity]))
-  ids.sort((a, b) => start(a) - start(b) || a.localeCompare(b)).forEach((id, i) => colors.set(id, shade(fam.color, i)))
+  const start = (id) => curation.entities[id].shadeFrom ?? states.get(id)?.first ?? Math.min(...(basemap.get(id)?.perYear.keys() ?? [Infinity]))
+  ids.sort((a, b) => start(a) - start(b) || a.localeCompare(b)).forEach((id, i) => colors.set(id, shade(fam.color, i + (curation.firstShade[fam.id] ?? 0))))
 }
 const familyColor = new Map(curation.families.map((f) => [f.id, f.color]))
 const pick = (list, id) => list[hashStr(id) % list.length]
@@ -435,7 +468,7 @@ const coast = await buildCoast(
   { type: 'FeatureCollection', features: dissolvedByYear.get(COAST_YEAR).features.filter((f) => f.geometry) },
   rows.filter((r) => r.to >= LAST_YEAR),
   msRun,
-  PEOPLES_SIMPLIFY,
+  COAST_SIMPLIFY,
 )
 write('land.json', coast.topo)
 log(`coastline: ${coast.islands} islands added from Cliopatria`)
@@ -471,10 +504,31 @@ await Promise.all(
     const shown = dissolvedByYear.get(year).features.filter(
       ({ properties: { eid, kind } }) => kind === 'c' || (kind === 's' && visible.get(year).has(eid)),
     )
+    // one piece at a time, so that the smaller islands of a shape are kept as well
     const out = await msRun(
-      `-i in.json -rename-layers world -simplify ${PEOPLES_SIMPLIFY} weighted keep-shapes -clean -points inner + name=labels -o world.json format=topojson no-quantization target=world -o labels.json format=geojson target=labels`,
+      `-i in.json -rename-layers world -explode -simplify ${PEOPLES_SIMPLIFY} weighted keep-shapes -dissolve2 i -clean -points inner + name=labels -o world.json format=topojson no-quantization target=world -o labels.json format=geojson target=labels`,
       { 'in.json': asJson(shown.map((f, i) => feature({ i }, f.geometry))) },
     )
+    const world = JSON.parse(out['world.json'])
+    // ERRATA.md says what each corrected shape is shown as, so it has to be there in the end
+    const mine = promised.filter((p) => p.year === year)
+    const owner = new Uint16Array(GRID_SIZE)
+    const ids = [...new Set(mine.map((p) => p.eid))]
+    for (const f of unpackTopo(world, world.objects.world).features) {
+      const { eid } = shown[f.properties.i].properties
+      if (ids.includes(eid)) eachCell(f.geometry, (c) => (owner[c] = ids.indexOf(eid) + 1))
+    }
+    for (const { entry, eid, geometry } of mine) {
+      let [whole, drawn] = [0, 0]
+      eachCell(geometry, (c, row) => {
+        whole += cellArea[row]
+        if (owner[c] === ids.indexOf(eid) + 1) drawn += cellArea[row]
+      })
+      const { whereName, note } = renames[entry]
+      // a state is left to the primary source where that draws the land; the note says so
+      const left = basemap.get(eid)?.kind !== 'c' && !visible.get(year).has(eid) && note.includes('Cliopatria')
+      if (drawn < whole / 10 && !left) failures.push(`corrections.json: "${[whereName].flat().join(', ')}" is not on the map of ${year} as ${eid}`)
+    }
     const at = new Map(JSON.parse(out['labels.json']).features.map((f) => [f.properties.i, f.geometry?.coordinates]))
     write(`peoples/${year}.json`, packEra(JSON.parse(out['world.json']), (i) => {
       const { eid, km2 } = shown[i].properties
@@ -503,7 +557,8 @@ for (const s of states.values()) if (!streamIds.has(s.id)) s.km2.forEach((v, d) 
 const byId = [...states.values()].sort((a, b) => a.id.localeCompare(b.id))
 
 // old shared links: names the basemap spelled out that now live inside a state
-Object.assign(redirects, { 'z-bahamas': [[0, 'caribbean']], 'egypt-khedivate': [[0, 'egypt']], 'x-m-ori': [[0, 'z-maori']] })
+for (const [id, to] of Object.entries(moved)) if (!states.has(id) && !basemap.has(id)) redirects[id] = to
+Object.assign(redirects, { 'z-bahamas': [[0, 'caribbean']], 'egypt-khedivate': [[0, 'egypt']], 'x-m-ori': [[0, 'z-maori']], 'x-quebec': [[1783, 'british-americas']], 'norte-chico': [[-10000, 'z-early-fishers-foragers-and-farmers'], [-4499, 'z-norte-chico']], 'karluk': [[700, 'z-karluks'], [900, 'karluk']], 'z-seminole': [[0, 'z-calusa']] })
 for (const [from, to] of Object.entries(redirects)) {
   // the years in which a name stands for itself count too, or a neighbour's would be used
   const known = to.filter(([, id]) => states.has(id) || basemap.has(id))
@@ -574,12 +629,15 @@ for (const b of [...basemap.values()].sort((x, y) => x.id.localeCompare(y.id))) 
     ...(cur?.wiki ? { w: cur.wiki } : {}),
     ...(years.length ? { maps: years } : {}),
     // in years it is not drawn in its own right, links to it open the state that holds its land
-    ...(b.kind === 'c' ? {} : { in: covered.get(b.id) ?? cur?.within }),
+    ...(b.kind === 'c' ? {} : { in: curation.stepsAside[b.id] ?? covered.get(b.id) ?? cur?.within }),
+    // the primary source has this state under another name, and draws it itself in these years
+    ...(curation.stepsAside[b.id] ? { aside: states.get(curation.stepsAside[b.id]).spans } : {}),
     peak: Math.round(Math.max(...b.perYear.values())),
     // where searching for it goes: the year it was largest
     ...(years.length || b.kind === 'c' ? {} : { peakYear: [...b.perYear].sort((x, y) => y[1] - x[1])[0][0] }),
   }
 }
+for (const [id, other] of Object.entries(curation.stepsAside)) if (!entities[id]?.aside || !entities[id].maps) failures.push(`curation.json stepsAside: ${id} is not drawn beside ${other}`)
 // names the second source uses for a state, so search still finds them
 const plain = (s) => s.normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '').toLowerCase()
 const listed = new Set([...Object.values(entities).flatMap((e) => [e.n, e.s ?? '']), ...polityList.flatMap((p) => [p.name, p.label])].map(plain))
@@ -591,6 +649,8 @@ for (const [id, names] of said) {
 for (const [id, names] of Object.entries(curation.synonyms))
   if (!entities[id]) failures.push(`curation.json synonyms: no state called ${id}`)
   else (entities[id].also ??= []).push(...names.map((name) => (typeof name === 'string' ? [name, entities[id].peakYear] : name)))
+const onBasemaps = Object.entries(entities).flatMap(([id, e]) => (e.maps ?? []).map((year) => ({ year, name: e.n, said: saidIn.get(`${year}|${id}`) })))
+failures.push(...earlyNameProblems(readJson(ROOT, 'scripts', 'early-names.json'), onBasemaps))
 entities._other = { n: 'Other states', s: 'Other states', k: 's', c: '#b9a88a', spans: [], peak: 0 }
 for (const [id, e] of Object.entries(curation.entities))
   if (!entities[id] && !redirects[id]) failures.push(`curated state ${id} (${e.label}) is in neither source`)
@@ -601,7 +661,9 @@ write('polities.json', polityList.map((p) => [p.name === p.label ? 0 : p.name, p
 // a large conflict that the data itself cannot explain needs a written ruling
 const { rulings } = readJson(ROOT, 'scripts', 'rulings.json')
 const published = readJson(ROOT, 'scripts', 'published-areas.json').areas
-for (const { id } of rulings) if (!entities[id]) failures.push(`rulings.json: no state called ${id}`)
+for (const { id, from, to } of rulings)
+  for (const year of new Set([from, to]))
+    if (!checks.some((c) => c.id === id && c.year === year)) failures.push(`rulings.json: ${id} has no figure in ${year}`)
 for (const { id, of } of published)
   if (!entities[id]?.spans || (of && !polityList.some((p) => p.eid === id && p.name === of))) failures.push(`published-areas.json: no state called ${of ?? id}`)
 for (const c of checks) {

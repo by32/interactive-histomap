@@ -21,7 +21,7 @@ import { openEvent } from '../lib/openEvent'
 import { valueIn } from '../lib/search'
 import { extentOf, inRing, inShape, openSpot, type Corners } from '../lib/shapes'
 import { inSpans, peoplesYear, recordSpan } from '../lib/time'
-import type { ByYear, HistoricalEvent, Timeline } from '../types'
+import type { ByYear, EntityInfo, HistoricalEvent, Timeline } from '../types'
 import events from '../data/events.json'
 import YearReadout from './YearReadout'
 
@@ -717,8 +717,9 @@ export default function MapView() {
         }
         const props = (i: number) => ({ id: polities[i].entity, p: i, ...colours(polities[i].entity) })
         ;(map.getSource('polities') as GeoJSONSource).setData(collect(states.map((s) => shape(props(s.polity), s.geometry()))))
-        // a basemap state steps aside whenever the primary source records it
-        const here = (peoples ?? []).filter((p) => entities[p.id] && !inSpans(entities[p.id].spans, mapYear))
+        // a basemap state steps aside whenever the primary source records it, under this name or another
+        const recorded = ({ spans, aside }: EntityInfo) => inSpans(spans, mapYear) || inSpans(aside, mapYear)
+        const here = (peoples ?? []).filter((p) => entities[p.id] && !recorded(entities[p.id]))
         const kindOf = (p: PeopleShape) => (entities[p.id].k === 's' ? 'b' : 'c')
         // where a state the primary source draws covers part of it, the name goes on the part in view
         const counted = states.map((s) => s.geometry())

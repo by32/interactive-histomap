@@ -145,7 +145,7 @@ function absence(timeline: Timeline, entities: EntityIndex, disputes: Disputes |
     if (first === Infinity || year >= first) return missing
     return drawn >= first
       ? `${missing} Our source first shows it in ${formatYear(first)}.`
-      : `${missing} Cliopatria first shows it in ${formatYear(first)}, and historical-basemaps in ${formatYear(drawn)}.`
+      : `${missing} Cliopatria first shows it in ${formatYear(first)}, and historical-basemaps, with our corrections, in ${formatYear(drawn)}.`
   }
   const [from, to, held, why] = gap
   const by = held.findLast(([date]) => date <= year)?.[1] ?? 'none'

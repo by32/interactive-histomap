@@ -1,5 +1,5 @@
 {
-  "_about": "One written ruling for every large disagreement between the two map sources that nothing else explains: a state over 0.5M km² where one source's figure is more than twice the other's, or where only one source has the state. 'why' says what the conflict is and how far to trust the ribbon, which always uses Cliopatria. 'article' is the English Wikipedia article read for the ruling and 'quote' is the sentence relied on, copied word for word. Most articles were read in the snapshot of 1 November 2023; Huns, Khazars, Pechenegs and Holy Roman Empire were read live on 24 December 2026.",
+  "_about": "One written ruling for every large disagreement between the two map sources that nothing else explains: a state over 0.5M km² where one source's figure is more than twice the other's, or where only one source has the state. 'why' says what the conflict is and how far to trust the ribbon, which always uses Cliopatria. 'article' is the English Wikipedia article read for the ruling and 'quote' is the sentence relied on, copied word for word. Most articles were read in the snapshot of 1 November 2023; Huns, Khazars, Pechenegs and Holy Roman Empire were read live on 24 December 2026, and Louisiana (New Spain) and Makuria on 26 December.",
   "rulings": [
     {
       "id": "abbasid",
@@ -8,14 +8,6 @@
       "why": "historical-basemaps shows the caliphate whole. Cliopatria takes out Egypt and the eastern dynasties, which by then ruled themselves. Ours fits the period.",
       "article": "Abbasid Caliphate",
       "quote": "Fracture to autonomous dynasties (861–945)"
-    },
-    {
-      "id": "adal",
-      "from": 1200,
-      "to": 1200,
-      "why": "historical-basemaps shows Adal about two centuries early. Cliopatria starts it in 1415, after the Sultanate of Ifat.",
-      "article": "Sultanate of Ifat",
-      "quote": "In the fourteenth century Haqq ad-Din II transferred Ifat's capital to the Harar plateau"
     },
     {
       "id": "afghanistan",
@@ -51,9 +43,9 @@
     },
     {
       "id": "aram",
-      "from": -1500,
-      "to": -700,
-      "why": "historical-basemaps shades a wide area from the Levant to western Iran as Aramean, even in 1500 BC, centuries before they are recorded. They formed many small states, never one. Cliopatria leaves those out, so our ribbon misses them.",
+      "from": -1000,
+      "to": -1000,
+      "why": "historical-basemaps shades a wide area from the Levant to western Iran as Aramean. They formed many small states, never one. Cliopatria leaves those out, so our ribbon misses them.",
       "article": "Arameans",
       "quote": "first recorded in historical sources from the late 12th century BC"
     },
@@ -101,7 +93,7 @@
       "id": "britain",
       "from": 1783,
       "to": 1815,
-      "why": "historical-basemaps counts British claims in Canada, such as Rupert's Land, and by 1815 eastern Australia. Nearly all of that is held by no state in Cliopatria, which counts what was settled or governed.",
+      "why": "historical-basemaps counts British claims in Canada, such as Rupert's Land. Nearly all of that is held by no state in Cliopatria, which counts what was settled or governed.",
       "article": "Rupert's Land",
       "quote": "comprised the Hudson Bay drainage basin"
     },
@@ -347,14 +339,6 @@
     },
     {
       "id": "hindu-kingdoms",
-      "from": -500,
-      "to": -300,
-      "why": "historical-basemaps uses one label for the many small kingdoms of India. Cliopatria draws only the larger ones, such as Magadha, and leaves the rest unclaimed. The larger figure is not one state, but our ribbon does leave these kingdoms out.",
-      "article": "Magadha",
-      "quote": "one of the sixteen"
-    },
-    {
-      "id": "hindu-kingdoms",
       "from": -1,
       "to": 100,
       "why": "historical-basemaps puts one label on northern India and the far south. Cliopatria draws the southern kingdoms alone and leaves most of the north unclaimed. Our band is too narrow.",
@@ -384,14 +368,6 @@
       "why": "Cliopatria names the Yadavas, Kakatiyas, Eastern Gangas and Hoysalas. historical-basemaps gives nearly all their land to “Rajput Kingdoms”. Ours is more exact.",
       "article": "Middle kingdoms of India",
       "quote": "political entities in the Indian subcontinent from 230 BCE to 1206 CE"
-    },
-    {
-      "id": "hindu-kingdoms",
-      "from": 1500,
-      "to": 1650,
-      "why": "historical-basemaps labels this land only “Islamic states” or “Islamic and Hindu states”. Cliopatria names some of them, such as the Mughals and the Deccan sultanates, and leaves the rest unclaimed. The larger figure is not one state.",
-      "article": "Delhi Sultanate",
-      "quote": "reemergence of rival Hindu powers such as Vijayanagara and Mewar"
     },
     {
       "id": "hre",
@@ -458,14 +434,6 @@
       "quote": "which persisted until the latter's secession in 1523"
     },
     {
-      "id": "kanauj",
-      "from": 700,
-      "to": 700,
-      "why": "historical-basemaps keeps a Kanauj state after Harsha, who died in 647. Cliopatria leaves the land unclaimed until the Varman kings of Kannauj in 732. Our ribbon has a gap here.",
-      "article": "Harsha",
-      "quote": "ruled northern India from 606 to 647 CE"
-    },
-    {
       "id": "karakhanid",
       "from": 1000,
       "to": 1000,
@@ -530,44 +498,20 @@
       "quote": "Turkic nomads and then confederation that existed in the Middle Ages inhabiting parts of the Eurasian Steppe"
     },
     {
-      "id": "kongo",
-      "from": 1530,
-      "to": 1530,
-      "why": "Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda and Luba, founded about 1665 and 1585. Ours is right.",
-      "article": "Kingdom of Kongo",
-      "quote": "in a core region of some 130,000 square kilometers"
-    },
-    {
-      "id": "kongo",
-      "from": 1600,
-      "to": 1650,
-      "why": "Cliopatria draws the Kingdom of Kongo, at 0.13M km², the usual figure for its core. historical-basemaps adds Lunda, founded about 1665, and Luba, founded about 1585. Ours is right to leave Lunda out, but it leaves Luba out too.",
-      "article": "Kingdom of Kongo",
-      "quote": "in a core region of some 130,000 square kilometers"
-    },
-    {
-      "id": "kongo",
-      "from": 1700,
-      "to": 1800,
-      "why": "historical-basemaps draws Lunda and Luba. Cliopatria draws a much smaller Lunda from 1709 and leaves Luba out. Our band is too narrow.",
-      "article": "Kingdom of Luba",
-      "quote": "was a pre-colonial Central African state"
-    },
-    {
-      "id": "korea",
-      "from": -400,
-      "to": -400,
-      "why": "historical-basemaps draws Gojoseon. Cliopatria starts Korea in 197 BC, so an early state is missing from the ribbon.",
-      "article": "History of Korea",
-      "quote": "Gojoseon existed on the Korean Peninsula and Manchuria at the latest before the 4th century B.C."
+      "id": "kush",
+      "from": 700,
+      "to": 1200,
+      "why": "historical-basemaps extends Nubia across the desert on both sides of the Nile, which no state holds in Cliopatria. Cliopatria keeps to the kingdoms of Makuria and Alodia, though how far south Alodia reached is unclear.",
+      "article": "Makuria",
+      "quote": "it originally covered the Nile Valley from the 3rd cataract to somewhere south of Abu Hamed"
     },
     {
       "id": "kush",
-      "from": 700,
-      "to": 900,
-      "why": "historical-basemaps extends Nubia across desert that no state holds in Cliopatria, which keeps to the Nile kingdoms of Makuria and Alodia.",
-      "article": "Kingdom of Kush",
-      "quote": "dissolution into the three polities of Nobatia, Makuria and Alodia"
+      "from": 1279,
+      "to": 1279,
+      "why": "historical-basemaps draws both Nubian kingdoms, and desert around them. Cliopatria has only Alodia this year. It leaves Makuria out from 1279 to 1293, soon after the Mamluks of Egypt had made it a vassal, so our figure is low.",
+      "article": "Makuria",
+      "quote": "thus turning Makuria into a Mamluk vassal state"
     },
     {
       "id": "kushan",
@@ -600,14 +544,6 @@
       "why": "We count the two Arab kingdoms on the desert edge together: the Ghassanids, allied to Byzantium, and the Lakhmids, allied to Persia. historical-basemaps leaves most of the land unclaimed. Desert edges are uncertain.",
       "article": "Sasanian Empire",
       "quote": "makes the Lakhmid kingdom his vassal"
-    },
-    {
-      "id": "liao",
-      "from": 900,
-      "to": 900,
-      "why": "historical-basemaps shows the Liao a few years early. The Khitan state was proclaimed in 907 or 916.",
-      "article": "Liao dynasty",
-      "quote": "was an imperial dynasty of China that existed between 916 and 1125"
     },
     {
       "id": "liao",
@@ -667,9 +603,9 @@
     },
     {
       "id": "merina",
-      "from": 1000,
-      "to": 1800,
-      "why": "historical-basemaps gives all of Madagascar to the Merina from the year 1000. Their kingdom dates from about 1540 and conquered most of the island only after 1787. Ours is right.",
+      "from": 1530,
+      "to": 1783,
+      "why": "historical-basemaps gives the Merina much of the highlands from the year 1000. We show them from 1530. Their kingdom dates from about 1540 and held most of the island only in the 19th century. Ours is right.",
       "article": "Merina Kingdom",
       "quote": "traditionally credited with founding Imerina in 1540"
     },
@@ -683,9 +619,9 @@
     },
     {
       "id": "mongol-empire",
-      "from": 1100,
+      "from": 1200,
       "to": 1200,
-      "why": "historical-basemaps shows a Mongol Empire a century before Genghis Khan. There was only a loose confederation. Cliopatria starts in 1206.",
+      "why": "historical-basemaps shows a Mongol Empire a few years before Genghis Khan was proclaimed in 1206. Until then there was only a loose confederation. Cliopatria starts in 1206.",
       "article": "Khamag Mongol",
       "quote": "was a loose Mongolic tribal confederation"
     },
@@ -704,14 +640,6 @@
       "why": "historical-basemaps adds the western Sahara almost to the Niger, where Morocco had sent an army in 1591. The dynasty then broke up in civil war. Cliopatria leaves that land unclaimed. Ours is the better guide.",
       "article": "Saadi Sultanate",
       "quote": "undermined the dynasty's power and prestige"
-    },
-    {
-      "id": "new-france",
-      "from": 1783,
-      "to": 1800,
-      "why": "historical-basemaps keeps “New France” after France had lost it. Cliopatria ends it in 1762. Ours is right.",
-      "article": "Canada",
-      "quote": "New France"
     },
     {
       "id": "nogai",
@@ -883,7 +811,7 @@
     },
     {
       "id": "scythians",
-      "from": -200,
+      "from": -100,
       "to": 200,
       "why": "historical-basemaps uses “Scythian” for steppe peoples in general and later for north-west India, which Cliopatria gives to the Kushans, the Western Satraps and others. The larger figure is a people's name, not one state.",
       "article": "Scythians",
@@ -1003,14 +931,6 @@
     },
     {
       "id": "tibet",
-      "from": -400,
-      "to": -100,
-      "why": "historical-basemaps labels the plateau “Tibet” seven to ten centuries before there was a Tibetan state. Cliopatria starts in 623.",
-      "article": "Tibetan Empire",
-      "quote": "in the 7th century"
-    },
-    {
-      "id": "tibet",
       "from": 900,
       "to": 900,
       "why": "historical-basemaps still shows the Tibetan Empire near full size, but it had been breaking up since 842. Ours is the better guide.",
@@ -1074,6 +994,30 @@
       "quote": "He went on to subdue the rest of Nejd, al-Hasa, Jebel Shammar, Asir, and Hejaz"
     },
     {
+      "id": "x-gojoseon",
+      "from": -400,
+      "to": -400,
+      "why": "historical-basemaps draws Gojoseon. Cliopatria starts Korea in 197 BC, so an early state is missing from the ribbon. How far it reached is disputed.",
+      "article": "History of Korea",
+      "quote": "Gojoseon existed on the Korean Peninsula and Manchuria at the latest before the 4th century B.C."
+    },
+    {
+      "id": "x-indian-kingdoms-and-republics",
+      "from": -500,
+      "to": -300,
+      "why": "historical-basemaps uses one label for the many small kingdoms of India. Cliopatria draws only the larger ones, such as Magadha, and leaves the rest unclaimed. The larger figure is not one state, but our ribbon does leave these kingdoms out.",
+      "article": "Magadha",
+      "quote": "one of the sixteen"
+    },
+    {
+      "id": "x-islamic-and-hindu-states",
+      "from": 1500,
+      "to": 1650,
+      "why": "historical-basemaps labels this land only “Islamic states” or “Islamic and Hindu states”. Cliopatria names some of them, such as the Mughals and the Deccan sultanates, and leaves the rest unclaimed. The larger figure is not one state.",
+      "article": "Delhi Sultanate",
+      "quote": "reemergence of rival Hindu powers such as Vijayanagara and Mewar"
+    },
+    {
       "id": "x-kaarta",
       "from": 1815,
       "to": 1815,
@@ -1082,12 +1026,44 @@
       "quote": "lasted until its destruction by Umar Tall in the 1850s"
     },
     {
+      "id": "x-kanauj",
+      "from": 700,
+      "to": 700,
+      "why": "historical-basemaps keeps a Kanauj state after Harsha, who died in 647. Cliopatria leaves the land unclaimed until the Varman kings of Kannauj in 732. Our ribbon has a gap here.",
+      "article": "Harsha",
+      "quote": "ruled northern India from 606 to 647 CE"
+    },
+    {
+      "id": "x-louisiana",
+      "from": 1800,
+      "to": 1800,
+      "why": "historical-basemaps shades all of Louisiana, which Spain agreed in 1800 to give back to France. Cliopatria draws only what was settled near the Mississippi, as French Louisiana, and leaves the rest unclaimed.",
+      "article": "Louisiana (New Spain)",
+      "quote": "the 1800 Treaty of San Ildefonso saw Louisiana returned to France"
+    },
+    {
+      "id": "x-new-south-wales",
+      "from": 1815,
+      "to": 1815,
+      "why": "historical-basemaps gives New South Wales the whole eastern half of Australia, which Britain claimed. Cliopatria counts what was settled or governed, so it leaves nearly all of this land unclaimed.",
+      "article": "Territorial evolution of Australia",
+      "quote": "was created as a penal colony by the Kingdom of Great Britain in Australia east of 135° east"
+    },
+    {
       "id": "x-tiahuanaco-empire",
       "from": 1000,
       "to": 1200,
       "why": "historical-basemaps keeps Tiwanaku for two centuries after its cities were abandoned, about 1000. Cliopatria leaves it out altogether, so our ribbon misses its earlier life.",
       "article": "Tiwanaku Empire",
       "quote": "lasted from around 600 to 1000 AD"
+    },
+    {
+      "id": "x-zhangzhung",
+      "from": -400,
+      "to": -100,
+      "why": "historical-basemaps draws Zhangzhung, a kingdom of western Tibet, which it calls Tibet on later maps. Cliopatria leaves the plateau unclaimed until the Tibetan Empire in 623, so an early state is missing from the ribbon. How far it reached is not known.",
+      "article": "Zhangzhung",
+      "quote": "How far Shangshung stretched to the north, east and west is a mystery"
     },
     {
       "id": "xianbei",
@@ -1120,14 +1096,6 @@
       "why": "Cliopatria draws only the rebel republic in the north-west; historical-basemaps labels the whole province. Four-fifths of it was under the Republic of China.",
       "article": "Xinjiang",
       "quote": "East Turkestan Republic"
-    },
-    {
-      "id": "xiongnu",
-      "from": -400,
-      "to": -400,
-      "why": "historical-basemaps shows the Xiongnu Empire about two centuries early. It was founded after 209 BC.",
-      "article": "Xiongnu",
-      "quote": "the supreme leader after 209 BC, founded the Xiongnu Empire"
     },
     {
       "id": "xiongnu",

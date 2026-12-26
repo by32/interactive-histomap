@@ -27,8 +27,8 @@ export const valueIn = (values: ByYear, year: number): string =>
   typeof values === 'string' ? values : (values.findLast(([from]) => from <= year) ?? values[0])[1]
 
 /** whether the map draws it in `year` */
-export const onMap = ({ spans, maps }: EntityInfo, t: Timeline, year: number): boolean =>
-  inSpans(spans, year) || (maps?.includes(peoplesYear(t, year)) ?? false)
+export const onMap = ({ spans, maps, aside }: EntityInfo, t: Timeline, year: number): boolean =>
+  inSpans(spans, year) || (!inSpans(aside, year) && (maps?.includes(peoplesYear(t, year)) ?? false))
 
 /** what stands for `id` on the map: a name that is not drawn that year gives way to the state that held its land */
 export function drawnAs(id: string, timeline: Timeline, entities: EntityIndex, year: number): string | null {
@@ -55,6 +55,7 @@ function nearestYear(info: EntityInfo, t: Timeline, year: number): number {
 /** every name on the map, then the individual states inside each band, then names that are part of another state */
 function everything(timeline: Timeline, entities: EntityIndex, polities: Polity[]): Match[] {
   const out: Match[] = []
+  const members = new Set(polities.map((p) => `${p.entity} ${p.name}`))
   for (const [id, e] of Object.entries(entities)) {
     if (id === '_other') continue
     // names found only as part of another state, or that the second source uses for it
@@ -76,7 +77,8 @@ function everything(timeline: Timeline, entities: EntityIndex, polities: Polity[
     } else elsewhere.push([e.n, e.peakYear ?? 0])
     for (const [name, year] of elsewhere) {
       const at = drawnAs(id, timeline, entities, year)
-      if (!at) continue
+      // a state inside it that has the very same name is listed for itself, with its own dates
+      if (!at || (at !== id && members.has(`${at} ${name}`))) continue
       const { n, c, spans } = entities[at]
       // the year the source shows it, or as near to it as the state that stands for it is there
       const there = nearestYear(entities[at], timeline, year)

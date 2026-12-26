@@ -285,14 +285,14 @@ test('the frame around a state holds where it began, and leaves out its far isla
 test('peoples are named sparingly beside states, and freely before there are any', () => {
   const peoples = (year: number, size = DESKTOP) => placed(year, size).seen.flatMap(({ name }) => (name.kind === 'c' ? [name.n] : []))
   expect(peoples(1700)).toHaveLength(15)
-  expect(peoples(-5000).length).toBeGreaterThan(20)
+  expect(peoples(-5000).length).toBeGreaterThan(15)
   // those out of sight do not use up the number
   expect(peoples(-300, PHONE)).toContain('Celts')
 })
 
 test('a state squeezed between larger names is named on what is left of its land', () => {
   expect(placed(1800, DESKTOP).seen.map(({ name }) => name.n)).toContain('Joseon')
-  expect(placed(-200, PHONE).seen.map(({ name }) => name.n)).toContain('Parthian Empire')
+  expect(placed(1010, PHONE).seen.map(({ name }) => name.n)).toContain('Buyid Dynasty')
 })
 
 test('a small state has a place for its name inside its borders', () => {

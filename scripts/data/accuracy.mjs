@@ -26,6 +26,7 @@ export function loadData(root) {
     events: json('src/data/events.json'),
     published: json('scripts/published-areas.json').areas,
     corrections: json('scripts/corrections.json'),
+    earlyNames: json('scripts/early-names.json'),
   }
 }
 
@@ -161,9 +162,20 @@ const span = ({ from, to }) => (from === to ? formatYear(from) : `${formatYear(f
 
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n')
 
+/** links to the pages, named by article or by site */
+const links = (sources) =>
+  sources
+    .map((url) => {
+      const { hostname, pathname } = new URL(url)
+      const article = pathname.split('/wiki/')[1]
+      return `[${article ? decodeURIComponent(article).replaceAll('_', ' ') : hostname.replace('www.', '')}](${encodeURI(decodeURI(url)).replaceAll('(', '%28').replaceAll(')', '%29')})`
+    })
+    .join(', ')
+const cell = (text) => text.replaceAll('|', '\\|')
+
 /** the generated blocks of ERRATA.md, by marker name */
 export function errataBlocks(data) {
-  const { timeline, entities, disputes, events, corrections } = data
+  const { timeline, entities, disputes, events, corrections, earlyNames } = data
   const peaks = againstPublished(data)
   const s = sourceAgreement(disputes)
   return {
@@ -183,6 +195,17 @@ export function errataBlocks(data) {
     agreement: `${s.all.toLocaleString('en-US')} area figures were compared at ${disputes.years.length} shared dates. Both sources have the state in ${s.both.toLocaleString('en-US')} of them, and ${s.agree.toLocaleString('en-US')} of those (${Math.round((100 * s.agree) / s.both)}%) agree within 25%. Of the ${s.large.toLocaleString('en-US')} figures of 500,000 km² or more, ${s.conflicts} conflict by more than 2× or appear in one source only.`,
     rulings: table(['State', 'Dates', 'Ruling', 'Source'], disputes.rulings.map((r) => [entities[r.id].n, span(r), r.why, `[${decodeURIComponent(r.source.split('/wiki/')[1]).replaceAll('_', ' ')}](${r.source})`])),
     events: table(['Event', 'State', 'Why'], lateEvents(events, entities).map((e) => [`${formatYear(e.y)}: ${e.t}`, entities[e.e].n, LATE_EVENTS[e.e] ?? '**MISSING**'])),
+    names: table(
+      ['Maps', 'The source says', 'We show', 'Why', 'Reference'],
+      corrections.names.map((c) => [
+        span(c),
+        cell([c.whereName].flat().join(', ')) + (c.within ? ' (part)' : ''),
+        c.drop ? (c.under ?? 'nothing') : (c.set?.NAME ?? 'the same name, as a culture'),
+        c.note,
+        links(c.source),
+      ]),
+    ),
+    kept: table(['Name', 'Maps', 'What to know', 'Reference'], earlyNames.notes.map((n) => [n.name, span(n), n.why, links(n.source)])),
     corrections: corrections.cliopatria.map((c, i) => `${i + 1}. **${c.name}, ${span(c)}.** ${c.note} (Source: ${c.source}.)`).join('\n'),
   }
 }

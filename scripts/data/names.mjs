@@ -1,6 +1,6 @@
 // Name handling shared by both data sources: normalisation, year-scoped alias
-// lookup, and the state / culture / unclaimed classification of
-// historical-basemaps labels.
+// lookup, corrected names, and the state / culture / unclaimed classification
+// of historical-basemaps labels.
 
 export const norm = (s) => (s ?? '').toString().trim().replace(/\s+/g, ' ')
 export const key = (s) => norm(s).toLowerCase()
@@ -32,6 +32,79 @@ export function aliasIndex(entries, what) {
   return (name, year) => index.get(key(name))?.find((a) => year >= a.from && year <= a.to)?.id ?? null
 }
 
+/**
+ * A label's name in historical-basemaps. SUBJECTO is a fallback only when it looks
+ * like a name (year 100 has a giant unclaimed polygon with SUBJECTO "1": see ERRATA.md)
+ */
+const rawNameOf = (props) => {
+  const subject = norm(props?.SUBJECTO)
+  return norm(props?.NAME) || (/[a-z]/i.test(subject) ? subject : '')
+}
+
+/** the box round one polygon: [west, south, east, north] */
+const boxOf = ([ring]) => ring.reduce(([w, s, e, n], [x, y]) => [Math.min(w, x), Math.min(s, y), Math.max(e, x), Math.max(n, y)], [Infinity, Infinity, -Infinity, -Infinity])
+const EDGE = 0.06 // degrees: the boxes are written to one decimal place
+const isWithin = ([w, s, e, n]) => (polygon) => {
+  const box = boxOf(polygon)
+  return box[0] >= w - EDGE && box[1] >= s - EDGE && box[2] <= e + EDGE && box[3] <= n + EDGE
+}
+
+/**
+ * Applies the corrected names of corrections.json to one map. The first entry that
+ * fits a shape wins, so an entry for one piece of a shape (`within`) comes before
+ * the entry for the rest of it. A corrected shape carries `kind` where the entry
+ * says whether it is a state or a culture, and `was`, what the source called it.
+ * Every shape keeps its place in the list, because the first of two that match is
+ * drawn; where two overlap in part, the larger one is. `entry` is the number of the entry that corrected a shape, and `used`
+ * collects "entry number|name" for each name that was found.
+ */
+export function correctNames(features, entries, year, used = new Set()) {
+  let left = features.map((f, order) => ({ ...f, order }))
+  const done = []
+  for (const [i, e] of entries.entries()) {
+    if (year < e.from || year > e.to) continue
+    const names = new Set([e.whereName].flat().map(key))
+    left = left.flatMap((f) => {
+      const name = key(rawNameOf(f.properties))
+      if (!f.geometry || !names.has(name)) return [f]
+      const polygons = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+      const mine = e.within ? polygons.filter(isWithin(e.within)) : polygons
+      if (!mine.length) return [f]
+      used.add(`${i}|${name}`)
+      const part = (coordinates) => ({ ...f, geometry: { type: 'MultiPolygon', coordinates } })
+      if (!e.drop) done.push({ ...part(mine), properties: { ...f.properties, ...e.set }, kind: e.kind, was: f.properties, entry: i })
+      return mine.length < polygons.length ? [part(polygons.filter((p) => !mine.includes(p)))] : []
+    })
+  }
+  return [...left, ...done].sort((a, b) => a.order - b.order)
+}
+
+/**
+ * What is wrong with the names on the BC maps, by early-names.json. `drawn` lists
+ * every name from historical-basemaps on every map: {year, name, said: what the
+ * source calls it}. A BC name has to fall within its accepted dates or carry a
+ * note, unless it is a plain description, and a state shown under another name
+ * than its own needs a reason. Entries that no longer apply are reported too.
+ */
+export function earlyNameProblems({ dates, plain, notes, under }, drawn) {
+  const problems = []
+  const early = drawn.filter((d) => d.year < 0)
+  const noted = (name, year) => notes.some((n) => n.name === name && n.from <= year && year <= n.to)
+  for (const { year, name, said = [] } of early) {
+    const at = `${name} on the map of ${-year} BC`
+    if (!plain.includes(name)) {
+      if (!dates[name]) problems.push(`${at} has no accepted dates in early-names.json`)
+      else if ((year < dates[name].from || year > dates[name].to) && !noted(name, year)) problems.push(`${at} is outside its accepted dates (${dates[name].from} to ${dates[name].to})`)
+    }
+    for (const s of said) if (key(s) !== key(name) && !under[s]) problems.push(`${at} is called "${s}" in the source: give a reason in early-names.json`)
+  }
+  const shown = new Set(early.map((d) => d.name))
+  for (const name of [...Object.keys(dates), ...plain]) if (!shown.has(name)) problems.push(`early-names.json: ${name} is on no BC map`)
+  for (const s of Object.keys(under)) if (!early.some((d) => d.said?.includes(s))) problems.push(`early-names.json: nothing on a BC map is called "${s}" in the source`)
+  for (const n of notes) for (const year of new Set([n.from, n.to])) if (!drawn.some((d) => d.name === n.name && d.year === year)) problems.push(`early-names.json: ${n.name} has a note but is not on the map of ${year}`)
+  return problems
+}
+
 function centroidOf(geometry) {
   const rings =
     geometry.type === 'Polygon' ? [geometry.coordinates[0]]
@@ -47,7 +120,8 @@ function centroidOf(geometry) {
 /**
  * Classifier for historical-basemaps features.
  * kind: 's' curated/uncurated state, 'c' culture or zone, 'u' unclaimed. States also
- * carry `said`, the name the source uses for them (spelling corrected).
+ * carry `said`, the name the source uses for them (spelling corrected). A corrected
+ * name that says which it is (`known`) stands for itself, not for a curated state.
  */
 export function basemapClassifier(curation) {
   const resolveAlias = aliasIndex(
@@ -85,20 +159,19 @@ export function basemapClassifier(curation) {
     )
   }
 
-  return (props, year, geometry) => {
-    // SUBJECTO is a fallback name only when it looks like one (year 100 has a
-    // giant unclaimed polygon with SUBJECTO "1" — junk metadata, see ERRATA.md)
-    const subj = norm(props.SUBJECTO)
-    const rawName = norm(props.NAME) || (/[a-z]/i.test(subj) ? subj : '')
+  return (props, year, geometry, known) => {
+    const rawName = rawNameOf(props)
     if (!rawName) return { eid: '_unclaimed', nm: 'Unclaimed / uninhabited', kind: 'u' }
     const k = key(rawName)
     const said = stateLabels.get(k) ?? rawName
     const legacy = 'x-' + slug(rawName)
+    // cultural zones: correct upstream typos for display (variants merge into one zone)
+    const cultureName = cultureLabels.get(k) ?? rawName
+    if (known === 'c') return { eid: 'z-' + slug(cultureName), nm: cultureName, kind: 'c' }
+    if (known === 's') return { eid: 'x-' + slug(said), nm: said, kind: 's', legacy, said }
     const curatedId = resolveAlias(rawName, year) ?? resolveAlias(said, year)
     if (curatedId) return { eid: curatedId, nm: curation.entities[curatedId].label, kind: 's', legacy, said }
     if (aggregates.has(k)) return { eid: '_minor', nm: 'Minor states', kind: 's' }
-    // cultural zones: correct upstream typos for display (variants merge into one zone)
-    const cultureName = cultureLabels.get(k) ?? rawName
     if (cultureAliases.has(k) || zoneAliases.has(k) || culturePatterns.some((p) => k.includes(p)))
       return { eid: 'z-' + slug(cultureName), nm: cultureName, kind: 'c' }
     if (inIndigenousZone(rawName, year, centroidOf(geometry)))

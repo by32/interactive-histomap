@@ -223,7 +223,8 @@ The pipeline (`scripts/build-data.mjs`, about a minute):
 4. compares both sources' areas at the 48 dates they share. A large conflict must be explained by the
    data or by a written ruling (`scripts/rulings.json`),
 5. writes borders once each, in files by era, with every shape tagged with the years it held,
-6. fails if a large state is uncurated, a band vanishes without a reason (`scripts/gaps.json`), a
+6. fails if a name on a BC map falls outside its accepted dates (`scripts/early-names.json`), a large
+   state is uncurated, a band vanishes without a reason (`scripts/gaps.json`), a
    conflict has no ruling, or the files exceed their size budget.
 
 Accuracy methodology, the QA checklist, and every known limitation are logged in

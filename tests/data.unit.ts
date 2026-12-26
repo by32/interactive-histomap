@@ -94,7 +94,18 @@ test('every name the one-source version could find is still found', () => {
     'Virgin Islands (Danemark)': 'Virgin Islands', 'Kongldom of Hawaii': 'Kingdom of Hawaii',
     'Sultinate of Zanzibar': 'Sultanate of Zanzibar', 'Gambia, The': 'Gambia', 'White Movement (South Russia)': 'White Movement',
     'Fezzan (Frech Lybia)': 'Fezzan', 'Tripolitana (UK Lybia)': 'Tripolitania', 'M?ori': 'Maori',
-    'Bosporian Kingdom': 'Bosporan Kingdom', '?': 'Unnamed state',
+    'Bosporian Kingdom': 'Bosporan Kingdom', '?': 'Thracians and Getae',
+    // names that were wrong for their date or place: scripts/corrections.json says why
+    'Amuq D': 'Ubaid', 'Austroasiatic rice cultures': 'Early farmers of South and Southeast Asia', Boihaenum: 'Quadi', Celtiberians: 'Bronze Age cultures of Iberia',
+    'Celtic Hallstatt culture': 'Celts and other Iron Age peoples', Ciboney: 'Caribbean farmers, fishers and foragers', 'Cochimà': 'Cochimí', Curonians: 'Baltic tribes',
+    Damot: 'Pre-Aksumite peoples', Dimini: 'Neolithic Greece', Dumonii: 'Dumnonii', 'El Paraiso': 'Early temple-building cultures of Peru',
+    'Finno-Ugric taiga hunter-gatherers': 'Taiga hunter-gatherers', 'Funnel-Beaker': 'Ertebølle culture', 'Kongo & Central Africa': 'Kingdom of Kongo', 'La Tène culture': 'Hallstatt culture',
+    'Late Jomon culture': 'Jōmon', 'Manioc farmers': 'Andean and Amazonian farmers', 'Mesoamerican hunter-gatherers and maize farmers': 'Early maize farmers and hunter-gatherers',
+    'Naqada I': 'Badarian culture', Nemay: 'Neman culture', 'Proto-Altaic pastoralists': 'Herders and hunters of Northeast Asia', 'Proto-Thai cultures': "Peoples of China's northern frontier",
+    Azandes: 'West and East African farmers and herders', Boethuk: 'Beothuk', 'Dendi Kingdom': 'Tuaregs', 'Donghu tribes': 'Herders and hunters of Northeast Asia', 'Iron Age chieftainships': 'Tamil kingdoms and chiefdoms',
+    Kazembe: 'Maravi chiefdoms', Klachuris: 'Kalachuris', 'Lake Segozerskoye': 'Taiga hunter-gatherers', 'Lake Vygozero': 'Taiga hunter-gatherers', Nkore: 'Rwanda',
+    Sabini: 'Umbrians and Sabines', Seminole: 'Calusa', Semites: 'Peoples of Arabia and the southern Levant', 'Stentinello culture': 'Neolithic farmers of southern Italy and Sicily',
+    'Tibeto-Burmanese': 'Tibeto-Burman peoples', Wankarani: 'Chiripa culture', 'West African cereal farmers': 'West and East African farmers and herders', '𐓏𐒰𐓓𐒰𐓓𐒷 𐒼𐓂𐓊𐒻 𐓆𐒻𐒿𐒷 𐓀𐒰^𐓓𐒰^(Osage)': 'Osage',
   }
   const oldNames = json('tests/fixtures/old-names.json') as string[]
   expect(oldNames.length).toBeGreaterThan(2000)
@@ -116,7 +127,7 @@ test('everyday names find the state first, in the right period', () => {
     ['Eswatini', 'x-eswatini'], ['Swaziland', 'x-eswatini'], ['Danzig', 'x-free-city-of-danzig'], ['Trucial Oman', 'x-trucial-states'],
     // a well-known people or dynasty, not a small early state of the same name
     ['Norse', 'norse', 800, 1100], ['Sikhs', 'sikh', 1800, 1850], ['Qin', 'qin', -221, -206], ['New Netherland', 'dutch-colonies', 1622, 1669],
-    ['North Macedonia', 'x-north-macedonia', 1990], ['Wessex', 'britain', 700, 900], ['Great Zimbabwe', 'kongo', 1200, 1400],
+    ['North Macedonia', 'x-north-macedonia', 1990], ['Wessex', 'britain', 700, 900], ['Great Zimbabwe', 'x-great-zimbabwe', 1200, 1400],
     // recorded in 1800 to 1889, not in the year of its greatest published size
     ['Zulu', 'zulu', 1800, 1889],
   ]
@@ -372,7 +383,7 @@ test('an old link opens the state it meant, in the year it was shared', () => {
     ['x-namibia', 1960, 'south-africa'], ['x-papua-new-guinea', 1900, 'britain'], ['x-papua-new-guinea', 1920, 'australia'],
     ['x-cochin', 1783, 'dutch-colonies'], ['x-cochin', 1800, 'british-raj'], ['portuguese-africa', 1700, 'portuguese-africa'],
     ['portuguese-africa', 1914, 'portugal'], ['brazil-colonial', 1800, 'portugal'], ['x-teotihuacan', 600, 'mesoamerica'],
-    ['x-monte-alb-n', 700, 'mesoamerica'], ['x-m-ori', 1500, 'z-maori'], ['x-unnamed', -200, 'x-unnamed-state'],
+    ['x-monte-alb-n', 700, 'mesoamerica'], ['x-m-ori', 1500, 'z-maori'], ['x-unnamed', -200, 'z-thracians-and-getae'],
     ['congo-brazzaville', 1600, 'kongo'], ['congo-brazzaville', 1920, 'kongo'], ['congo-brazzaville', 2000, 'congo-brazzaville'],
     ['benin-oyo', 1800, 'benin-oyo'], ['benin-oyo', 1994, 'x-benin'], ['x-swaziland', 2010, 'x-eswatini'],
     // drawn under this name at one date only, when the land was another state's
@@ -505,6 +516,8 @@ test('every large disagreement between the sources is explained', () => {
   for (const r of disputes.rulings) {
     expect(entities[r.id], r.id).toBeTruthy()
     expect(r.source).toMatch(/^https:\/\//)
+    // a ruling on a difference that is no longer there would never be shown
+    for (const year of [r.from, r.to]) expect(disputes.figures[r.id].some((f) => disputes.years[f[0]] === year), `${r.id} in ${year}`).toBe(true)
   }
 })
 

@@ -63,6 +63,8 @@ export interface EntityInfo {
   maps?: number[]
   /** the state that holds its land in years it is not drawn itself, or one from each year on */
   in?: ByYear
+  /** years in which a basemap state is left out, because the primary source draws it under another name */
+  aside?: [number, number][]
   /** peak area, km² */
   peak: number
   peakYear?: number
