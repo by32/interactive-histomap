@@ -582,10 +582,10 @@ test('every city has dates, a place, an article, and one name for each year', ()
   expect(on(1700).filter((n) => ['Uruk', 'Angkor', 'Cahokia', 'Tenochtitlan', 'Knossos'].includes(n))).toEqual([])
 })
 
-test('map data stays under 4.5 MB', () => {
+test('map data stays under 7 MB', () => {
   const size = (dir: string): number =>
     readdirSync(dir, { withFileTypes: true }).reduce((s, f) => s + (f.isDirectory() ? size(`${dir}/${f.name}`) : statSync(`${dir}/${f.name}`).size), 0)
-  expect(size('public/data') / 1048576).toBeLessThan(4.5)
+  expect(size('public/data') / 1048576).toBeLessThan(7)
 })
 
 test('the time axis keeps its last round year on a narrow screen', () => {

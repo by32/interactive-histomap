@@ -4,9 +4,10 @@
 // Two independent sources, each doing what it is best at:
 //   Cliopatria (CC BY 4.0) is the primary record of states: 508 dated maps from
 //     3400 BC to 2024. It alone drives the ribbon and every area figure.
-//   historical-basemaps (GPL-3.0) supplies the coastline, the named peoples and
-//     cultures, everything before 3400 BC, and a second opinion on every state
-//     area at the dates both sources cover.
+//   historical-basemaps (GPL-3.0) supplies the named peoples and cultures,
+//     everything before 3400 BC, and a second opinion on every state area at
+//     the dates both sources cover.
+// Both are drawn on Natural Earth's coastline (public domain).
 //
 // Emits into public/data:
 //   timeline.json        change dates, families, streams, area of every state over time
@@ -14,24 +15,27 @@
 //   polities.json        the 1,551 individual states, and which entity each belongs to
 //   states/<from>.json   state borders, one file per era (format: scripts/data/eras.mjs)
 //   peoples/<year>.json  peoples, cultures and basemap-only states (same format)
-//   land.json            the coastline (TopoJSON)
+//   land.json            the coastline and the larger lakes (same format)
+//   land-fine.json       the same in more detail, for a closer look
 //   disputes.json        both sources' figures at every shared date, and our rulings
 //   cities.json          time-tagged historical cities
 //
-// Usage: npm run build:data -- --src <historical-basemaps>/geojson --clio <cliopatria.geojson>
-// Both inputs are pinned; see scripts/fetch-sources.sh.
+// Usage: npm run build:data -- --src <historical-basemaps>/geojson --clio <cliopatria.geojson> --ne <natural-earth>
+// All inputs are pinned; see scripts/fetch-sources.sh.
 import fs from 'node:fs'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import mapshaper from 'mapshaper'
 import area from '@turf/area'
 import { feature as unpackTopo } from 'topojson-client'
-import { buildCoast } from './data/coast.mjs'
+import { buildCoast, inside as covers } from './data/coast.mjs'
 import { basemapClassifier, correctNames, earlyNameProblems, key, slug } from './data/names.mjs'
 import { hashStr, shade } from './data/colors.mjs'
 import { LAST_YEAR, loadCliopatria, nextYear, prevYear } from './data/cliopatria.mjs'
 import { applyPatches, removeDoubleClaims, worstDoubleClaim } from './data/repair.mjs'
 import { eraBounds, packEra } from './data/eras.mjs'
+import { groundFrom, kmBetween, kmToPiece } from './data/shore.mjs'
 import { GRID_SIZE, cellArea, eachCell } from './data/grid.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,8 +47,9 @@ const argVal = (name, dflt) => {
 }
 const SRC = argVal('--src', null)
 const CLIO = argVal('--clio', null)
-if (!SRC || !fs.existsSync(SRC) || !CLIO || !fs.existsSync(CLIO)) {
-  console.error('Usage: build-data.mjs --src <historical-basemaps/geojson> --clio <cliopatria.geojson>')
+const NE_DIR = argVal('--ne', null)
+if (![SRC, CLIO, NE_DIR].every((given) => given && fs.existsSync(given))) {
+  console.error('Usage: build-data.mjs --src <historical-basemaps/geojson> --clio <cliopatria.geojson> --ne <natural-earth folder>')
   process.exit(1)
 }
 
@@ -61,10 +66,7 @@ const shownFrom = (year) => {
   const i = YEARS.indexOf(year)
   return i ? Math.floor((YEARS[i - 1] + year) / 2) + 1 : year
 }
-const COAST_YEAR = 2010 // the snapshot whose coastline both sources are drawn on
-const COAST_SIMPLIFY = '10%'
-const PEOPLES_SIMPLIFY = '15%'
-const STATES_SIMPLIFY = '40%'
+const PEOPLES_SIMPLIFY = '40%'
 const ERA_ROWS = 1500
 /** a state gets its own ribbon band once it holds this share of all state land */
 const STREAM_SHARE = 0.015
@@ -88,7 +90,7 @@ const failures = []
 
 const curation = readJson(ROOT, 'scripts', 'curation.json')
 const table = readJson(ROOT, 'scripts', 'cliopatria.json')
-const { names: renames, corrections, cliopatria: patches } = readJson(ROOT, 'scripts', 'corrections.json')
+const { names: renames, corrections, cliopatria: patches, undrawn } = readJson(ROOT, 'scripts', 'corrections.json')
 const gapNotes = readJson(ROOT, 'scripts', 'gaps.json')
 for (const id of Object.keys(table.entities))
   if (!curation.entities[id]) throw new Error(`cliopatria.json names an unknown state: ${id}`)
@@ -131,7 +133,7 @@ for (const year of YEARS) {
     if (!f.geometry) continue
     const { eid, nm, kind, legacy, said: name } = classify(f.properties ?? {}, year, f.geometry, f.kind)
     // land without a name is only needed for the coastline, and would hide the named shapes it overlaps
-    if (kind === 'u' && year !== COAST_YEAR) continue
+    if (kind === 'u') continue
     if (f.was) {
       promised.push({ year, entry: f.entry, eid, geometry: f.geometry })
       const was = classify(f.was, year, f.geometry)
@@ -451,6 +453,21 @@ for (const [id, list] of Object.entries(gapNotes.gaps))
     if (!streamGaps.get(id)?.some((x) => x.from === g.from && x.to === g.to)) failures.push(`gaps.json: ${id} ${g.from}..${g.to} is not a gap`)
 
 // ---- geometry ------------------------------------------------------------
+// the coast first: nothing is deleted before every input has been read
+const pinned = new Map([...fs.readFileSync(path.join(ROOT, 'scripts', 'fetch-sources.sh'), 'utf8').matchAll(/^([0-9a-f]{64}) (ne_\S+)$/gm)].map(([, sum, file]) => [file, sum]))
+const naturalEarth = (name) => {
+  const file = `ne_${name}.geojson`
+  const bytes = fs.readFileSync(path.join(NE_DIR, file))
+  if (createHash('sha256').update(bytes).digest('hex') !== pinned.get(file)) throw new Error(`${file} is not the pinned one: run scripts/fetch-sources.sh`)
+  return JSON.parse(bytes)
+}
+const lakeRules = readJson(ROOT, 'scripts', 'lakes.json')
+const coast = await buildCoast(
+  { land50: naturalEarth('50m_land'), land10: naturalEarth('10m_land'), lakes10: naturalEarth('10m_lakes'), historic: naturalEarth('10m_lakes_historic') },
+  lakeRules,
+  msRun,
+)
+const groundAt = groundFrom(coast.land, coast.changed, lakeRules.leftOpen.map(({ at }) => at))
 for (const dir of ['years', 'states', 'peoples']) fs.rmSync(path.join(OUT, dir), { recursive: true, force: true })
 const written = []
 const write = (name, data) => {
@@ -464,35 +481,59 @@ const feature = (properties, geometry) => ({ type: 'Feature', properties, geomet
 const roundPoint = (p) => (p ? p.map((v) => Math.round(v * 100) / 100) : [null, null])
 const asJson = (features) => JSON.stringify({ type: 'FeatureCollection', features })
 
-const coast = await buildCoast(
-  { type: 'FeatureCollection', features: dissolvedByYear.get(COAST_YEAR).features.filter((f) => f.geometry) },
-  rows.filter((r) => r.to >= LAST_YEAR),
-  msRun,
-  COAST_SIMPLIFY,
-)
-write('land.json', coast.topo)
-log(`coastline: ${coast.islands} islands added from Cliopatria`)
+write('land.json', coast.wide)
+write('land-fine.json', coast.fine)
+log(`coastline: ${coast.lakes} lakes, ${coast.islands} islands added to the wide view`)
 
-// all rows are simplified together, so a border shared over time stays one line
-const simplified = await msRun(`-i in.json -simplify ${STATES_SIMPLIFY} weighted keep-shapes -o out.json format=topojson no-quantization`, {
-  'in.json': asJson(rows.map((r, i) => feature({ i, a: r.from, b: r.to }, r.geometry))),
+// every row as it was published: it is the 0.01° grid that joins their borders
+const drawn = rows.map((r) => r.geometry)
+const partsOf = (geometry) => (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)
+const km2Of = (coordinates) => area({ type: 'Polygon', coordinates }) / 1e6
+const middleOf = ([ring]) => [0, 1].map((k) => (Math.min(...ring.map((p) => p[k])) + Math.max(...ring.map((p) => p[k]))) / 2)
+/** the pieces up to a size that lie farther than `km` from all the large ones */
+const scraps = (parts, { upTo, km }) => {
+  const large = parts.filter((p) => km2Of(p) > 10_000).map(([ring]) => ring)
+  const far = (at) => large.every((ring) => ring.every((b, i) => !i || kmToPiece(at, ring[i - 1], b) > km))
+  return parts.filter((p) => km2Of(p) <= upTo && far(middleOf(p)))
+}
+for (const { name, at, scattered, from, to } of undrawn) {
+  const own = rows.flatMap((r, i) => (r.name === name && r.to >= from && r.from <= to ? [i] : []))
+  const first = scattered && own.length ? scraps(partsOf(drawn[own[0]]), scattered) : []
+  if (scattered && first.length !== scattered.pieces) failures.push(`corrections.json: ${name} has ${first.length} scattered pieces in ${from}, not ${scattered.pieces}`)
+  const isOne = (piece) => (scattered ? km2Of(piece) <= scattered.upTo && first.some((f) => kmBetween(middleOf(f), middleOf(piece)) < 5) : covers(at, piece))
+  let found = 0
+  for (const i of own) {
+    const r = rows[i]
+    if (r.from < from || r.to > to) failures.push(`corrections.json: leaving a piece of ${name} off the map splits its row of ${r.from}..${r.to}`)
+    const left = partsOf(drawn[i]).filter((piece) => {
+      if (!isOne(piece)) return true
+      if (km2Of(piece) > 1000) failures.push(`corrections.json: ${middleOf(piece)} is no small piece of ${name} in ${r.from}`)
+      found++
+      return false
+    })
+    drawn[i] = { type: 'MultiPolygon', coordinates: left }
+  }
+  if (!found) failures.push(`corrections.json: ${name} has nothing to leave off the map in ${from}..${to}`)
+}
+const borders = await msRun('-i in.json -o out.json format=topojson no-quantization', {
+  'in.json': asJson(rows.map((r, i) => feature({ i, a: r.from, b: r.to }, drawn[i]))),
 })
 const anchors = await msRun('-i in.json -points inner -o out.json format=geojson', {
   'in.json': asJson(rows.flatMap((r, i) => (r.km2 >= LABEL_MIN_KM2 ? [feature({ i }, r.geometry)] : []))),
 })
 const labelAt = new Map(JSON.parse(anchors['out.json']).features.map((f) => [f.properties.i, f.geometry?.coordinates]))
-log('borders simplified, label points placed')
+log('borders joined, label points placed')
 const eras = await Promise.all(
-  eraBounds(rows, dates, ERA_ROWS).map(async ([a, b]) => {
+  eraBounds(rows, dates, ERA_ROWS, coast.changed.filter((l) => l.open).map((l) => l.from)).map(async ([a, b]) => {
     const from = dates[a]
     const to = b + 1 < dates.length ? dates[b + 1] : LAST_YEAR + 1 // exclusive
     const out = await msRun(`-i t.json -filter 'b >= ${from} && a < ${to}' -o out.json format=topojson no-quantization`, {
-      't.json': simplified['out.json'],
+      't.json': borders['out.json'],
     })
     const packed = packEra(JSON.parse(out['out.json']), (i) => {
       const r = rows[i]
       return [r.polity.index, r.from, r.to, Math.round(r.km2), ...roundPoint(labelAt.get(i))]
-    })
+    }, { sea: { groundAt, rowOf: (i) => ({ who: rows[i].polity.index, from: rows[i].from, to: rows[i].to }) } })
     return { from, to: to === LAST_YEAR + 1 ? LAST_YEAR : prevYear(dates[b + 1]), packed }
   }),
 )
@@ -533,7 +574,7 @@ await Promise.all(
     write(`peoples/${year}.json`, packEra(JSON.parse(out['world.json']), (i) => {
       const { eid, km2 } = shown[i].properties
       return [eid, Math.round(km2), ...roundPoint(km2 >= LABEL_MIN_KM2 ? at.get(i) : null)]
-    }))
+    }, { sea: { groundAt, rowOf: (i) => ({ who: shown[i].properties.eid, from: year, to: year }) } }))
   }),
 )
 log(`${YEARS.length} maps of peoples and cultures`)

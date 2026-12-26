@@ -11,7 +11,7 @@
 // src/lib/colour.ts it is better to start again from nothing (--fresh).
 //   --fresh   forget the present table and choose every shade anew
 //   --check   write nothing; fail if the table is not what this script would write
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { unpack } from '../src/data/eras.ts'
 import { familyColour, oklch, SHADES, stateColour } from '../src/lib/colour.ts'
 import { inSpans, peoplesYear } from '../src/lib/time.ts'
@@ -23,7 +23,8 @@ const json = (url) => JSON.parse(readFileSync(url, 'utf8'))
 const entities = json(new URL('entities.json', DATA))
 const timeline = json(new URL('timeline.json', DATA))
 const polities = json(new URL('polities.json', DATA))
-const eras = readdirSync(new URL('states/', DATA)).sort().map((file) => json(new URL(`states/${file}`, DATA)))
+/** the file of each period; a state that lasts from one into the next is in both */
+const eras = timeline.eras.map(([from]) => json(new URL(`states/${from}.json`, DATA)))
 const ids = Object.keys(entities).filter((id) => entities[id].k === 's' && entities[id].f).sort()
 
 // ---- which states have to be told apart ------------------------------------
@@ -45,13 +46,18 @@ function apart(a, b, weight, least, fault) {
   pairs.set(key, { a, b, weight: pair.weight + weight, least: Math.max(pair.least, least), fault: Math.max(pair.fault, fault) })
 }
 
+/** a border shorter than this, in degrees, is a speck of one state's land in another's, not a border anyone compares colours over */
+const LEAST_BORDER = 0.25
+
 /** states with a stretch of border in common, more so if they are large or it is long */
 function countBorders() {
   const shared = new Map()
+  const lengths = new Map()
   /** the states on either side of every border in a file; `state` is null for a row that is not one */
   const count = (file, state, together) => {
     const shape = unpack(file)
     const numbers = new Map()
+    const long = []
     const known = new Map() // the same outline is used by many rows
     const stretches = (ring) => {
       let list = known.get(ring)
@@ -60,7 +66,10 @@ function countBorders() {
       for (let i = 1; i < ring.length; i++) {
         const [p, q] = [ring[i - 1], ring[i]].map(([x, y]) => (x + 180) * 1e7 + (y + 90) * 100)
         const key = p < q ? `${p} ${q}` : `${q} ${p}`
-        if (!numbers.has(key)) numbers.set(key, numbers.size)
+        if (!numbers.has(key)) {
+          long[numbers.size] = Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1])
+          numbers.set(key, numbers.size)
+        }
         list.push(numbers.get(key))
       }
       known.set(ring, list)
@@ -70,12 +79,13 @@ function countBorders() {
     file.rows.forEach((r, row) => {
       if (state(r)) for (const s of new Set(shape(row).coordinates.flat().flatMap(stretches))) (along[s] ??= []).push(r)
     })
-    for (const rows of along)
+    for (const [stretch, rows] of along.entries())
       for (let i = 0; i < rows.length; i++)
         for (let j = i + 1; j < rows.length; j++) {
           if (!together(rows[i], rows[j])) continue
           const key = [state(rows[i]), state(rows[j])].sort().join('|')
           shared.set(key, (shared.get(key) ?? 0) + 1)
+          lengths.set(key, (lengths.get(key) ?? 0) + long[stretch])
         }
   }
   for (const era of eras) count(era, ([polity]) => polities[polity][2], ([, from, to], [, start, end]) => from <= end && start <= to)
@@ -86,6 +96,7 @@ function countBorders() {
     count(json(new URL(`peoples/${map}.json`, DATA)), ([id]) => (entities[id].k === 's' ? id : null), (a, b) => years.some((year) => shown(a, year) && shown(b, year)))
   }
   for (const [key, length] of shared) {
+    if (lengths.get(key) < LEAST_BORDER) continue
     const [a, b] = key.split('|')
     const size = Math.min(entities[a].peak, entities[b].peak)
     const weight = Math.min(6, Math.log2(1 + length) / 2) * Math.min(4, 1 + Math.sqrt(size / 3e5))
@@ -119,11 +130,11 @@ function countSameYear() {
   const met = new Map()
   timeline.dates.forEach((year, d) => {
     const held = new Map()
-    for (const era of eras)
-      for (const [polity, from, to, km2] of era.rows) {
-        const id = polities[polity][2]
-        if (from <= year && year <= to) held.set(id, (held.get(id) ?? 0) + km2 / timeline.stateArea[d])
-      }
+    const era = eras[timeline.eras.findIndex(([, to]) => year <= to)]
+    for (const [polity, from, to, km2] of era.rows) {
+      const id = polities[polity][2]
+      if (from <= year && year <= to) held.set(id, (held.get(id) ?? 0) + km2 / timeline.stateArea[d])
+    }
     const large = [...held].filter(([, share]) => share >= 0.01).sort()
     for (const [a, one] of large)
       for (const [b, two] of large) if (a < b) met.set(`${a}|${b}`, Math.max(met.get(`${a}|${b}`) ?? 0, Math.min(one, two)))
@@ -211,7 +222,8 @@ function scatter() {
 function settle(kept, start) {
   // newcomers find a place among the others before the others make room
   const order = ids.map((_, i) => i).sort((a, b) => kept[a] - kept[b])
-  const total = (i) => strainOn(i) + (kept[i] && now[i] !== start[i] ? 0.5 : 0)
+  // people know the map by its colours, so a state keeps its own unless another is clearly better
+  const total = (i) => strainOn(i) + (kept[i] && now[i] !== start[i] ? 20 : 0)
   for (let again = true; again; ) {
     again = false
     const best = (list, sum) => {

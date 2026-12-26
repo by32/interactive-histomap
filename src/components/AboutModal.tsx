@@ -94,7 +94,7 @@ export default function AboutModal() {
             >
               historical-basemaps
             </a>
-            , which also supplies the coastline, the peoples, and the maps before 3400&nbsp;BC. The{' '}
+            , which also supplies the peoples, and the maps before 3400&nbsp;BC. The{' '}
             <em>Hatch where sources differ</em> switch marks the bands where they differ by more than
             25%, and each state&rsquo;s details show both figures. Areas are rounded to three
             figures.
@@ -108,6 +108,13 @@ export default function AboutModal() {
             <strong>Dashed borders are approximate.</strong> Before about 1650 a frontier was
             usually a zone, not a line, so all of them are dashed; finer dashes run to 1815, and
             solid lines after that. This follows the period. The source does not rate each border.
+          </li>
+          <li>
+            <strong>The coast is today&rsquo;s, at every date.</strong> In 10,000&nbsp;BC the sea was
+            far lower and Britain was joined to the continent; the map does not show that.
+            Reservoirs are never shown. The Aral Sea has its old size until 1989, and from 1990 it is
+            what was left of it later. No area figure depends on any of this. Many small islands have
+            no colour, because the source does not say whose they were.
           </li>
           <li>
             Land claimed by two states is counted once. We corrected a few clear errors in both
@@ -143,7 +150,11 @@ export default function AboutModal() {
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
             CC BY 4.0
           </a>
-          ), adapted: corrected, simplified and regrouped. Coastline and peoples:{' '}
+          ), adapted: corrected, regrouped and rounded to about 1 km. Coastline and lakes:{' '}
+          <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">
+            Natural Earth
+          </a>{' '}
+          v5.1.2 (public domain). Peoples and cultures:{' '}
           <a
             href="https://github.com/aourednik/historical-basemaps"
             target="_blank"

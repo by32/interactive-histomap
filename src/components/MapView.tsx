@@ -4,22 +4,26 @@ import { Map as MapLibreMap, NavigationControl, AttributionControl, setWorkerUrl
 import type {
   ExpressionSpecification,
   GeoJSONSource,
+  LineLayerSpecification,
   LngLat,
   MapLayerMouseEvent,
   MapMouseEvent,
   StyleSpecification,
   SymbolLayerSpecification,
 } from 'maplibre-gl'
-import type { Feature, FeatureCollection, Geometry, MultiPolygon, Position } from 'geojson'
+import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { fingers, useStore } from '../store'
-import { dataUrl, loadLand, loadPeoples, loadStates, prefetchAround, type PeopleShape, type StateShape } from '../data/loader'
+import { dataUrl, loadCoast, loadPeoples, loadStates, prefetchAround, type Coast, type PeopleShape, type StateShape } from '../data/loader'
+import { changesOf, lasting, sameSince, thereIn } from '../lib/dated'
 import { hatchTile } from '../lib/canvas'
+import { REACHES } from '../data/eras'
 import { colourOf, deep, INK, LAND, quiet, SHORE, WATER } from '../lib/colour'
+import { edgesOf, orderOf, SHORE_WIDTHS, STATE_SHORES, statesFirst, type Edges } from '../lib/edges'
 import { BEYOND, isClear, middleOf, placeMapNames, touch, type Box, type Lands, type MapName, type Screen, type Shape } from '../lib/mapNames'
 import { openEvent } from '../lib/openEvent'
 import { valueIn } from '../lib/search'
-import { extentOf, inRing, inShape, openSpot, type Corners } from '../lib/shapes'
+import { extentOf, inShape, openSpot, type Corners } from '../lib/shapes'
 import { inSpans, peoplesYear, recordSpan } from '../lib/time'
 import type { ByYear, EntityInfo, HistoricalEvent, Timeline } from '../types'
 import events from '../data/events.json'
@@ -74,20 +78,6 @@ const cityIcon = (): ImageData => {
   return ctx.getImageData(0, 0, s, s)
 }
 
-/** everything that is not land, as polygons: trims borders that stray offshore */
-const seaFrom = (land: Position[][][]): Feature[] => {
-  const world: Position[] = [[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]]
-  const ocean = [world]
-  const lakes = land.flatMap((p) => p.slice(1)).map((shore) => [shore])
-  // an island belongs to the water around it: a hole inside a hole draws seams
-  for (const [coast] of land) (lakes.find(([shore]) => inRing(coast[0], shore)) ?? ocean).push(coast)
-  return [ocean, ...lakes].map((coordinates) => ({
-    type: 'Feature',
-    properties: {},
-    geometry: { type: 'Polygon', coordinates },
-  }))
-}
-
 /** the shoreline itself, without the straight cuts where the world map ends */
 const coastFrom = (land: Position[][][]): Geometry => {
   const atEdge = ([x, y]: Position) => Math.abs(x) > 179.9 || y < -85
@@ -136,6 +126,9 @@ const firstPadding = (width: number) => (width < 700 ? 0 : { top: 60, right: 0, 
 const worldView = (width: number): { center: [number, number]; zoom: number } =>
   width < 1350 ? { center: [width < 700 ? 38 : 20, 25], zoom: 1.4 } : { center: [0, 28], zoom: Math.log2(width / 512) }
 
+/** the coastline is drawn in more detail once the map has been this close */
+const CLOSER = 3.3
+
 /** cities are named from this zoom on */
 const CITY_NAMES = 2.7
 
@@ -162,13 +155,42 @@ const HOVER: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], f
 /** the selected state keeps its colour, and all the others lose theirs */
 const colour = (selectedId: string | null): ExpressionSpecification =>
   selectedId ? ['case', ['any', ['==', ['get', 'id'], selectedId], HOVER], ['get', 'c'], ['get', 'q']] : ['get', 'c']
-const opacity = (rest: number): ExpressionSpecification => ['case', HOVER, rest * 0.8, rest]
+/**
+ * Paint a colour so far towards full strength over the bare land. Shapes are not see-through, for
+ * they run on to the shore below themselves, and would be darker wherever the two lie over each other.
+ */
+const strength = (of: ExpressionSpecification, full: ExpressionSpecification | number): ExpressionSpecification =>
+  ['interpolate', ['linear'], full, 0, ['to-color', LAND], 1, ['to-color', of]]
+const hovered = (rest: number, then: number): ExpressionSpecification => ['case', HOVER, then, rest]
+const deeper = (by: ExpressionSpecification | number): ExpressionSpecification =>
+  ['interpolate', ['linear'], by, 0, ['to-color', ['get', 'c']], 1, ['to-color', ['get', 'd']]]
 /** where peoples live is faint from afar, under the states that are the map's subject */
-const PEOPLES_FAINT: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 1.5, ['case', HOVER, 1, 0.5], 5, 1]
+const PEOPLES_FAR = strength(['get', 'c'], hovered(0.5, 1))
 /** before the first state they are the subject, in a tint that stands off the bare land */
-const PEOPLES_CLEAR: ExpressionSpecification = ['interpolate', ['linear'], ['case', HOVER, 0.3, 0.14], 0, ['to-color', ['get', 'c']], 1, ['to-color', ['get', 'd']]]
+const PEOPLES_CLEAR = deeper(hovered(0.14, 0.3))
+/** a selected people is darker, for on an island it has no border that could be drawn stronger */
+const peoplesPaint = (selectedId: string | null, only: boolean): ExpressionSpecification => {
+  const or = (rest: ExpressionSpecification): ExpressionSpecification => ['case', ['==', ['get', 'id'], selectedId ?? ''], deeper(0.4), rest]
+  if (only) return or(PEOPLES_CLEAR)
+  return ['interpolate', ['linear'], ['zoom'], 1.5, or(PEOPLES_FAR), 5, or(['to-color', ['get', 'c']])]
+}
+const statesPaint = (selectedId: string | null) => strength(colour(selectedId), hovered(1, 0.8))
+const basemapPaint = (selectedId: string | null) => strength(colour(selectedId), hovered(0.8, 0.64))
 const QUIET_INK: ExpressionSpecification = ['match', ['get', 'kind'], 'c', '#616b74', '#3a434b']
-const SHAPES = ['polities-fill', 'basemap-fill', 'peoples-fill'] as const
+const SHAPES = ['polities-fill', ...STATE_SHORES.map(({ id }) => id), 'basemap-fill', 'basemap-shore', 'peoples-fill', 'peoples-shore']
+const WATERS = ['sea', 'lakes'] as const
+
+/** each source holds the shapes, their shores and their borders, told apart by `part` */
+type Part = 'land' | 'shore' | 'border' | 'first'
+const part = (name: Part, more: ExpressionSpecification[] = []): ExpressionSpecification => ['all', ['==', ['get', 'part'], name], ...more]
+const kind = (k: 'c' | 's'): ExpressionSpecification => ['==', ['get', 'k'], k]
+/** the shore of a shape in its own colour, wide enough to reach the water wherever its source stops short of it */
+const shoreWidth = (w: ExpressionSpecification): ExpressionSpecification => ['interpolate', ['exponential', 2], ['zoom'], 0, ['*', 0.3, w], 7, ['*', 38, w]]
+/** only the half of it that lies beyond the shape, on the left of its outline: under a pale fill the other half would show */
+const OUTER_SHORE_LINE: LineLayerSpecification['paint'] = {
+  'line-width': ['interpolate', ['exponential', 2], ['zoom'], 0, ['*', 0.15, ['get', 'w']], 7, ['*', 19, ['get', 'w']]],
+  'line-offset': ['interpolate', ['exponential', 2], ['zoom'], 0, ['*', -0.075, ['get', 'w']], 7, ['*', -9.5, ['get', 'w']]],
+}
 
 /** borders before treaties and surveys were zones, not lines, and are drawn that way */
 const borderStyle = (year: number) =>
@@ -178,6 +200,14 @@ const borderStyle = (year: number) =>
 
 const shape = (properties: Record<string, unknown>, geometry: Geometry): Feature => ({ type: 'Feature', properties, geometry })
 const collect = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
+const lines = (coordinates: Position[][]): Geometry => ({ type: 'MultiLineString', coordinates })
+/** a shape and its edges, as features that share its properties */
+const partsOf = (properties: Record<string, unknown>, land: Geometry, { border, first, shore }: Edges): Feature[] => [
+  shape({ ...properties, part: 'land' }, land),
+  ...shore.flatMap((all, i) => (all.length ? [shape({ ...properties, part: 'shore', w: SHORE_WIDTHS[i], km: REACHES[i % REACHES.length] }, lines(all))] : [])),
+  ...(border.length ? [shape({ ...properties, part: 'border' }, lines(border))] : []),
+  ...(first.length ? [shape({ part: 'first', k: properties.k }, lines(first))] : []),
+]
 
 /** room for the search bar above and the details beside or below, so a state is never behind them */
 const clearOfPanels = (map: MapLibreMap) => {
@@ -268,6 +298,8 @@ export default function MapView() {
   const [ready, setReady] = useState(false)
   /** this year's borders could not be loaded */
   const [missing, setMissing] = useState(false)
+  /** the years in which a lake comes or goes */
+  const [changes, setChanges] = useState<number[]>([])
   const timeline = useStore((s) => s.timeline)
   const entities = useStore((s) => s.entities)
   const polities = useStore((s) => s.polities)
@@ -298,93 +330,58 @@ export default function MapView() {
       new AttributionControl({
         compact: false, // the licences ask for it: never folded away
         customAttribution:
-          '<a href="https://zenodo.org/records/24518977" target="_blank" rel="noreferrer">Cliopatria</a> (CC BY 4.0) · <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noreferrer">historical-basemaps</a> (GPL-3.0)',
+          '<a href="https://zenodo.org/records/24518977" target="_blank" rel="noreferrer">Cliopatria</a> (CC BY 4.0) · <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noreferrer">historical-basemaps</a> (GPL-3.0)<span class="room"> · <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">Natural Earth</a></span>',
       }),
     )
     map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right') // above the attribution
 
     map.on('load', () => {
       map.addImage('hatch', hatchTile().getContext('2d')!.getImageData(0, 0, 14, 14), { pixelRatio: 2 })
-      // cut with the usual margin around each tile, this coast floods Iberia and west Africa between zooms 3 and 4
-      map.addSource('sea', { type: 'geojson', data: EMPTY, buffer: 64 })
+      // thinned out for a wide view, as other shapes are, its outlines would cross, and the water spill over the land
+      map.addSource('sea', { type: 'geojson', data: EMPTY, tolerance: 0 })
       // the names with their lines, and the cities, are one source: each one sent makes the map draw again
-      for (const id of ['coast', 'names']) map.addSource(id, { type: 'geojson', data: EMPTY })
+      for (const id of ['coast', 'lakes', 'names']) map.addSource(id, { type: 'geojson', data: EMPTY })
       // every state of an entity shares its id, so hovering lights all of them
       for (const id of ['peoples', 'polities']) map.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
       // peoples and cultures, then states only historical-basemaps draws, then states
-      map.addLayer({
-        id: 'peoples-fill',
-        type: 'fill',
-        source: 'peoples',
-        filter: ['==', ['get', 'k'], 'c'],
-        paint: { 'fill-color': ['get', 'c'], 'fill-opacity': PEOPLES_FAINT },
-      })
+      map.addLayer({ id: 'peoples-shore', type: 'line', source: 'peoples', layout: { 'line-join': 'round' }, filter: part('shore', [kind('c')]), paint: { 'line-width': shoreWidth(['get', 'w']), 'line-color': peoplesPaint(null, false) } })
+      map.addLayer({ id: 'peoples-fill', type: 'fill', source: 'peoples', filter: part('land', [kind('c')]), paint: { 'fill-color': peoplesPaint(null, false) } })
       map.addLayer({
         id: 'peoples-outline',
         type: 'line',
         source: 'peoples',
-        filter: ['==', ['get', 'k'], 'c'],
+        filter: part('border', [kind('c')]),
         layout: { visibility: 'none' },
         paint: { 'line-color': ['get', 'd'], 'line-width': 0.6, 'line-opacity': 0.7 },
       })
-      map.addLayer({
-        id: 'basemap-fill',
-        type: 'fill',
-        source: 'peoples',
-        filter: ['==', ['get', 'k'], 's'],
-        paint: { 'fill-color': ['get', 'c'], 'fill-opacity': opacity(0.8) },
-      })
-      map.addLayer({
-        id: 'basemap-hatch',
-        type: 'fill',
-        source: 'peoples',
-        filter: ['==', ['get', 'k'], 's'],
-        paint: { 'fill-pattern': 'hatch' },
-      })
+      map.addLayer({ id: 'basemap-shore', type: 'line', source: 'peoples', layout: { 'line-join': 'round' }, filter: part('shore', [kind('s')]), paint: { 'line-width': shoreWidth(['get', 'w']), 'line-color': basemapPaint(null) } })
+      map.addLayer({ id: 'basemap-fill', type: 'fill', source: 'peoples', filter: part('land', [kind('s')]), paint: { 'fill-color': basemapPaint(null) } })
+      map.addLayer({ id: 'basemap-hatch', type: 'fill', source: 'peoples', filter: part('land', [kind('s')]), paint: { 'fill-pattern': 'hatch' } })
       // most of them share one colour, so only a line tells neighbours apart
       map.addLayer({
         id: 'basemap-outline',
         type: 'line',
         source: 'peoples',
-        filter: ['==', ['get', 'k'], 's'],
+        filter: part('first', [kind('s')]),
         paint: { 'line-color': ink(0.4), 'line-width': 0.7 },
       })
-      // the source's coast is only good to about 8 km: let colours run that far
-      // under the sea so no sliver of bare land shows along the shore
-      map.addLayer({
-        id: 'polities-bleed',
-        type: 'line',
-        source: 'polities',
-        layout: { 'line-join': 'round' },
-        paint: {
-          'line-color': ['get', 'c'],
-          'line-width': ['interpolate', ['exponential', 2], ['zoom'], 0, 0.15, 7, 19],
-          'line-opacity': opacity(1),
-        },
-      })
-      map.addLayer({
-        id: 'polities-fill',
-        type: 'fill',
-        source: 'polities',
-        paint: { 'fill-color': ['get', 'c'], 'fill-opacity': opacity(1) },
-      })
-      map.addLayer({ id: 'polities-outline', type: 'line', source: 'polities', paint: { 'line-width': 0.8 } })
-      map.addLayer({
-        id: 'polities-selected',
-        type: 'line',
-        source: 'polities',
-        filter: ['==', ['get', 'id'], ''],
-        paint: { 'line-color': ['get', 'd'], 'line-width': 1.8 },
-      })
-      map.addLayer({
-        id: 'peoples-selected',
-        type: 'line',
-        source: 'peoples',
-        filter: ['==', ['get', 'id'], ''],
-        paint: { 'line-color': ['get', 'd'], 'line-width': 1.8 },
-      })
-      map.addLayer({ id: 'sea', type: 'fill', source: 'sea', paint: { 'fill-color': WATER } })
+      for (const { id, minzoom, filter, width } of STATE_SHORES)
+        map.addLayer({ id, type: 'line', source: 'polities', minzoom, layout: { 'line-join': 'round', 'line-sort-key': ['get', 'order'] }, filter: part('shore', filter), paint: { 'line-width': shoreWidth(width), 'line-color': statesPaint(null) } })
+      map.addLayer({ id: 'polities-fill', type: 'fill', source: 'polities', filter: part('land'), paint: { 'fill-color': statesPaint(null) } })
+      map.addLayer({ id: 'polities-outline', type: 'line', source: 'polities', filter: part('first'), layout: { 'line-join': 'round' }, paint: { 'line-width': 0.8 } })
+      for (const source of ['polities', 'peoples'])
+        map.addLayer({
+          id: `${source}-selected`,
+          type: 'line',
+          source,
+          filter: ['==', ['get', 'id'], ''],
+          layout: { 'line-join': 'round' },
+          paint: { 'line-color': ['get', 'd'], 'line-width': 1.8 },
+        })
+      // the line along the coast covers the edge of the sea, which would take as long to smooth as to fill
+      for (const source of ['sea', 'lakes']) map.addLayer({ id: source, type: 'fill', source, paint: { 'fill-color': WATER, 'fill-antialias': source === 'lakes' } })
       map.addLayer({ id: 'coast', type: 'line', source: 'coast', paint: { 'line-color': SHORE, 'line-width': 0.8 } })
+      map.addLayer({ id: 'lakes-shore', type: 'line', source: 'lakes', paint: { 'line-color': SHORE, 'line-width': 0.8 } })
       // empire-focus ghost trace: the selected polity's extent in every era
       map.addSource('focus-ghost', { type: 'geojson', data: EMPTY })
       map.addLayer(
@@ -392,15 +389,18 @@ export default function MapView() {
           id: 'focus-ghost-fill',
           type: 'fill',
           source: 'focus-ghost',
+          filter: part('land'),
           paint: { 'fill-color': ['get', 'c'], 'fill-opacity': 0.14 },
         },
         'polities-selected',
       )
+      map.addLayer({ id: 'focus-ghost-shore', type: 'line', source: 'focus-ghost', filter: part('shore'), paint: { ...OUTER_SHORE_LINE, 'line-color': ['get', 'c'], 'line-opacity': 0.14 } }, 'polities-selected')
       map.addLayer(
         {
           id: 'focus-ghost-line',
           type: 'line',
           source: 'focus-ghost',
+          filter: part('border'),
           paint: { 'line-color': ['get', 'c'], 'line-width': 0.7, 'line-opacity': 0.55 },
         },
         'polities-selected',
@@ -523,8 +523,11 @@ export default function MapView() {
       })
 
       const shapeAt = (e: MapMouseEvent): { id: string; p?: number } | null => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: [...SHAPES] })
-        return (hits[0]?.properties as { id: string; p?: number } | undefined) ?? null
+        const hits = map.queryRenderedFeatures(e.point, { layers: [...SHAPES, ...WATERS] })
+        const wet = hits.some(({ layer }) => WATERS.some((id) => id === layer.id))
+        // the colour that runs on to the shore goes on under the water, where nothing shows it
+        const hit = hits.find(({ properties }) => properties.id && !(wet && properties.part === 'shore'))
+        return (hit?.properties as { id: string; p?: number } | undefined) ?? null
       }
       let raf = 0
       map.on('mousemove', (e: MapMouseEvent) => {
@@ -680,17 +683,60 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    loadLand('land.json')
-      .then((land) => {
+    let closer = false
+    // until the water is there, everything is; a map that plays or moves on may not come to rest for long
+    const dry = () => {
+      if (!map.isSourceLoaded('sea')) return
+      map.off('render', dry)
+      map.setPaintProperty('bg', 'background-color', LAND)
+    }
+    const draw = ({ land, water, lakes }: Coast) => {
+      setChanges((others) => [...others, ...changesOf(lakes)])
+      // with the sea drawn on top, whatever shows through underneath is unclaimed land
+      ;(map.getSource('sea') as GeoJSONSource).setData(collect(water.coordinates.map((coordinates) => shape({}, { type: 'Polygon', coordinates }))))
+      map.on('render', dry)
+      // each in its own frame: all at once would hold up a slow phone
+      const rest = [
+        () => (map.getSource('coast') as GeoJSONSource).setData(shape({}, coastFrom(land.coordinates))),
+        () => (map.getSource('lakes') as GeoJSONSource).setData(collect(lakes.map((lake) => shape(lasting(lake), lake.geometry)))),
+      ]
+      const next = () => {
         if (!mapRef.current) return
-        // with the sea drawn on top, whatever shows through underneath is unclaimed land
-        ;(map.getSource('sea') as GeoJSONSource).setData(collect(seaFrom(land.coordinates)))
-        ;(map.getSource('coast') as GeoJSONSource).setData(shape({}, coastFrom(land.coordinates)))
-        map.once('idle', () => map.setPaintProperty('bg', 'background-color', LAND))
-        now.current.lands = [{ kind: 'land', shape: { geometry: () => land } }, ...now.current.lands.slice(1)]
+        rest.shift()?.()
+        if (rest.length) requestAnimationFrame(next)
+      }
+      requestAnimationFrame(next)
+    }
+    loadCoast('land.json')
+      .then((coast) => {
+        if (!mapRef.current) return
+        if (!closer) draw(coast)
+        now.current.lands = [{ kind: 'land', shape: { geometry: () => coast.land } }, ...now.current.lands.slice(1)]
         writeNames()
       })
       .catch((err) => console.error(err))
+    const onZoom = () => {
+      if (map.getZoom() < CLOSER) return
+      map.off('zoom', onZoom)
+      loadCoast('land-fine.json')
+        .then((coast) => {
+          const refine = () => {
+            if (!mapRef.current) return
+            closer = true
+            draw(coast)
+          }
+          // handing it over takes a slow phone a moment, which shows in the middle of a movement
+          if (mapRef.current?.isMoving()) map.once('moveend', refine)
+          else refine()
+        })
+        // the map stays as it was, and asks again the next time
+        .catch(() => mapRef.current && map.on('zoom', onZoom))
+    }
+    map.on('zoom', onZoom)
+    onZoom()
+    return () => {
+      map.off('zoom', onZoom)
+    }
   }, [ready, writeNames])
 
   // year -> shapes. The map only changes at the recorded dates, so scrubbing
@@ -715,8 +761,10 @@ export default function MapView() {
           const c = colourOf(entities, id)
           return { c, q: quiet(c), d: deep(c) }
         }
-        const props = (i: number) => ({ id: polities[i].entity, p: i, ...colours(polities[i].entity) })
-        ;(map.getSource('polities') as GeoJSONSource).setData(collect(states.map((s) => shape(props(s.polity), s.geometry()))))
+        const order = orderOf(entities)
+        const props = (i: number) => ({ id: polities[i].entity, p: i, order: order.get(polities[i].entity), ...colours(polities[i].entity) })
+        const edges = edgesOf(states)
+        ;(map.getSource('polities') as GeoJSONSource).setData(collect(states.flatMap((s, i) => partsOf(props(s.polity), s.geometry(), edges[i]))))
         // a basemap state steps aside whenever the primary source records it, under this name or another
         const recorded = ({ spans, aside }: EntityInfo) => inSpans(spans, mapYear) || inSpans(aside, mapYear)
         const here = (peoples ?? []).filter((p) => entities[p.id] && !recorded(entities[p.id]))
@@ -746,8 +794,10 @@ export default function MapView() {
         const key = `${basemapYear} ${here.map((p) => p.id).join()}`
         if (key !== peoplesKey.current) {
           peoplesKey.current = key
+          const all = statesFirst(here, (p) => kindOf(p) === 'b')
+          const edges = edgesOf(all)
           ;(map.getSource('peoples') as GeoJSONSource).setData(
-            collect(here.map((p) => shape({ id: p.id, k: entities[p.id].k, ...colours(p.id) }, p.geometry()))),
+            collect(all.flatMap((p, i) => partsOf({ id: p.id, k: entities[p.id].k, ...colours(p.id) }, p.geometry(), edges[i]))),
           )
           // the key has a line about them, which has to be in its place before the names find theirs
           flushSync(() => setPeoplesNow({ year: basemapYear, km2: new Map(here.map((p) => [p.id, p.km2])) }))
@@ -760,8 +810,9 @@ export default function MapView() {
         const only = loaded?.length === 0
         if (only === alone.current) return
         alone.current = only
-        map.setPaintProperty('peoples-fill', 'fill-color', only ? PEOPLES_CLEAR : ['get', 'c'])
-        map.setPaintProperty('peoples-fill', 'fill-opacity', only ? 1 : PEOPLES_FAINT)
+        const paint = peoplesPaint(useStore.getState().selectedId, only)
+        map.setPaintProperty('peoples-fill', 'fill-color', paint)
+        map.setPaintProperty('peoples-shore', 'line-color', paint)
         map.setLayoutProperty('peoples-outline', 'visibility', only ? 'visible' : 'none')
         map.setPaintProperty('labels-cultures', 'text-color', only ? INK : QUIET_INK)
       })
@@ -771,6 +822,15 @@ export default function MapView() {
       cancelled = true
     }
   }, [ready, timeline, entities, polities, mapYear, basemapYear, placeNames])
+
+  // the few lakes that have dried up or shrunk. A new filter
+  // makes the map cut its tiles again, so it changes only in the years when they do
+  const waters = sameSince(changes, year)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    for (const layer of ['lakes', 'lakes-shore']) map.setFilter(layer, thereIn(waters))
+  }, [ready, waters])
 
   const era = year < 1650 ? 0 : year < 1815 ? 1 : 2
   useEffect(() => {
@@ -801,10 +861,15 @@ export default function MapView() {
     const map = mapRef.current
     if (!map || !ready) return
     for (const layer of ['polities-selected', 'peoples-selected'])
-      map.setFilter(layer, ['==', ['get', 'id'], selectedId ?? ''])
-    map.setPaintProperty('polities-fill', 'fill-color', colour(selectedId))
-    map.setPaintProperty('polities-bleed', 'line-color', colour(selectedId))
-    map.setPaintProperty('basemap-fill', 'fill-color', colour(selectedId))
+      map.setFilter(layer, part('border', [['==', ['get', 'id'], selectedId ?? '']]))
+    for (const [fill, paint, shores] of [
+      ['polities-fill', statesPaint(selectedId), STATE_SHORES.map(({ id }) => id)],
+      ['basemap-fill', basemapPaint(selectedId), ['basemap-shore']],
+      ['peoples-fill', peoplesPaint(selectedId, alone.current), ['peoples-shore']],
+    ] as const) {
+      map.setPaintProperty(fill, 'fill-color', paint)
+      for (const shore of shores) map.setPaintProperty(shore, 'line-color', paint)
+    }
     map.setPaintProperty('polities-outline', 'line-opacity', selectedId ? 0.5 : 1)
     writeNames() // the details have just come or gone
   }, [ready, selectedId, writeNames])
@@ -969,15 +1034,16 @@ export default function MapView() {
       const step = (years.length - 1) / 23
       years = Array.from({ length: 24 }, (_, i) => years[Math.round(i * step)])
     }
-    const shapesIn = async (y: number): Promise<Geometry[]> =>
+    const shapesIn = async (y: number): Promise<(StateShape | PeopleShape)[]> =>
       recorded
-        ? (await loadStates(timeline, y)).filter((s) => polities[s.polity].entity === selectedId).map((s) => s.geometry())
-        : (await loadPeoples(y)).filter((p) => p.id === selectedId).map((p) => p.geometry())
+        ? (await loadStates(timeline, y)).filter((s) => polities[s.polity].entity === selectedId)
+        : (await loadPeoples(y)).filter((p) => p.id === selectedId)
     Promise.all(years.map(shapesIn))
       .then((all) => {
         if (cancelled || !mapRef.current) return
-        source?.setData(collect(all.flat().map((g) => shape({ c: info.c }, g))))
-        const extent = extentOf(all as MultiPolygon[][], all[0] as MultiPolygon[])
+        const lands = all.map((shapes) => shapes.map((s) => s.geometry()))
+        source?.setData(collect(all.flatMap((shapes, y) => edgesOf(shapes, { corners: false }).flatMap((edges, i) => partsOf({ c: info.c }, lands[y][i], { ...edges, first: [] })))))
+        const extent = extentOf(lands, lands[0])
         if (framing.current !== 'reader') framing.current = 'state'
         if (extent) travel(map, extent.main, extent.heart, 4.5, still() ? 0 : 900)
       })

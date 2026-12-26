@@ -144,7 +144,7 @@ test('the names that were wrong are right now, and the places they covered', () 
     // these were hidden by a nameless shape, by a copy of the same shape, or by the simplifying of small islands
     ['Taiwan', 121, 23.8, [[-2000, ['Austronesians']]]],
     ['Shikoku', 133.5, 33.8, [[-1500, ['Jōmon']]]],
-    ['Cape Breton', -60.6, 46.2, [[-500, ['Eastern North American hunter-gatherers']]]],
+    ['Cape Breton', -60.8, 46.6, [[-500, ['Eastern North American hunter-gatherers']]]],
     ['the Niger', 5, 9, [[800, ['West and East African farmers and herders']]]],
     ['Marajó', -49.7, -1, [[1492, ['Amazonian farmers, fishers and foragers']]]],
     ['Suriname', -56, 4.5, [[1783, ['Dutch Guiana']]]],

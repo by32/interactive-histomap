@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import sharp from 'sharp'
 import { valueIn } from '../src/lib/search'
 import type { ByYear } from '../src/types'
 
@@ -68,6 +69,108 @@ test('the histomap loads, renders, and responds', async ({ page }) => {
   // wait for polygons before the visual record
   await page.waitForTimeout(2500)
   await page.screenshot({ path: 'test-results/smoke-desktop.png' })
+})
+
+test('land, sea and lakes have their colours even while the map moves, and the finer coast comes when it is needed', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (r) => r.url().includes('/data/land') && asked.push(new URL(r.url()).pathname.split('/').at(-1)!))
+  let arrive = () => {}
+  const moving = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route('**/data/land.json*', async (route) => {
+    await moving
+    await route.continue()
+  })
+  await page.goto('')
+  await expect(page.locator('.year-label')).toHaveText('1700', { timeout: 20_000 })
+  const map = (await page.locator('.maplibregl-canvas').boundingBox())!
+  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+  const at = ([lon, lat]: number[]) => [map.x + map.width * (0.5 + lon / 360), map.y + map.height / 2 - (northing(lat) - northing(28)) * map.width]
+  const colours = async (places: number[][]) => {
+    const { data, info } = await sharp(await page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const scale = info.width / page.viewportSize()!.width
+    return places.map((place) => {
+      const [x, y] = at(place).map((v) => Math.round(v * scale))
+      return data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3).join()
+    })
+  }
+  const [land, water] = ['238,237,234', '207,228,239']
+  const [sahara, atlantic, caspian, victoria] = [[8, 23], [-40, 30], [50.7, 41.5], [33, -1]]
+  // zoomed in and out about a place that stays under the pointer, the map does not come to rest
+  await page.locator('.maplibregl-canvas').evaluate((el, [clientX, clientY]) => {
+    let i = 0
+    setInterval(() => el.dispatchEvent(new WheelEvent('wheel', { deltaY: i++ % 2 ? 40 : -40, clientX, clientY, bubbles: true, cancelable: true })), 50)
+  }, at(sahara))
+  await page.waitForTimeout(500)
+  arrive()
+  await expect.poll(() => colours([sahara]), { timeout: 8000, message: 'unclaimed land while the map moves' }).toEqual([land])
+  await page.reload()
+  await expect.poll(() => colours([sahara, atlantic, caspian, victoria]), { timeout: 15_000 }).toEqual([land, water, water, water])
+  expect(asked).toEqual(['land.json', 'land.json'])
+  for (let i = 0; i < 3; i++) {
+    await page.locator('.maplibregl-ctrl-zoom-in').click()
+    await page.waitForTimeout(500)
+  }
+  await expect.poll(() => asked).toEqual(['land.json', 'land.json', 'land-fine.json'])
+})
+
+test('the map paints the lakes and shores of the year', async ({ page }) => {
+  const problems: string[] = []
+  page.on('pageerror', (e) => problems.push(String(e)))
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+  const northing = (lat: number) => Math.atanh(Math.sin((lat * Math.PI) / 180)) / (2 * Math.PI)
+  /** the colours in a square around a place, once the map is close to it; the wheel leaves what is under the pointer where it is */
+  const closeTo = async (year: number, [lon, lat]: number[], turns: number) => {
+    await page.goto('about:blank') // or only the address would change
+    await page.goto(`#y=${year}`)
+    await expect(page.locator('.year-label')).toHaveText(String(year), { timeout: 20_000 })
+    const map = (await page.locator('.maplibregl-canvas').boundingBox())!
+    const [x, y] = [map.x + map.width * (0.5 + lon / 360), map.y + map.height / 2 - (northing(lat) - northing(28)) * map.width]
+    await page.mouse.move(x, y)
+    for (let i = 0; i < turns; i++) {
+      await page.mouse.wheel(0, -300)
+      await page.waitForTimeout(250)
+    }
+    return async (half: number) => {
+      const clip = { x: Math.round(x) - half, y: Math.round(y) - half, width: 2 * half + 1, height: 2 * half + 1 }
+      const { data } = await sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      return Array.from({ length: data.length / 3 }, (_, i) => data.subarray(i * 3, i * 3 + 3).join())
+    }
+  }
+  const go = async (year: number) => {
+    await page.locator('.search-box input').fill(String(year))
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.year-label')).toHaveText(String(year))
+  }
+  const [land, water, line] = ['238,237,234', '207,228,239', '159,193,211']
+  // the middle of the Aral Sea, which has dried up
+  let seen = await closeTo(1980, [60.3, 45.2], 2)
+  await expect.poll(async () => (await seen(0))[0], { timeout: 15_000 }).toBe(water)
+  await go(2000)
+  await expect.poll(async () => (await seen(0))[0], { timeout: 15_000 }).toBe(land)
+  // the coast by Varna, some km of which the source leaves out: the Ottoman colour runs on to the water, and nothing stays bare
+  seen = await closeTo(1700, [27.95, 43.1], 6)
+  await expect
+    .poll(async () => {
+      const around = await seen(60)
+      return { sea: around.filter((c) => c === water).length > 1000, bare: around.includes(land), coloured: around.filter((c) => c !== water && c !== land && c !== line).length > 1000 }
+    }, { timeout: 15_000 })
+    .toEqual({ sea: true, bare: false, coloured: true })
+  // the coast of Norway is redrawn when the finer coastline arrives, and not before
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route('**/data/land-fine.json*', async (route) => {
+    await held
+    await route.continue()
+  })
+  seen = await closeTo(1700, [5.55, 60.11], 6)
+  await page.waitForTimeout(3000)
+  const wide = await seen(60)
+  const redrawn = async () => (await seen(60)).filter((c, i) => c !== wide[i]).length
+  await page.waitForTimeout(1000)
+  expect(await redrawn()).toBe(0)
+  arrive()
+  await expect.poll(redrawn, { timeout: 15_000 }).toBeGreaterThan(1000)
+  expect(problems).toEqual([])
 })
 
 test('every city of 1700 is marked on the opening map', async ({ page }) => {

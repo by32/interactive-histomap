@@ -197,24 +197,24 @@ two-page Vite build: `index.html` (the histomap) and `thermopylae.html` (the wal
 
 ## Data
 
-`public/data/` is generated and committed (about 4 MB): the ribbon's areas (`timeline.json`), every
-state and people (`entities.json`, `polities.json`), state borders in nine files by era
-(`states/`), 52 maps of peoples (`peoples/`), the coastline, and the two sources' figures side by
-side (`disputes.json`).
+`public/data/` is generated and committed (about 6.3 MB, fetched as needed): the ribbon's areas (`timeline.json`), every
+state and people (`entities.json`, `polities.json`), state borders in ten files by era
+(`states/`), 52 maps of peoples (`peoples/`), the coast and lakes at two levels of detail (`land.json`,
+`land-fine.json`), and the two sources' figures side by side (`disputes.json`).
 
 To regenerate it:
 
 ```sh
-scripts/fetch-sources.sh .cache/sources     # both sources, pinned and checked; prints the next command
-npm run build:data -- --src .cache/sources/historical-basemaps/geojson --clio .cache/sources/cliopatria.geojson
+scripts/fetch-sources.sh .cache/sources     # the three sources, pinned and checked; prints the next command
+npm run build:data -- --src .cache/sources/historical-basemaps/geojson --clio .cache/sources/cliopatria.geojson --ne .cache/sources/natural-earth
 node --experimental-strip-types scripts/errata.mjs    # rewrite the tables in ERRATA.md
 npm run build:shades                        # give new or moved states a shade unlike their neighbours'
 npm run test:film                           # includes tests/data.unit.ts
 ```
 
-The pipeline (`scripts/build-data.mjs`, about a minute):
+The pipeline (`scripts/build-data.mjs`, a few minutes):
 
-1. corrects documented errors in both sources (`scripts/corrections.json`, each with its reason and
+1. corrects documented errors in both sources of borders (`scripts/corrections.json`, each with its reason and
    source) and gives land claimed twice to the smaller state,
 2. groups Cliopatria's 1,551 states into 502 (`scripts/cliopatria.json`), named and put in 21 families
    by `scripts/curation.json` (their colours are in `src/lib/colour.ts`, and each state's shade comes
@@ -222,8 +222,11 @@ The pipeline (`scripts/build-data.mjs`, about a minute):
 3. resolves historical-basemaps' labels, separating states from peoples and cultures,
 4. compares both sources' areas at the 48 dates they share. A large conflict must be explained by the
    data or by a written ruling (`scripts/rulings.json`),
-5. writes borders once each, in files by era, with every shape tagged with the years it held,
-6. fails if a name on a BC map falls outside its accepted dates (`scripts/early-names.json`), a large
+5. writes borders once each, in files by era, with every shape tagged with the years it held, and
+   marks which stretches are shore, where the coastline takes over as the border,
+6. makes the coast and lakes from Natural Earth. Which lakes, and in which years, is decided in
+   `scripts/lakes.json`, each exception with its reason and source,
+7. fails if a name on a BC map falls outside its accepted dates (`scripts/early-names.json`), a large
    state is uncurated, a band vanishes without a reason (`scripts/gaps.json`), a
    conflict has no ruling, or the files exceed their size budget.
 
@@ -240,8 +243,10 @@ Settings → Pages → Source: *GitHub Actions*).
 - States: [Cliopatria v0.2.2](https://zenodo.org/records/24518977), Seshat: Global History Databank,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Described in Bennett et al.,
   [*Scientific Data* 12:247 (2025)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/). We
-  corrected, simplified and regrouped it; see [ERRATA.md](ERRATA.md).
-- Coastline, peoples and cultures, and the second opinion on areas:
+  corrected and regrouped it, and rounded its outlines to about 1 km; see [ERRATA.md](ERRATA.md).
+- Coastline and lakes: made with [Natural Earth](https://www.naturalearthdata.com) v5.1.2, public
+  domain.
+- Peoples and cultures, and the second opinion on areas:
   [historical-basemaps](https://github.com/aourednik/historical-basemaps) by **André Ourednik**,
   GPL-3.0.
 - This project (code, curation tables, generated data): **GPL-3.0** — see [LICENSE](LICENSE).

@@ -8,14 +8,14 @@ and the known errors we disclose rather than patch.
 
 | | Cliopatria | historical-basemaps |
 |---|---|---|
-| Used for | every state, its borders and its area: the ribbon and the map | coastline, peoples and cultures, everything before 3400 BC, and a second opinion on state areas |
+| Used for | every state, its borders and its area: the ribbon and the map | peoples and cultures, everything before 3400 BC, and a second opinion on state areas |
 | Dates | 508, from 3400 BC to 2024 | 52, from 10,000 BC to 2010 |
 | Version | [v0.2.2](https://zenodo.org/records/24518977), CC BY 4.0 | [commit `62d8f1a`](https://github.com/aourednik/historical-basemaps/tree/62d8f1a03a71f2d3ff17f2d166f7553f256bce68), GPL-3.0 |
 | Described in | [Bennett et al., *Scientific Data* 12:247 (2025)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/) | its repository |
 
 **Pipeline:** `scripts/build-data.mjs`. Areas are the ones Cliopatria publishes, adjusted only
 where two states claim the same land (the smaller keeps it) and by the corrections below. Our
-coastline changes how the map is drawn, not the figures.
+coastline (from a third source, [Natural Earth](https://www.naturalearthdata.com)) changes how the map is drawn, not the figures.
 
 The tables between `begin` and `end` markers are generated from the data by `scripts/errata.mjs`.
 `npm run test:film` fails if any check stops passing or any table is out of date.
@@ -820,10 +820,148 @@ the conventional date, so the event's own state is not yet on the map:
 | 1949: People's Republic of China proclaimed | China (PRC) | Cliopatria's Republic of China runs to the end of 1949, the People's Republic from 1950. |
 <!-- end:events -->
 
+## The map underneath: coast and lakes
+
+The coastline and lakes are [Natural Earth](https://www.naturalearthdata.com)'s, at a scale of
+1:50 million for the world and 1:10 million closer in. **They are today's, at every date**, apart from
+the lakes below. In 10,000 BC the sea stood some 50 to 60 m lower, and Britain was joined to the
+continent; the map does not show that. Nor does it show coasts that rivers have built since, such as
+those of southern Iraq, the Po, the Nile and the Yellow River, or land won from the sea, as in the Netherlands.
+None of this enters any area figure: those are Cliopatria's.
+
+Both sources of borders have rougher coasts of their own, which lie some km from this one. Where a
+shape's edge runs along the shore, the colour is drawn on as far as the water, and the
+coastline is the border. Inland the border is where the source puts it.
+
+**The coastline is simplified.** Islands down to about 2 km² are on the map once you zoom in; the opening view has only the
+larger ones. Narrow inlets and estuaries can be missing, small islands are drawn a little too small, and close up
+the shore can be some kilometres off.
+
+**Colours at the shore.** The colour runs on for up to about 12 km, but not over land that another state of the same source holds. Where a source's
+coast lies further inland than that, a strip stays bare. An island that close to a coloured shore can take its colour,
+wholly or in part, although no source names it. The hatching of states that only our second source draws stops at that source's own coast,
+and a colour can run on over it: that of the Viking settlement at Limerick does, from 850 to 950. A lake counts as a
+shore in the same way if the sources leave it open too, as they do the Great Lakes, Ladoga or the Aral Sea. Any other lake
+they draw as land, except about 20 on the map of 5000 BC and a few on those of 200 BC and AD 700 to 900. So a line that passes
+such a lake is a border, unless the water is within about 1.5 km, and where they do leave it open, a pale strip can show beside it.
+Where the colours of two states meet on a strip that the source leaves open, as on Sebatik in Borneo or at the northern edge of Gaza,
+each has the land nearer to it, and there is no border line, for the source has none there. That can be a tip of the wrong shore:
+the end of the Turkish mainland opposite Samos has the colour of Greece.
+
+**Small islands without a colour.** Cliopatria does not assign every island. Even in 2024, about 1,060 of the 2,540 islands
+of 20 km² or more outside the Antarctic have no state there, among them Tahiti, Wrangel Island, K'gari (Fraser Island) and many of the Cyclades. Where no coloured shore is
+near and the second source has nothing either, we leave them bare rather than guess. That does not mean that they belonged to nobody.
+
+**Specks.** Cliopatria's borders have small holes of about 50 km² in some states, and thin gaps between others, as along
+the border of Alaska in 1867. They were hidden under our wider lines before; now they show as pale specks close up. One of them is
+San Marino, so we do not fill them in. A few islands that sat just offshore on the source's own coast now lie on the
+mainland: a strip at Helsingør in Denmark is Swedish. The source covers only the eastern
+part of St Lawrence Island in Alaska; the rest has no colour, though it is American too.
+
+**Left off the map.** These pieces the source puts where the state held no land in those years. Their area is still in its figures:
+
+<!-- begin:undrawn -->
+| State | Years | What is left off | Reference |
+|---|---|---|---|
+| United States of America | 1868 to 2024 | 430 km² at Cape Dezhnev, the eastern tip of Siberia. The sale of Alaska in 1867 left it with Russia. | [Alaska Purchase](https://en.wikipedia.org/wiki/Alaska_Purchase) |
+| Islamic Republic of Pakistan | 1973 to 2024 | 160 km² on the coast of Bangladesh, independent of Pakistan since 1971. | [Bangladesh Liberation War](https://en.wikipedia.org/wiki/Bangladesh_Liberation_War) |
+| Nazi Germany | 1936 to 1944 | 186 scraps of up to 350 km², strewn from the Faroe Islands to Iran, 15,800 km² in all. The source has them from 1936 on, before Germany held any land abroad. | [Territorial evolution of Germany](https://en.wikipedia.org/wiki/Territorial_evolution_of_Germany) |
+<!-- end:undrawn -->
+
+**Lakes** from 300 km² on are shown, without reservoirs, and with today's outline. Most were at times larger or
+smaller. These changed too much for that, or came late:
+
+<!-- begin:lakes -->
+| Lake | On the map | Why | Reference |
+|---|---|---|---|
+| Aral Sea, whole | until 1989 | 67,500 km² in 1960 and 39,700 in 1989. By then the sea had split in two, so from 1990 on the map shows what is left of it, though at first that was still much larger than drawn | [zin.ru](https://zin.ru/labs/brackish/pdfs/2020/The_Aral_Sea_A_Story_of_Devastation_and_Partial_Recovery_of_a_Large_Lake.pdf) |
+| North Aral Sea | from 1990 | What is left of the Aral Sea | [zin.ru](https://zin.ru/labs/brackish/pdfs/2020/The_Aral_Sea_A_Story_of_Devastation_and_Partial_Recovery_of_a_Large_Lake.pdf) |
+| South Aral Sea | from 1990 | What is left of the Aral Sea. It came down to this size only about 2009 | [zin.ru](https://zin.ru/labs/brackish/pdfs/2020/The_Aral_Sea_A_Story_of_Devastation_and_Partial_Recovery_of_a_Large_Lake.pdf) |
+| Tushchybas, part of the old Aral Sea | from 1990 | Cut off about 2005 | [pmc.ncbi.nlm.nih.gov](https://pmc.ncbi.nlm.nih.gov/articles/PMC4817148) |
+| Lake Chad, large | until 1973 | 18,000 km² of water in 1967 to 1969, but 9,000 in July 1973, when the lake had come apart into two basins. It had been low before, as in 1906 to 1908 and in 1914. Long ago, in a much wetter climate, it stretched far to the north | [fao.org](https://www.fao.org/4/h0045e/H0045E11.htm) |
+| Lake Chad, small | from 1974 | The "Small Lake Chad": the northern basin was cut off from January 1974 | [fao.org](https://www.fao.org/4/h0045e/H0045E11.htm) |
+| Lake Texcoco and its neighbours, Mexico | until 1789 | The Spaniards decided in 1608 to drain the lakes around Tenochtitlan, and the main cut was finished in 1789. By the 1860s 420 to 540 km² were left | [mdpi.com](https://www.mdpi.com/2073-445X/11/4/542) |
+| Hongze Lake, China | from 1680 | Small lakes until the Yellow River's silt and an embankment dammed up the Huai; it drowned the city of Sizhou in 1680 | [Hongze Lake](https://en.wikipedia.org/wiki/Hongze_Lake) |
+| Gaoyou Lake, China | from 1600 | Several small lakes, which merged about 1600 | [html.rhhz.net](https://html.rhhz.net/njnydxxbskb/20170615.htm) |
+| Weishan Lake, China | from 1684 | Made by floods of the Yellow River and works on the Grand Canal from the 1560s; one lake by the late 17th century, though another study says about 1740 | [Nansi Lake](https://en.wikipedia.org/wiki/Nansi_Lake) |
+| Poyang Lake, China | from AD 983 | Until late Tang times only its northern arm was a lake. That is the usual view, dated by a gazetteer of about 983; one pollen study has a large lake earlier | [aisixiang.com](https://www.aisixiang.com/data/122240.html) |
+| Lake Hammar, Iraq | 1000 BC to 1993 | How old the lake is, is not known. The marshes and lakes here have held fresh water for about 3,000 years. The marshes were drained in the early 1990s | [cambridge.org](https://www.cambridge.org/core/journals/quaternary-research/article/paleoenvironment-and-depositional-context-of-the-sumerian-site-of-abu-tbeirah-nasiriyah-southern-mesopotamia-iraq/FE5F0F666EEF1BEC71C3C5AC58999322), [wedocs.unep.org](https://wedocs.unep.org/bitstreams/ab350e58-18cf-4ced-9065-4cdd3a3a8fce/download) |
+| Lake Hammar, refilled | from 2004 | From 2003 on Iraqis broke the dikes, and by February 2004 large areas south of the Euphrates were under water again | [science.nasa.gov](https://science.nasa.gov/earth/earth-observatory/world-of-change/mesopotamia-marshes) |
+| Lake Chany, Russia | from 1650 BC | Swamp before about 1650 BC. It then stayed smaller and shallower, and has been like today's only in the last thousand years | [kpfu.ru](https://kpfu.ru//staff_files/F685186926/2023_Krivonogov_et_al_GSF_Yarkovskij_ples__chany.pdf) |
+
+Never on the map, though Natural Earth files them as lakes and not as reservoirs:
+
+| Lake | Why | Reference |
+|---|---|---|
+| Pong Dam lake, India | Filled from 1974 | [Maharana Pratap Sagar](https://en.wikipedia.org/wiki/Maharana_Pratap_Sagar) |
+| Iriklinsky Reservoir, Russia | Filled from 1958 to 1966 | [Ириклинское водохранилище](https://ru.wikipedia.org/wiki/%D0%98%D1%80%D0%B8%D0%BA%D0%BB%D0%B8%D0%BD%D1%81%D0%BA%D0%BE%D0%B5_%D0%B2%D0%BE%D0%B4%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B8%D0%BB%D0%B8%D1%89%D0%B5) |
+| Los Barreales, Argentina | Two dry hollows, filled in the 1970s by a dam on the Neuquén | [Cerros Colorados Complex](https://en.wikipedia.org/wiki/Cerros_Colorados_Complex), [argentina.gob.ar](https://www.argentina.gob.ar/node/148392) |
+| Yguazú, Paraguay | A reservoir | [dahiti.dgfi.tum.de](https://dahiti.dgfi.tum.de/en/10562) |
+| Stephens Lake, Canada | Filled in 1970 and 1971 | [Stephens Lake (Manitoba)](https://en.wikipedia.org/wiki/Stephens_Lake_%28Manitoba%29) |
+| Vygozero, Russia | A dam for the White Sea–Baltic Canal, filled by 1933, raised a natural lake and more than doubled its area | [Выгозеро](https://ru.wikipedia.org/wiki/%D0%92%D1%8B%D0%B3%D0%BE%D0%B7%D0%B5%D1%80%D0%BE) |
+| Salton Sea, United States | Today's lake began in 1905, when the Colorado broke through an irrigation canal. The much larger Lake Cahuilla filled the basin at times before that | [Salton Sea](https://en.wikipedia.org/wiki/Salton_Sea) |
+| Razazah (Milh), Iraq | Made to hold floods of the Euphrates, in 1969 or the 1970s; references differ | [Lake Milh](https://en.wikipedia.org/wiki/Lake_Milh) |
+| Aydar, Uzbekistan | Began with the overflow of a reservoir in 1969 | [Aydar Lake](https://en.wikipedia.org/wiki/Aydar_Lake) |
+| Sarygamysh, Turkmenistan and Uzbekistan | Today's lake is irrigation water, from the early 1960s on; before that the basin was dry. The Amu Darya had filled it to the brim about 3000 to 2000 BC and again until the 5th or 6th century, and ran there at times between 1221 and 1573, when the height of the lake is disputed. The map does not show these older lakes | [cawater-info.net](https://cawater-info.net/aral/pdf/krivonogov-et-al-en.pdf) |
+| Malheur Lake, United States | The outline is the record flood of the mid-1980s; the lake is usually less than half as large | [fws.gov](https://www.fws.gov/locations/malheur-national-wildlife-refuge/geological-history) |
+| Iberá, Argentina | The outline is marsh around a lagoon of about 55 km² | [rsis.ramsar.org](https://rsis.ramsar.org/ris/1162) |
+| Lake Eyasi, Tanzania | Shallow and seasonal; most of it dries up each year | [Lake Eyasi](https://en.wikipedia.org/wiki/Lake_Eyasi) |
+| Chew Bahir, Ethiopia | Often dry | [Lake Chew Bahir](https://en.wikipedia.org/wiki/Lake_Chew_Bahir) |
+
+Nor are the salt lakes and flood lakes of Australia that are usually dry: [Lake Eyre North](https://science.nasa.gov/earth/earth-observatory/rare-filling-of-kati-thanda-lake-eyre-145076), [Lake Eyre South](https://en.wikipedia.org/wiki/Lake_Eyre), [Lake Torrens](https://science.nasa.gov/earth/earth-observatory/lake-torrens-is-a-lake-again-150566/), [Lake Gairdner](https://cdn.environment.sa.gov.au/environment/docs/lake-gairdner-np-management-plan-2019-gen.pdf), [Lake Everard](https://cdn.environment.sa.gov.au/environment/docs/lake-gairdner-np-management-plan-2019-gen.pdf), [Lake Mackay](https://science.nasa.gov/earth/earth-observatory/australias-ephemeral-lake-mackay-84984/), [Lake Frome](https://en.wikipedia.org/wiki/Lake_Frome), [Lake Barlee](https://en.wikipedia.org/wiki/Lake_Barlee), [Lake Carnegie](https://science.nasa.gov/svs/the-ephemeral-lake-carnegie), [Lake Moore](https://www.rswa.org.au/wp-content/uploads/2023/10/831beard.pdf), [Kumpupintil Lake](https://en.wikipedia.org/wiki/Kumpupintil_Lake), [Lake Amadeus](https://en.wikipedia.org/wiki/Lake_Amadeus), [Lake Carey](https://rune.une.edu.au/web/handle/1959.11/18557), [Lake Cowan](https://visitdundas.com.au/things-to-do/attractions/lake-cowan-lookout.aspx), [Lake Wells](https://en.wikipedia.org/wiki/Lake_Wells), [Lake Ballard](https://en.wikipedia.org/wiki/Lake_Ballard), [Lake Macdonald](https://en.wikipedia.org/wiki/Lake_Macdonald), [Willandra Lakes](https://pmc.ncbi.nlm.nih.gov/articles/PMC4470511), [Tarrabool Lake](https://en.wikipedia.org/wiki/Tarrabool_Lake), [Lake near Eyre Creek](https://www.keybiodiversityareas.org/site/factsheet/24824), [Lake Woods](https://en.wikipedia.org/wiki/Lake_Woods), [Lake Neale](https://en.wikipedia.org/wiki/Lake_Neale), [Lake Goongarrie](https://archive.org/download/biostor-258587/biostor-258587.pdf), [Lake Maurice](https://en.wikipedia.org/wiki/Carle_Thulka).
+
+On the map at every date, though Natural Earth files them as reservoirs:
+
+| Lake | Remark | Reference |
+|---|---|---|
+| Imandra, Russia | 812 km² before its dam, 876 after | [Lake Imandra](https://en.wikipedia.org/wiki/Lake_Imandra) |
+| Höytiäinen, Finland | Lowered in 1859, but by less than half. Natural Earth calls it Rikkavesi | [Höytiäinen](https://en.wikipedia.org/wiki/H%C3%B6yti%C3%A4inen) |
+| Ilmen, Russia | The lake of Novgorod; its size changes with the seasons | [Lake Ilmen](https://en.wikipedia.org/wiki/Lake_Ilmen) |
+| Oulujärvi, Finland | Only its level is regulated | [Oulujärvi](https://en.wikipedia.org/wiki/Ouluj%C3%A4rvi) |
+| Umbozero, Russia |  | [Lake Umbozero](https://en.wikipedia.org/wiki/Lake_Umbozero) |
+| Mjøsa, Norway | Dams have raised it by a few metres | [Mjøsa](https://en.wikipedia.org/wiki/Mj%C3%B8sa) |
+| Kubenskoye, Russia |  | [Lake Kubenskoye](https://en.wikipedia.org/wiki/Lake_Kubenskoye) |
+| Te Anau, New Zealand |  | [Lake Te Anau](https://en.wikipedia.org/wiki/Lake_Te_Anau) |
+| Zaysan, Kazakhstan | About 1,800 km² before a dam raised it in the 1960s. Only the part south of 48.2° N, the old lake, is drawn | [Lake Zaysan](https://en.wikipedia.org/wiki/Lake_Zaysan) |
+| Saint-Jean, Canada | About 906 km² before its dam | [www66.statcan.gc.ca](https://www66.statcan.gc.ca/eng/1921/192100970063_p.%2063.pdf) |
+| Abitibi, Canada | About 922 km² before its dam | [www66.statcan.gc.ca](https://www66.statcan.gc.ca/eng/1921/192100970063_p.%2063.pdf) |
+| Seul, Canada | Raised by about three metres in 1929 | [decision.tcc-cci.gc.ca](https://decision.tcc-cci.gc.ca/fc-cf/decisions/en/236150/1/document.do) |
+| Southern Indian, Canada | About 1,977 km² before it was raised three metres in 1976 | [openpolar.no](https://openpolar.no/Record/crcansciencepubl:10.1139%2Ff84-068) |
+| Sipiwesk, Canada | Raised a little by a dam of 1960 | [heritage.enggeomb.ca](https://heritage.enggeomb.ca/index.php/Kelsey_Generating_Station) |
+<!-- end:lakes -->
+
+Other lakes keep today's outline, although it is wrong for part of the time:
+
+- **Much larger at first.** Turkana, Abhe and Chad shrank from far greater sizes between about 3300 and 2500 BC,
+  and Zhari Namco in Tibet at an uncertain date.
+- **Smaller or dry for a time.** Balkhash nearly dried up about 3500 to 3000 BC. The Aral Sea was much smaller from the
+  11th to the 16th century. How early Lake Tai became one lake is disputed.
+- **Drying today.** Urmia (since 2011), Poopó, Colhué Huapí and Tuz have lost most of their water, or all of it in
+  some years.
+- **Too small on the map.** Dongting Lake is drawn as at low water. It covered about 6,000 km² in 1825. The
+  [Dead Sea](https://en.wikipedia.org/wiki/Dead_Sea) is drawn at about 650 km²; it covered 1,050 km² in 1930 and 605 in 2016. Its shallow southern part, now salt
+  pans, is left out. The water reached it only when the lake stood high, as from
+  [about 250 BC to AD 500](https://bura.brunel.ac.uk/bitstream/2438/4299/1/DS%20core%20pollen%20msREV.pdf) and in the
+  19th and 20th centuries, until 1976.
+- **Left out.** Cedar Lake in Canada, which was half its present size before its dam.
+- **Gone, and not on the map,** because we have no outline of them as they were:
+  [Agassiz](https://en.wikipedia.org/wiki/Lake_Agassiz) in Canada (up to 440,000 km², until about 6200 BC),
+  [Ptolemy](https://en.wikipedia.org/wiki/Lake_Ptolemy) in Sudan (its size is disputed),
+  [Moeris](https://en.wikipedia.org/wiki/Lake_Moeris) in Egypt (1,270 to 1,700 km² in prehistory, shrinking from early Ptolemaic times on),
+  [Cahuilla](https://en.wikipedia.org/wiki/Lake_Cahuilla) (5,700 km² when full, the last time about 1731 to 1733) and
+  [Tulare](https://en.wikipedia.org/wiki/Tulare_Lake) (1,780 km², dry by 1899) in California,
+  [Lop Nur](https://en.wikipedia.org/wiki/Lop_Nur) in China (3,100 km² in 1928, at times dry, gone by 1964), the
+  [Hamun lakes](https://www.usgs.gov/publications/anthropogenic-stressors-compound-climate-impacts-inland-lake-dynamics-case-hamun-lakes) of Iran and Afghanistan (3,809 km² in 1999, dry in 2012),
+  [Faguibine](https://en.wikipedia.org/wiki/Lake_Faguibine) in Mali (590 km², mostly dry since the 1970s) and
+  [Amik](https://en.wikipedia.org/wiki/Lake_Amik) in Turkey (300 to 350 km², drained by the 1970s). There will be others.
+
 ## Known errors and limits, not patched
 
 **Wrong or missing in Cliopatria:**
 
+- **The eastern tip of Siberia.** In Asia, every Russian and Soviet shape stops at 180° E. The 110,000 km² of Chukotka
+  beyond it have no state, on the map or in the figures, but for a small piece at Cape Dezhnev: Russian from 1846 to 1867,
+  and then counted with the United States (see "Left off the map").
 - **The Inca in 1492.** 0.54M km², against about 2M conventionally. The jump to 2.09M is recorded
   in 1497, although most of the conquests were made before 1493. historical-basemaps is no better
   (0.9M after our correction).

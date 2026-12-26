@@ -27,6 +27,7 @@ export function loadData(root) {
     published: json('scripts/published-areas.json').areas,
     corrections: json('scripts/corrections.json'),
     earlyNames: json('scripts/early-names.json'),
+    lakes: json('scripts/lakes.json'),
   }
 }
 
@@ -164,18 +165,21 @@ const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '--
 
 /** links to the pages, named by article or by site */
 const links = (sources) =>
-  sources
+  [sources]
+    .flat()
     .map((url) => {
       const { hostname, pathname } = new URL(url)
       const article = pathname.split('/wiki/')[1]
-      return `[${article ? decodeURIComponent(article).replaceAll('_', ' ') : hostname.replace('www.', '')}](${encodeURI(decodeURI(url)).replaceAll('(', '%28').replaceAll(')', '%29')})`
+      return `[${article ? decodeURIComponent(article).replaceAll('_', ' ') : hostname.replace('www.', '')}](${encodeURI(decodeURI(url)).replace(/%25(?=[0-9A-F]{2})/g, '%').replaceAll('(', '%28').replaceAll(')', '%29')})`
     })
     .join(', ')
 const cell = (text) => text.replaceAll('|', '\\|')
 
 /** the generated blocks of ERRATA.md, by marker name */
 export function errataBlocks(data) {
-  const { timeline, entities, disputes, events, corrections, earlyNames } = data
+  const { timeline, entities, disputes, events, corrections, earlyNames, lakes } = data
+  const years = ([from, to]) => (from === null ? `until ${formatYear(to)}` : to === null ? `from ${formatYear(from)}` : `${formatYear(from)} to ${formatYear(to)}`)
+  const out = (dry) => lakes.leaveOut.filter((l) => (l.kind === 'dry') === dry)
   const peaks = againstPublished(data)
   const s = sourceAgreement(disputes)
   return {
@@ -206,6 +210,15 @@ export function errataBlocks(data) {
       ]),
     ),
     kept: table(['Name', 'Maps', 'What to know', 'Reference'], earlyNames.notes.map((n) => [n.name, span(n), n.why, links(n.source)])),
+    lakes: [
+      table(['Lake', 'On the map', 'Why', 'Reference'], lakes.changed.map((l) => [l.name, years([l.from, l.to]), l.why, links(l.source)])),
+      'Never on the map, though Natural Earth files them as lakes and not as reservoirs:',
+      table(['Lake', 'Why', 'Reference'], out(false).map((l) => [l.name, l.why, links(l.source)])),
+      `Nor are the salt lakes and flood lakes of Australia that are usually dry: ${out(true).map((l) => `[${l.name.replace(', Australia', '')}](${l.source})`).join(', ')}.`,
+      'On the map at every date, though Natural Earth files them as reservoirs:',
+      table(['Lake', 'Remark', 'Reference'], lakes.takeIn.map((l) => [l.name, l.why ?? '', links(l.source)])),
+    ].join('\n\n'),
+    undrawn: table(['State', 'Years', 'What is left off', 'Reference'], corrections.undrawn.map((u) => [u.name, span(u), u.note, links(u.source)])),
     corrections: corrections.cliopatria.map((c, i) => `${i + 1}. **${c.name}, ${span(c)}.** ${c.note} (Source: ${c.source}.)`).join('\n'),
   }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Download the two pinned inputs of scripts/build-data.mjs into a folder.
-#   scripts/fetch-sources.sh [folder]      (default: .cache/sources, 550 MB)
+# Download the three pinned inputs of scripts/build-data.mjs into a folder.
+#   scripts/fetch-sources.sh [folder]      (default: .cache/sources, 575 MB)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest="${1:-.cache/sources}"
@@ -27,4 +27,19 @@ if [ "$(git -C "$hb" rev-parse HEAD 2>/dev/null)" != "$hb_commit" ]; then
   git -C "$hb" checkout -q FETCH_HEAD
 fi
 
-echo "npm run build:data -- --src $hb/geojson --clio $clio"
+# Natural Earth v5.1.2, public domain: https://www.naturalearthdata.com
+ne="$dest/natural-earth"
+mkdir -p "$ne"
+while read -r sum name; do
+  if ! echo "$sum  $ne/$name" | sha256sum --check --status 2>/dev/null; then
+    curl -fL --retry 3 -o "$ne/$name" "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/$name"
+    echo "$sum  $ne/$name" | sha256sum --check
+  fi
+done <<'FILES'
+e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b ne_50m_land.geojson
+1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416 ne_10m_land.geojson
+2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9 ne_10m_lakes.geojson
+43913ce0f5c18fe4d551d628b836af0da59ba193631767b5012a7f97b6a5b615 ne_10m_lakes_historic.geojson
+FILES
+
+echo "npm run build:data -- --src $hb/geojson --clio $clio --ne $ne"

@@ -1,10 +1,8 @@
-import { feature } from 'topojson-client'
 import type { MultiPolygon, Position } from 'geojson'
-import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { Disputes, EntityIndex, Polity, Timeline, TimelineFile } from '../types'
 import { retune } from '../lib/colour'
 import { indexAt, makeTimeline, peoplesYear } from '../lib/time'
-import { unpack, type PackedShapes } from './eras'
+import { unpack, type PackedShapes, type Step } from './eras'
 import { parsePolities, type PolityRow } from './polities'
 
 /** the build stamps every address, so a browser never mixes one release's data with another's */
@@ -61,20 +59,22 @@ export interface StateShape {
   km2: number
   label: Position | null
   geometry: () => MultiPolygon
+  outlines: () => Step[][]
 }
 const point = (lon: unknown, lat: unknown): Position | null =>
   lon === null ? null : [lon as number, lat as number]
 
 const loadEraFile = cached(async (from: number): Promise<StateShape[]> => {
   const file = await getPatiently<PackedShapes>(`states/${from}.json`)
-  const geometry = unpack(file)
+  const shapes = unpack(file)
   return file.rows.map((r, i) => ({
     polity: r[0] as number,
     from: r[1] as number,
     to: r[2] as number,
     km2: r[3] as number,
     label: point(r[4], r[5]),
-    geometry: () => geometry(i),
+    geometry: () => shapes(i),
+    outlines: () => shapes.outlines(i),
   }))
 })
 
@@ -93,25 +93,36 @@ export interface PeopleShape {
   km2: number
   label: Position | null
   geometry: () => MultiPolygon
+  outlines: () => Step[][]
 }
 export const loadPeoples = cached(async (mapYear: number): Promise<PeopleShape[]> => {
   const file = await getJson<PackedShapes>(`peoples/${mapYear}.json`)
-  const geometry = unpack(file)
+  const shapes = unpack(file)
   return file.rows.map((r, i) => ({
     id: r[0] as string,
     km2: r[1] as number,
     label: point(r[2], r[3]),
-    geometry: () => geometry(i),
+    geometry: () => shapes(i),
+    outlines: () => shapes.outlines(i),
   }))
 })
 
-export const loadLand = cached(async (name: 'land.json'): Promise<MultiPolygon> => {
-  const topo = await getPatiently<Topology<Record<string, GeometryCollection>>>(name)
-  const land = feature(topo, Object.values(topo.objects)[0])
-  const coordinates = ('features' in land ? land.features : [land]).flatMap(({ geometry: g }) =>
-    g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [],
-  )
-  return { type: 'MultiPolygon', coordinates }
+/** the coastline, and the lakes that were not always as they are now */
+export interface Coast {
+  land: MultiPolygon
+  /** all that is not land, in pieces small enough for the map to fill */
+  water: MultiPolygon
+  lakes: { from: number | null; to: number | null; geometry: MultiPolygon }[]
+}
+/** `land.json` for the whole world, `land-fine.json` for a closer look */
+export const loadCoast = cached(async (name: 'land.json' | 'land-fine.json'): Promise<Coast> => {
+  const file = await getPatiently<PackedShapes>(name)
+  const shapes = unpack(file)
+  return {
+    land: shapes(0),
+    water: shapes(1),
+    lakes: file.rows.slice(2).map(([from, to], i) => ({ from: from as number | null, to: to as number | null, geometry: shapes(i + 2) })),
+  }
 })
 
 /** fetch the next files before playback or scrubbing reaches them */

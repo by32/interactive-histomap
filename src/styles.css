@@ -633,6 +633,12 @@ a:hover {
   text-decoration: underline;
   text-decoration-color: var(--edge);
 }
+/* public domain, so no licence asks for it: where room is short, the About page names it */
+@media (max-width: 800px), (max-height: 500px) {
+  .maplibregl-ctrl-attrib .room {
+    display: none;
+  }
+}
 
 /* ---------- details ---------- */
 .info-panel {

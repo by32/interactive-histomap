@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { feature } from 'topojson-client'
-import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { MultiPolygon, Position } from 'geojson'
 import { unpack, type PackedShapes } from '../src/data/eras'
 import { parsePolities } from '../src/data/polities'
@@ -43,11 +41,8 @@ const statesIn = (year: number) => {
 const peoplesIn = (year: number) =>
   shapesIn<People>(`peoples/${year}.json`, ([id, km2, x, y]) => ({ id, km2, label: point(x, y) }))
 
-const coast = json('land.json') as Topology<Record<string, GeometryCollection>>
-const land = feature(coast, Object.values(coast.objects)[0]).features.flatMap(({ geometry: g }) =>
-  g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [],
-)
-const bare = { kind: 'land' as const, shape: { geometry: (): MultiPolygon => ({ type: 'MultiPolygon', coordinates: land }) } }
+const coast = unpack(json('land.json') as PackedShapes)
+const bare = { kind: 'land' as const, shape: { geometry: (): MultiPolygon => coast(0) } }
 
 const maps = new Map<number, { names: MapName[]; lands: Lands }>()
 function mapOf(year: number): { names: MapName[]; lands: Lands } {
@@ -257,7 +252,7 @@ test('a name is not moved to an outpost while the country itself is on screen', 
 
 test('a country in full view keeps its name when the rest of the state is out of sight', () => {
   // Denmark in 1780, with only the southern tip of Norway below the top edge
-  const seen = placed(1780, { ...DESKTOP, zoom: 2.5, middle: [45, 40] }).seen.map(({ name }) => name.n)
+  const seen = placed(1780, { ...DESKTOP, zoom: 2.5, middle: [45, 41] }).seen.map(({ name }) => name.n)
   expect(seen).toContain('Denmark-Norway')
 })
 

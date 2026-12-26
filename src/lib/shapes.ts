@@ -9,10 +9,6 @@ export const inRing = ([x, y]: Position, ring: Position[]): boolean => {
   }
   return inside
 }
-const inPolygon = (at: Position, [shore, ...holes]: Position[][]): boolean =>
-  inRing(at, shore) && !holes.some((hole) => inRing(at, hole))
-export const inShape = (at: Position, { coordinates }: MultiPolygon): boolean => coordinates.some((part) => inPolygon(at, part))
-
 type Box = [west: number, south: number, east: number, north: number]
 const boxOf = (rings: Position[][]): Box => {
   const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
@@ -25,6 +21,19 @@ const boxOf = (rings: Position[][]): Box => {
     }
   return box
 }
+/** the box around a shore; a map asks for the same ones over and over */
+const boxes = new WeakMap<Position[], Box>()
+const frameOf = (shore: Position[]): Box => {
+  const box = boxes.get(shore) ?? boxOf([shore])
+  boxes.set(shore, box)
+  return box
+}
+
+const inPolygon = (at: Position, [shore, ...holes]: Position[][]): boolean => {
+  const [w, s, e, n] = frameOf(shore)
+  return at[0] >= w && at[0] <= e && at[1] >= s && at[1] <= n && inRing(at, shore) && !holes.some((hole) => inRing(at, hole))
+}
+export const inShape = (at: Position, { coordinates }: MultiPolygon): boolean => coordinates.some((part) => inPolygon(at, part))
 
 export type Corners = [[west: number, south: number], [east: number, north: number]]
 const sizeOf = ([[x0, y0], [x1, y1]]: Corners) => (x1 - x0) * (y1 - y0)
@@ -32,7 +41,7 @@ const largestOf = (all: Corners[]) => all.reduce((a, b) => (sizeOf(b) > sizeOf(a
 const meets = ([[a0, b0], [a1, b1]]: Corners, [[x0, y0], [x1, y1]]: Corners) => a0 < x1 && x0 < a1 && b0 < y1 && y0 < b1
 const partsOf = (shapes: MultiPolygon[]) =>
   shapes.flatMap((s) => s.coordinates.map(([shore]): Corners => {
-    const [west, south, east, north] = boxOf([shore])
+    const [west, south, east, north] = frameOf(shore)
     return [[west, south], [east, north]]
   }))
 
@@ -64,6 +73,22 @@ export function extentOf(dates: MultiPolygon[][], first: MultiPolygon[]): { main
   return { main: frame, heart: home ?? largestOf(main), strays: all.some((p) => !meets(p, frame)) }
 }
 
+/** where a parallel crosses the edges of a polygon: a place on it is inside if an odd number of these lie to its east */
+const crossings = (rings: Position[][], y: number): number[] => {
+  const at: number[] = []
+  for (const ring of rings)
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [[xi, yi], [xj, yj]] = [ring[i], ring[j]]
+      if (yi > y !== yj > y) at.push(((xj - xi) * (y - yi)) / (yj - yi) + xi)
+    }
+  return at
+}
+const within = (x: number, crossed: number[]): boolean => {
+  let inside = false
+  for (const at of crossed) if (x < at) inside = !inside
+  return inside
+}
+
 const STEPS = 24
 /** with less of a shape than this in view, its name would be read as its neighbour's */
 const MIN_IN_VIEW = 0.4
@@ -77,18 +102,22 @@ export function openSpot(shape: MultiPolygon, over: MultiPolygon[]): Position | 
   const near = over
     .flatMap((s) => s.coordinates)
     .filter(([shore]) => {
-      const [w, s, e, n] = boxOf([shore])
+      const [w, s, e, n] = frameOf(shore)
       return w < east && e > west && s < north && n > south
     })
   const mine: Position[] = []
   const open: Position[] = []
   const shut: Position[] = []
+  const rows = Array.from({ length: STEPS + 2 }, (_, j) => {
+    const y = south + ((j - 0.5) * (north - south)) / STEPS
+    return { y, own: shape.coordinates.map((part) => crossings(part, y)), theirs: near.map((part) => crossings(part, y)) }
+  })
   for (let i = -1; i <= STEPS; i++)
-    for (let j = -1; j <= STEPS; j++) {
-      const at: Position = [west + ((i + 0.5) * (east - west)) / STEPS, south + ((j + 0.5) * (north - south)) / STEPS]
-      const own = inShape(at, shape)
-      if (own) mine.push(at)
-      ;(own && !near.some((part) => inPolygon(at, part)) ? open : shut).push(at)
+    for (const { y, own, theirs } of rows) {
+      const at: Position = [west + ((i + 0.5) * (east - west)) / STEPS, y]
+      const held = own.some((part) => within(at[0], part))
+      if (held) mine.push(at)
+      ;(held && !theirs.some((part) => within(at[0], part)) ? open : shut).push(at)
     }
   if (!open.length || open.length < mine.length * MIN_IN_VIEW) return null
   // the open point farthest from any that is not
