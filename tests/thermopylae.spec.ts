@@ -172,8 +172,13 @@ test('the Blender assets load: soldiers, baked terrain, scenery, stills and the 
 })
 
 // The people who most need the video are those whose machine is too busy drawing the 3D view.
-test('the rendered film is offered on a machine that is never idle', async ({ page }) => {
+test('the rendered film is offered on a machine that is never idle, and the 3D view rests while it is open', async ({ page }) => {
+  // the film's opening is slow to draw in software WebGL: give it room
+  test.setTimeout(150_000)
   await page.addInitScript(() => {
+    const draw = WebGL2RenderingContext.prototype.drawElements
+    const count = Object.assign(window, { drawn: 0 })
+    WebGL2RenderingContext.prototype.drawElements = function (...args) { count.drawn++; draw.apply(this, args) }
     window.requestIdleCallback = (run, options) =>
       options?.timeout ? window.setTimeout(() => run({ didTimeout: true, timeRemaining: () => 0 }), options.timeout) : 0
   })
@@ -183,7 +188,15 @@ test('the rendered film is offered on a machine that is never idle', async ({ pa
   await page.goto('thermopylae.html')
   await expect(page.locator('body')).toHaveAttribute('data-rendered-film', 'available', { timeout: 60_000 })
   await page.getByRole('button', { name: 'Options' }).click()
-  await expect(page.getByRole('button', { name: 'Cycles render' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cycles render' }).click()
+  await expect(page.locator('#rendered-film')).toBeVisible()
+  // drawing behind the video would slow the very machines that need it
+  const drawn = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn)
+  const before = await drawn()
+  await page.waitForTimeout(5000)
+  expect(await drawn()).toBe(before)
+  await page.getByRole('button', { name: 'Close the rendered film' }).click()
+  await expect.poll(drawn, { timeout: 30_000 }).toBeGreaterThan(before)
 })
 
 test('the histomap links to the walkthrough', async ({ page }) => {

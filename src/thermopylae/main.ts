@@ -783,8 +783,11 @@ function drawnInSoftware() {
 const inSoftware = Boolean(gpu) && drawnInSoftware()
 if (gpu && !holdQuality && inSoftware) while (renderer.getPixelRatio() > 0.5) easeOff()
 
+const videoDialog = $<HTMLDialogElement>('#rendered-film')
 function frame() {
   timer.update()
+  // the rendered film covers the view: leave the machine to the video
+  if (videoDialog.open) { requestAnimationFrame(frame); return }
   const dt = Math.min(0.1, timer.getDelta())
   resize()
   if (!reducedMotion.matches) environmentTime += dt
