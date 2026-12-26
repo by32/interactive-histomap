@@ -25,8 +25,9 @@ export function setupRenderedFilm(currentTime: () => number, onOpen: () => void)
   let film: RenderedFilm | null = null
   fetch(`${BASE}film.json`)
     .then((r) => (r.ok ? (r.json() as Promise<RenderedFilm>) : null))
-    // checking it lays out every formation of the film: wait for a quiet moment
-    .then((f) => new Promise<RenderedFilm | null>((resolve) => 'requestIdleCallback' in window ? requestIdleCallback(() => resolve(f)) : setTimeout(() => resolve(f))))
+    // checking it lays out every formation of the film: wait for a quiet moment,
+    // but not for ever: a machine that struggles with the 3D view never has one
+    .then((f) => new Promise<RenderedFilm | null>((resolve) => 'requestIdleCallback' in window ? requestIdleCallback(() => resolve(f), { timeout: 3000 }) : setTimeout(() => resolve(f))))
     .then((f) => {
       if (!f) return
       // a render of an earlier version of the battle is not offered

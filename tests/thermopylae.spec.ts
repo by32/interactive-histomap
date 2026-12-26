@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
+import { filmFingerprint } from '../src/thermopylae/fingerprint'
 
 /** What goes wrong on the page as it runs. A shader that does not compile throws nothing: three.js says so in the console, and draws nothing. */
 function faults(page: Page): string[] {
@@ -168,6 +169,21 @@ test('the Blender assets load: soldiers, baked terrain, scenery, stills and the 
   // ...and only while it shows the battle as it is now
   if (hasFilm) await expect(page.locator('body')).toHaveAttribute('data-rendered-film', /^(available|stale)$/)
   expect(errors).toEqual([])
+})
+
+// The people who most need the video are those whose machine is too busy drawing the 3D view.
+test('the rendered film is offered on a machine that is never idle', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.requestIdleCallback = (run, options) =>
+      options?.timeout ? window.setTimeout(() => run({ didTimeout: true, timeRemaining: () => 0 }), options.timeout) : 0
+  })
+  await page.route('**/thermopylae/film/film.json', (route) => route.fulfill({
+    json: { fingerprint: filmFingerprint(), start: 0, duration: 226, sources: [{ src: 'film.webm', type: 'video/webm' }], poster: 'poster.jpg', chapters: 'chapters.vtt' },
+  }))
+  await page.goto('thermopylae.html')
+  await expect(page.locator('body')).toHaveAttribute('data-rendered-film', 'available', { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Options' }).click()
+  await expect(page.getByRole('button', { name: 'Cycles render' })).toBeVisible()
 })
 
 test('the histomap links to the walkthrough', async ({ page }) => {
