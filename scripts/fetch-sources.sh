@@ -40,6 +40,7 @@ e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b ne_50m_land.geo
 1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416 ne_10m_land.geojson
 2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9 ne_10m_lakes.geojson
 43913ce0f5c18fe4d551d628b836af0da59ba193631767b5012a7f97b6a5b615 ne_10m_lakes_historic.geojson
+bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a ne_10m_rivers_lake_centerlines.geojson
 FILES
 
 echo "npm run build:data -- --src $hb/geojson --clio $clio --ne $ne"

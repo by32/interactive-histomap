@@ -113,7 +113,7 @@ test('land, sea and lakes have their colours even while the map moves, and the f
   await expect.poll(() => asked).toEqual(['land.json', 'land.json', 'land-fine.json'])
 })
 
-test('the map paints the lakes and shores of the year', async ({ page }) => {
+test('the map paints the lakes, rivers and shores of the year', async ({ page }) => {
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
@@ -147,6 +147,14 @@ test('the map paints the lakes and shores of the year', async ({ page }) => {
   await expect.poll(async () => (await seen(0))[0], { timeout: 15_000 }).toBe(water)
   await go(2000)
   await expect.poll(async () => (await seen(0))[0], { timeout: 15_000 }).toBe(land)
+  // the Yellow River at Jinan, 170 km from the sea
+  seen = await closeTo(2000, [117, 36.73], 6)
+  const river = async () => (await seen(25)).filter((c) => c === line).length
+  await expect.poll(river, { timeout: 15_000 }).toBeGreaterThan(20)
+  await go(1500)
+  await expect.poll(river, { timeout: 15_000 }).toBe(0)
+  await go(2000)
+  await expect.poll(river, { timeout: 15_000 }).toBeGreaterThan(20)
   // the coast by Varna, some km of which the source leaves out: the Ottoman colour runs on to the water, and nothing stays bare
   seen = await closeTo(1700, [27.95, 43.1], 6)
   await expect

@@ -14,7 +14,7 @@ import type {
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { fingers, useStore } from '../store'
-import { dataUrl, loadCoast, loadPeoples, loadStates, prefetchAround, type Coast, type PeopleShape, type StateShape } from '../data/loader'
+import { dataUrl, loadCoast, loadPeoples, loadRivers, loadStates, prefetchAround, type Coast, type PeopleShape, type StateShape } from '../data/loader'
 import { changesOf, lasting, sameSince, thereIn } from '../lib/dated'
 import { hatchTile } from '../lib/canvas'
 import { REACHES } from '../data/eras'
@@ -191,6 +191,12 @@ const OUTER_SHORE_LINE: LineLayerSpecification['paint'] = {
   'line-width': ['interpolate', ['exponential', 2], ['zoom'], 0, ['*', 0.15, ['get', 'w']], 7, ['*', 19, ['get', 'w']]],
   'line-offset': ['interpolate', ['exponential', 2], ['zoom'], 0, ['*', -0.075, ['get', 'w']], 7, ['*', -9.5, ['get', 'w']]],
 }
+/** the largest rivers are there at every zoom, the others from about zoom 2.5 and zoom 4 */
+const RIVER_LINE: LineLayerSpecification['paint'] = {
+  'line-color': SHORE,
+  'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.8, 4, ['-', 1.8, ['*', 0.2, ['get', 'rank']]], 7, ['-', 3.4, ['*', 0.5, ['get', 'rank']]]],
+  'line-opacity': ['interpolate', ['linear'], ['zoom'], 2, ['step', ['get', 'rank'], 1, 2, 0], 2.6, ['step', ['get', 'rank'], 1, 3, 0], 3.4, ['step', ['get', 'rank'], 1, 3, 0], 4, 1],
+}
 
 /** borders before treaties and surveys were zones, not lines, and are drawn that way */
 const borderStyle = (year: number) =>
@@ -298,7 +304,7 @@ export default function MapView() {
   const [ready, setReady] = useState(false)
   /** this year's borders could not be loaded */
   const [missing, setMissing] = useState(false)
-  /** the years in which a lake comes or goes */
+  /** the years in which a lake or a river comes or goes */
   const [changes, setChanges] = useState<number[]>([])
   const timeline = useStore((s) => s.timeline)
   const entities = useStore((s) => s.entities)
@@ -340,7 +346,7 @@ export default function MapView() {
       // thinned out for a wide view, as other shapes are, its outlines would cross, and the water spill over the land
       map.addSource('sea', { type: 'geojson', data: EMPTY, tolerance: 0 })
       // the names with their lines, and the cities, are one source: each one sent makes the map draw again
-      for (const id of ['coast', 'lakes', 'names']) map.addSource(id, { type: 'geojson', data: EMPTY })
+      for (const id of ['coast', 'lakes', 'rivers', 'names']) map.addSource(id, { type: 'geojson', data: EMPTY })
       // every state of an entity shares its id, so hovering lights all of them
       for (const id of ['peoples', 'polities']) map.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
       // peoples and cultures, then states only historical-basemaps draws, then states
@@ -368,6 +374,7 @@ export default function MapView() {
       for (const { id, minzoom, filter, width } of STATE_SHORES)
         map.addLayer({ id, type: 'line', source: 'polities', minzoom, layout: { 'line-join': 'round', 'line-sort-key': ['get', 'order'] }, filter: part('shore', filter), paint: { 'line-width': shoreWidth(width), 'line-color': statesPaint(null) } })
       map.addLayer({ id: 'polities-fill', type: 'fill', source: 'polities', filter: part('land'), paint: { 'fill-color': statesPaint(null) } })
+      map.addLayer({ id: 'rivers', type: 'line', source: 'rivers', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: RIVER_LINE })
       map.addLayer({ id: 'polities-outline', type: 'line', source: 'polities', filter: part('first'), layout: { 'line-join': 'round' }, paint: { 'line-width': 0.8 } })
       for (const source of ['polities', 'peoples'])
         map.addLayer({
@@ -823,13 +830,25 @@ export default function MapView() {
     }
   }, [ready, timeline, entities, polities, mapYear, basemapYear, placeNames])
 
-  // the few lakes that have dried up or shrunk. A new filter
+  useEffect(() => {
+    if (!ready) return
+    loadRivers()
+      .then((rivers) => {
+        setChanges((others) => [...others, ...changesOf(rivers)])
+        ;(mapRef.current?.getSource('rivers') as GeoJSONSource | undefined)?.setData(
+          collect(rivers.map((r) => shape({ rank: r.rank, ...lasting(r) }, { type: 'MultiLineString', coordinates: r.lines }))),
+        )
+      })
+      .catch((err) => console.error(err))
+  }, [ready])
+
+  // the few lakes that have dried up or shrunk, and the rivers that ran elsewhere. A new filter
   // makes the map cut its tiles again, so it changes only in the years when they do
   const waters = sameSince(changes, year)
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    for (const layer of ['lakes', 'lakes-shore']) map.setFilter(layer, thereIn(waters))
+    for (const layer of ['lakes', 'lakes-shore', 'rivers']) map.setFilter(layer, thereIn(waters))
   }, [ready, waters])
 
   const era = year < 1650 ? 0 : year < 1815 ? 1 : 2

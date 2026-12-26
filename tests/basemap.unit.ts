@@ -13,7 +13,7 @@ import type { Timeline } from '../src/types'
 // @ts-expect-error the build's own code, which has no types
 import { groundFrom, ISLET, LAKE, LAND, measure, REACHES as BUILT, smooth, WATER as WET } from '../scripts/data/shore.mjs'
 
-// What the states are drawn on: the coastline at both levels of detail, and the lakes.
+// What the states are drawn on: the coastline at both levels of detail, the lakes and the rivers.
 const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
 const LEVELS = ['land.json', 'land-fine.json'] as const
 const coastOf = (name: (typeof LEVELS)[number]) => {
@@ -147,8 +147,9 @@ test('the files have the years that scripts/lakes.json gives', () => {
   }
 })
 
-test('the lakes change with the first year that differs, and in no other', () => {
-  const all = coasts['land.json'].lakes
+test('the lakes and rivers change with the first year that differs, and in no other', () => {
+  const rivers = (json('public/data/rivers.json').rows as [string, number, number | null, number | null][]).map(([, , from, to]) => ({ from, to }))
+  const all = [...coasts['land.json'].lakes, ...rivers]
   const changes = changesOf(all)
   const there = (year: number) => all.map(({ from, to }) => shown(from, to, year)).join()
   let differ = 0

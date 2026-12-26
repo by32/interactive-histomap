@@ -17,6 +17,7 @@
 //   peoples/<year>.json  peoples, cultures and basemap-only states (same format)
 //   land.json            the coastline and the larger lakes (same format)
 //   land-fine.json       the same in more detail, for a closer look
+//   rivers.json          the larger rivers, with the years each stretch ran where it does today
 //   disputes.json        both sources' figures at every shared date, and our rulings
 //   cities.json          time-tagged historical cities
 //
@@ -30,6 +31,7 @@ import mapshaper from 'mapshaper'
 import area from '@turf/area'
 import { feature as unpackTopo } from 'topojson-client'
 import { buildCoast, inside as covers } from './data/coast.mjs'
+import { buildRivers } from './data/rivers.mjs'
 import { basemapClassifier, correctNames, earlyNameProblems, key, slug } from './data/names.mjs'
 import { hashStr, shade } from './data/colors.mjs'
 import { LAST_YEAR, loadCliopatria, nextYear, prevYear } from './data/cliopatria.mjs'
@@ -453,7 +455,7 @@ for (const [id, list] of Object.entries(gapNotes.gaps))
     if (!streamGaps.get(id)?.some((x) => x.from === g.from && x.to === g.to)) failures.push(`gaps.json: ${id} ${g.from}..${g.to} is not a gap`)
 
 // ---- geometry ------------------------------------------------------------
-// the coast first: nothing is deleted before every input has been read
+// the coast and the rivers first: nothing is deleted before every input has been read
 const pinned = new Map([...fs.readFileSync(path.join(ROOT, 'scripts', 'fetch-sources.sh'), 'utf8').matchAll(/^([0-9a-f]{64}) (ne_\S+)$/gm)].map(([, sum, file]) => [file, sum]))
 const naturalEarth = (name) => {
   const file = `ne_${name}.geojson`
@@ -467,6 +469,7 @@ const coast = await buildCoast(
   lakeRules,
   msRun,
 )
+const rivers = await buildRivers(naturalEarth('10m_rivers_lake_centerlines'), readJson(ROOT, 'scripts', 'rivers.json').rivers, msRun)
 const groundAt = groundFrom(coast.land, coast.changed, lakeRules.leftOpen.map(({ at }) => at))
 for (const dir of ['years', 'states', 'peoples']) fs.rmSync(path.join(OUT, dir), { recursive: true, force: true })
 const written = []
@@ -483,6 +486,7 @@ const asJson = (features) => JSON.stringify({ type: 'FeatureCollection', feature
 
 write('land.json', coast.wide)
 write('land-fine.json', coast.fine)
+write('rivers.json', rivers)
 log(`coastline: ${coast.lakes} lakes, ${coast.islands} islands added to the wide view`)
 
 // every row as it was published: it is the 0.01° grid that joins their borders

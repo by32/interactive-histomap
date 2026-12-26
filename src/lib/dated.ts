@@ -1,4 +1,4 @@
-// The lakes that were not always there, or not as they are today.
+// The lakes and rivers that were not always where they are today.
 import type { ExpressionSpecification } from 'maplibre-gl'
 
 interface Dated {

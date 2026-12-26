@@ -200,7 +200,7 @@ two-page Vite build: `index.html` (the histomap) and `thermopylae.html` (the wal
 `public/data/` is generated and committed (about 6.3 MB, fetched as needed): the ribbon's areas (`timeline.json`), every
 state and people (`entities.json`, `polities.json`), state borders in ten files by era
 (`states/`), 52 maps of peoples (`peoples/`), the coast and lakes at two levels of detail (`land.json`,
-`land-fine.json`), and the two sources' figures side by side (`disputes.json`).
+`land-fine.json`), rivers (`rivers.json`), and the two sources' figures side by side (`disputes.json`).
 
 To regenerate it:
 
@@ -224,8 +224,8 @@ The pipeline (`scripts/build-data.mjs`, a few minutes):
    data or by a written ruling (`scripts/rulings.json`),
 5. writes borders once each, in files by era, with every shape tagged with the years it held, and
    marks which stretches are shore, where the coastline takes over as the border,
-6. makes the coast and lakes from Natural Earth. Which lakes, and in which years, is decided in
-   `scripts/lakes.json`, each exception with its reason and source,
+6. makes the coast, lakes and rivers from Natural Earth. Which lakes and rivers, and in which years, is
+   decided in `scripts/lakes.json` and `scripts/rivers.json`, each exception with its reason and source,
 7. fails if a name on a BC map falls outside its accepted dates (`scripts/early-names.json`), a large
    state is uncurated, a band vanishes without a reason (`scripts/gaps.json`), a
    conflict has no ruling, or the files exceed their size budget.
@@ -244,7 +244,7 @@ Settings → Pages → Source: *GitHub Actions*).
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Described in Bennett et al.,
   [*Scientific Data* 12:247 (2025)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11822181/). We
   corrected and regrouped it, and rounded its outlines to about 1 km; see [ERRATA.md](ERRATA.md).
-- Coastline and lakes: made with [Natural Earth](https://www.naturalearthdata.com) v5.1.2, public
+- Coastline, lakes and rivers: made with [Natural Earth](https://www.naturalearthdata.com) v5.1.2, public
   domain.
 - Peoples and cultures, and the second opinion on areas:
   [historical-basemaps](https://github.com/aourednik/historical-basemaps) by **André Ourednik**,

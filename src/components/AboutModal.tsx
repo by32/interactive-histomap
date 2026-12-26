@@ -111,7 +111,9 @@ export default function AboutModal() {
           </li>
           <li>
             <strong>The coast is today&rsquo;s, at every date.</strong> In 10,000&nbsp;BC the sea was
-            far lower and Britain was joined to the continent; the map does not show that.
+            far lower and Britain was joined to the continent; the map does not show that. Rivers
+            follow today&rsquo;s courses too. Where one is known to have run about 100&nbsp;km away or
+            more, as the lower Yellow River did, that stretch is left out for those years.
             Reservoirs are never shown. The Aral Sea has its old size until 1989, and from 1990 it is
             what was left of it later. No area figure depends on any of this. Many small islands have
             no colour, because the source does not say whose they were.
@@ -150,7 +152,7 @@ export default function AboutModal() {
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
             CC BY 4.0
           </a>
-          ), adapted: corrected, regrouped and rounded to about 1 km. Coastline and lakes:{' '}
+          ), adapted: corrected, regrouped and rounded to about 1 km. Coastline, lakes and rivers:{' '}
           <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">
             Natural Earth
           </a>{' '}

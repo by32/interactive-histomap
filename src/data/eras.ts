@@ -120,3 +120,14 @@ export function unpack({ borders, shore = '', scale = SCALE, rings, rows }: Pack
     )
   return Object.assign(geometry, { outlines })
 }
+
+/** lines on their own, each one's points as steps from the one before */
+export function unpackLines({ lines, scale }: { lines: string[]; scale: number }): Position[][] {
+  return lines.map((text) => {
+    const flat = decode(text)
+    const line: Position[] = []
+    let [x, y] = [0, 0]
+    for (let i = 0; i < flat.length; i += 2) line.push([(x += flat[i]) / scale, (y += flat[i + 1]) / scale])
+    return line
+  })
+}

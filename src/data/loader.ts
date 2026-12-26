@@ -2,7 +2,7 @@ import type { MultiPolygon, Position } from 'geojson'
 import type { Disputes, EntityIndex, Polity, Timeline, TimelineFile } from '../types'
 import { retune } from '../lib/colour'
 import { indexAt, makeTimeline, peoplesYear } from '../lib/time'
-import { unpack, type PackedShapes, type Step } from './eras'
+import { unpack, unpackLines, type PackedShapes, type Step } from './eras'
 import { parsePolities, type PolityRow } from './polities'
 
 /** the build stamps every address, so a browser never mixes one release's data with another's */
@@ -114,6 +114,20 @@ export interface Coast {
   water: MultiPolygon
   lakes: { from: number | null; to: number | null; geometry: MultiPolygon }[]
 }
+/** a stretch of river, with the years its bed lay where it does today */
+export interface River {
+  rank: number
+  from: number | null
+  to: number | null
+  lines: Position[][]
+}
+export const loadRivers = async (): Promise<River[]> => {
+  type Row = [name: string, rank: number, from: number | null, to: number | null, lines: number[]]
+  const file = await getPatiently<{ scale: number; lines: string[]; rows: Row[] }>('rivers.json')
+  const lines = unpackLines(file)
+  return file.rows.map(([, rank, from, to, ids]) => ({ rank, from, to, lines: ids.map((id) => lines[id]) }))
+}
+
 /** `land.json` for the whole world, `land-fine.json` for a closer look */
 export const loadCoast = cached(async (name: 'land.json' | 'land-fine.json'): Promise<Coast> => {
   const file = await getPatiently<PackedShapes>(name)

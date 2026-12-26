@@ -28,6 +28,7 @@ export function loadData(root) {
     corrections: json('scripts/corrections.json'),
     earlyNames: json('scripts/early-names.json'),
     lakes: json('scripts/lakes.json'),
+    rivers: json('scripts/rivers.json').rivers,
   }
 }
 
@@ -177,7 +178,7 @@ const cell = (text) => text.replaceAll('|', '\\|')
 
 /** the generated blocks of ERRATA.md, by marker name */
 export function errataBlocks(data) {
-  const { timeline, entities, disputes, events, corrections, earlyNames, lakes } = data
+  const { timeline, entities, disputes, events, corrections, earlyNames, lakes, rivers } = data
   const years = ([from, to]) => (from === null ? `until ${formatYear(to)}` : to === null ? `from ${formatYear(from)}` : `${formatYear(from)} to ${formatYear(to)}`)
   const out = (dry) => lakes.leaveOut.filter((l) => (l.kind === 'dry') === dry)
   const peaks = againstPublished(data)
@@ -218,6 +219,11 @@ export function errataBlocks(data) {
       'On the map at every date, though Natural Earth files them as reservoirs:',
       table(['Lake', 'Remark', 'Reference'], lakes.takeIn.map((l) => [l.name, l.why ?? '', links(l.source)])),
     ].join('\n\n'),
+    rivers: table(
+      ['River', 'Stretch left out', 'Why', 'Reference'],
+      rivers.flatMap((r) => (r.elsewhere ?? []).map((e) => [r.name, e.years.map(years).join('<br>'), e.why, links(e.source)])),
+    ),
+    shifts: table(['River', 'What is not on the map', 'Reference'], rivers.filter((r) => r.nearby).map((r) => [r.name, r.nearby.why, links(r.nearby.source)])),
     undrawn: table(['State', 'Years', 'What is left off', 'Reference'], corrections.undrawn.map((u) => [u.name, span(u), u.note, links(u.source)])),
     corrections: corrections.cliopatria.map((c, i) => `${i + 1}. **${c.name}, ${span(c)}.** ${c.note} (Source: ${c.source}.)`).join('\n'),
   }

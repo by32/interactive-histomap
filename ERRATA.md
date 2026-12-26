@@ -820,11 +820,11 @@ the conventional date, so the event's own state is not yet on the map:
 | 1949: People's Republic of China proclaimed | China (PRC) | Cliopatria's Republic of China runs to the end of 1949, the People's Republic from 1950. |
 <!-- end:events -->
 
-## The map underneath: coast and lakes
+## The map underneath: coast, lakes and rivers
 
-The coastline and lakes are [Natural Earth](https://www.naturalearthdata.com)'s, at a scale of
+The coastline, lakes and rivers are [Natural Earth](https://www.naturalearthdata.com)'s, at a scale of
 1:50 million for the world and 1:10 million closer in. **They are today's, at every date**, apart from
-the lakes below. In 10,000 BC the sea stood some 50 to 60 m lower, and Britain was joined to the
+the lakes and rivers below. In 10,000 BC the sea stood some 50 to 60 m lower, and Britain was joined to the
 continent; the map does not show that. Nor does it show coasts that rivers have built since, such as
 those of southern Iraq, the Po, the Nile and the Yellow River, or land won from the sea, as in the Netherlands.
 None of this enters any area figure: those are Cliopatria's.
@@ -954,6 +954,46 @@ Other lakes keep today's outline, although it is wrong for part of the time:
   [Hamun lakes](https://www.usgs.gov/publications/anthropogenic-stressors-compound-climate-impacts-inland-lake-dynamics-case-hamun-lakes) of Iran and Afghanistan (3,809 km² in 1999, dry in 2012),
   [Faguibine](https://en.wikipedia.org/wiki/Lake_Faguibine) in Mali (590 km², mostly dry since the 1970s) and
   [Amik](https://en.wikipedia.org/wiki/Lake_Amik) in Turkey (300 to 350 km², drained by the 1970s). There will be others.
+
+**Rivers** are shown by their courses today, 59 of the best known. Where a stretch ran about 100 km away or more, it is left out for those
+years, and the river stops short:
+
+<!-- begin:rivers -->
+| River | Stretch left out | Why | Reference |
+|---|---|---|---|
+| Yellow River | until AD 70<br>1048 to 1128<br>1938 to 1947 | Until AD 11 it reached the sea near Tianjin, by two courses, before and after 602 BC, then it flooded for decades; the bed near today's was dug in AD 70. From 1048 it ran north again. From 1938 to 1947, after its dikes were cut, it ran south to the Huai | [Changes in the course of the Yellow River](https://en.wikipedia.org/wiki/Changes_in_the_course_of_the_Yellow_River) |
+| Yellow River | 1128 to 1855 | It ran south to the Huai and the Yellow Sea. The change of 1128 took decades | [Changes in the course of the Yellow River](https://en.wikipedia.org/wiki/Changes_in_the_course_of_the_Yellow_River) |
+| Mississippi | until 1800 BC | From about 3700 BC it reached the sea by Bayou Teche, to the west; where it ran before that, this reference does not say. The years here are converted from radiocarbon dates, and other references differ by up to 1,000 years | [esurf.copernicus.org](https://esurf.copernicus.org/articles/5/689/2017/esurf-5-689-2017.pdf) |
+| Mississippi | 1800 BC to AD 500 | It ran on eastwards from New Orleans, through the St Bernard delta | [esurf.copernicus.org](https://esurf.copernicus.org/articles/5/689/2017/esurf-5-689-2017.pdf) |
+| Mississippi | AD 500 to 1000 | It reached the sea by Bayou Lafourche. Today's course past New Orleans opened at some time between about 600 and 1000, and both were active until about 1400 to 1500 | [esurf.copernicus.org](https://esurf.copernicus.org/articles/5/689/2017/esurf-5-689-2017.pdf) |
+| Amu Darya | until 1000 BC<br>AD 400 to AD 600<br>1221 to 1573 | In early times it reached the Aral Sea further east, by the Akchadarya; twice later it turned west to Lake Sarygamysh. The years before 1221 are rounded and uncertain | [cawater-info.net](https://cawater-info.net/aral/pdf/krivonogov-et-al-en.pdf) |
+| Syr Darya | until 200 BC | It ran further south, by the Inkardarya and then the Janadarya. The end is known only as the 4th to 2nd century BC | [cawater-info.net](https://cawater-info.net/aral/pdf/krivonogov-et-al-en.pdf) |
+| Brahmaputra | until 1787 | It ran up to about 100 km further east, by Mymensingh. The change to today's Jamuna began about 1787 and took decades; how often it had switched before is not known | [en.banglapedia.org](https://en.banglapedia.org/index.php/Old_Brahmaputra_River), [news.climate.columbia.edu](https://news.climate.columbia.edu/2013/02/23/jamuna-river/) |
+<!-- end:rivers -->
+
+Smaller shifts are not shown. These are the ones we know of:
+
+<!-- begin:shifts -->
+| River | What is not on the map | Reference |
+|---|---|---|
+| Nile | In the age of the pharaohs the delta had about five main arms. Only the two of today are drawn | [Nile Delta](https://en.wikipedia.org/wiki/Nile_Delta) |
+| Tigris | From some time between 430 and 635 until the 16th century it ran further west below Kut, by Wasit, up to about 90 km away | [etheses.durham.ac.uk](https://etheses.durham.ac.uk/id/eprint/11752/1/Jaafar_Jotheri_PhD_Thesis_.pdf) |
+| Euphrates | Its main branch changed several times in Babylonia. Nippur, 74 km away, once stood on one of them | [etheses.durham.ac.uk](https://etheses.durham.ac.uk/id/eprint/11752/1/Jaafar_Jotheri_PhD_Thesis_.pdf) |
+| Indus | Until 1758 it ran up to 40 km further east in Sindh. An older view, now mostly rejected, has it up to 110 km east until the 8th century | [erdkunde.uni-bonn.de](https://www.erdkunde.uni-bonn.de/article/download/1506/1495/1509) |
+| Ganges | Its main arm is now the Padma. The Hooghly, 136 km to the west, was the larger from some time after 500 BC until between 1200 and 1500; references disagree. Both are drawn at every date. About 250 years ago the Padma reached the sea along today's Arial Khan, some 50 km from its mouth now | [Ganges](https://en.wikipedia.org/wiki/Ganges), [edepot.wur.nl](https://edepot.wur.nl/317989) |
+| Danube | The arms of its delta took turns as the main one; they are 30 to 60 km apart | [whoi.edu](https://www.whoi.edu/cms/files/Danube_Geology_2006_45585.pdf) |
+| Niger | One theory has its upper course once ending in lakes north of Timbuktu. No date is agreed | [revistas.ufpr.br](https://revistas.ufpr.br/abequa/article/download/103780/77970/481151) |
+| Amazon | The lower Ucayali has moved by 75 to 100 km, at an unknown date | [core.ac.uk](https://core.ac.uk/download/39863134.pdf) |
+| Rhine | In Roman times its main mouth was at Katwijk, 30 km north of today's. The last stretch of its southern arm, the Waal, was dug in 1870; the water reached the sea close by before that | [Oude Rijn (Utrecht and South Holland)](https://en.wikipedia.org/wiki/Oude_Rijn_%28Utrecht_and_South_Holland%29), [Nieuwe Merwede](https://en.wikipedia.org/wiki/Nieuwe_Merwede) |
+| Murray | Until about 1450 it ran up to 43 km further north above Swan Hill | [Cadell Fault](https://en.wikipedia.org/wiki/Cadell_Fault) |
+| Rio Grande | Its delta has many old channels, up to 43 km away, with no dates | [nps.gov](https://www.nps.gov/articles/000/resacas.htm) |
+| Irrawaddy | Until about AD 500 to 700 the main arm of its delta lay further west | [backend.orbit.dtu.dk](https://backend.orbit.dtu.dk/ws/files/150427561/esurf_6_451_2018.pdf) |
+| Tarim | Its lower course, which wandered between Lop Nur and Lake Taitema, is not drawn at any date | [Tarim River](https://en.wikipedia.org/wiki/Tarim_River) |
+| Rhône | Its arms below Arles moved until about 1711 | [cp.copernicus.org](https://cp.copernicus.org/articles/12/2161/2016/cp-12-2161-2016.pdf) |
+| Vistula | Until 1371 its larger arm ran east, to a mouth about 30 km away | [Vistula](https://en.wikipedia.org/wiki/Vistula) |
+| Po | Until the 12th century its last stretch ran south of Ferrara, up to 42 km away | [Geological processes in the Anthropocene: the Po River Delta](https://www.coastalwiki.org/wiki/Geological_processes_in_the_Anthropocene:_the_Po_River_Delta) |
+| Magdalena | The line follows the arm by Mompox, the main one until about 1860. Today most of the water takes another, up to 40 km west | [searchanddiscovery.com](https://www.searchanddiscovery.com/abstracts/pdf/2015/90235gtw/abstracts/ndx_mor.pdf) |
+<!-- end:shifts -->
 
 ## Known errors and limits, not patched
 
