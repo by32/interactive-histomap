@@ -24,7 +24,7 @@ import { BEYOND, isClear, middleOf, placeMapNames, touch, type Box, type Lands, 
 import { openEvent } from '../lib/openEvent'
 import { valueIn } from '../lib/search'
 import { extentOf, inShape, openSpot, type Corners } from '../lib/shapes'
-import { inSpans, peoplesYear, recordSpan } from '../lib/time'
+import { focusDates, inSpans, peoplesYear, recordSpan } from '../lib/time'
 import type { ByYear, EntityInfo, HistoricalEvent, Timeline } from '../types'
 import events from '../data/events.json'
 import YearReadout from './YearReadout'
@@ -1035,7 +1035,7 @@ export default function MapView() {
     writeNames()
   }, [ready, showBattles, writeNames])
 
-  // empire-focus: the selected state's extent at up to 24 dates across its life
+  // empire-focus: the selected state's extent across its life, or a people's on all its maps
   const focusOn = useStore((s) => s.focusOn)
   useEffect(() => {
     const map = mapRef.current
@@ -1048,21 +1048,19 @@ export default function MapView() {
     }
     let cancelled = false
     const recorded = Boolean(info.spans?.length)
-    let years = recorded ? timeline.dates.filter((d) => inSpans(info.spans, d)) : (info.maps ?? [])
-    if (years.length > 24) {
-      const step = (years.length - 1) / 23
-      years = Array.from({ length: 24 }, (_, i) => years[Math.round(i * step)])
-    }
+    const years = recorded ? focusDates(timeline, selectedId, info.spans).dates : (info.maps ?? [])
+    // where it began, which need not be among them
+    const began = (recorded && timeline.dates.find((d) => inSpans(info.spans, d))) || years[0]
     const shapesIn = async (y: number): Promise<(StateShape | PeopleShape)[]> =>
       recorded
         ? (await loadStates(timeline, y)).filter((s) => polities[s.polity].entity === selectedId)
         : (await loadPeoples(y)).filter((p) => p.id === selectedId)
-    Promise.all(years.map(shapesIn))
-      .then((all) => {
+    Promise.all([years.length ? shapesIn(began) : [], ...years.map(shapesIn)])
+      .then(([first, ...all]) => {
         if (cancelled || !mapRef.current) return
         const lands = all.map((shapes) => shapes.map((s) => s.geometry()))
         source?.setData(collect(all.flatMap((shapes, y) => edgesOf(shapes, { corners: false }).flatMap((edges, i) => partsOf({ c: info.c }, lands[y][i], { ...edges, first: [] })))))
-        const extent = extentOf(lands, lands[0])
+        const extent = extentOf(lands, first.map((s) => s.geometry()))
         if (framing.current !== 'reader') framing.current = 'state'
         if (extent) travel(map, extent.main, extent.heart, 4.5, still() ? 0 : 900)
       })

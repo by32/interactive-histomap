@@ -81,3 +81,25 @@ export function parseYear(text: string): number | null {
   const bc = Boolean(m[2]) || /^b/i.test(m[4] ?? '')
   return n === 0 ? null : bc ? -n : n
 }
+
+const TRACED = 24
+/**
+ * The dates at which Focus draws a state's land, 24 at most, for it lays them over one another. If it had no more
+ * extents than that, each is there, with other dates between them, so that what it held for longer is mostly
+ * darker. Otherwise it is the date with the most land from each of 24 equal runs of its dates, and its peak is
+ * always one of them.
+ */
+export function focusDates(t: Timeline, id: string, spans: [number, number][] | undefined): { dates: number[]; whole: boolean } {
+  const all = t.dates.filter((d) => inSpans(spans, d))
+  if (all.length <= TRACED) return { dates: all, whole: true }
+  const changed = new Set((t.series[id] ?? []).flatMap((first, i) => (i % 3 ? [] : [t.dates[first]])))
+  if (changed.size <= TRACED) {
+    const rest = all.filter((d) => !changed.has(d))
+    const more = TRACED - changed.size
+    for (let i = 0; i < more; i++) changed.add(rest[Math.floor(((i + 0.5) * rest.length) / more)])
+    return { dates: [...changed].sort((a, b) => a - b), whole: true }
+  }
+  const start = (i: number) => Math.floor((i * all.length) / TRACED)
+  const largest = (a: number, b: number) => (areaAt(t, id, b) > areaAt(t, id, a) ? b : a)
+  return { dates: Array.from({ length: TRACED }, (_, i) => all.slice(start(i), start(i + 1)).reduce(largest)), whole: false }
+}

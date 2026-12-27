@@ -7,7 +7,7 @@ import { CloseIcon, ExternalIcon, TraceIcon } from './icons'
 import { formatArea, formatShare, formatSpan, formatYear, precisionLabel, wikipediaUrl } from '../lib/format'
 import { figureFor, firstOnBasemaps, ratioOf } from '../lib/ribbonLayout'
 import { valueIn } from '../lib/search'
-import { areaAt, inSpans, nextYear, shareAt } from '../lib/time'
+import { areaAt, focusDates, inSpans, nextYear, shareAt } from '../lib/time'
 import type { Disputes, EntityIndex, Timeline } from '../types'
 
 /** a state's size over its own lifetime; click to go to a year */
@@ -202,6 +202,7 @@ export default function InfoPanel() {
   const polity = clicked && (inSpans(clicked.spans, year) ? clicked : now.length === 1 ? now[0] : undefined)
   const member = polity && polity.name !== info.n ? polity : undefined
   const life = info.spans?.length ? formatSpan([info.spans[0][0], info.spans[info.spans.length - 1][1]]) : null
+  const traced = focusOn && life ? focusDates(timeline, selectedId, info.spans) : null
   const published = disputes?.published?.[selectedId]
   // a state's article can change with its government
   const article = member
@@ -328,7 +329,7 @@ export default function InfoPanel() {
         <CloseIcon />
       </button>
       <div className="info-actions">
-        {focusOn && life && <p className="focus-note">Shaded on the map: all the land it held, {life}</p>}
+        {traced && <p className="focus-note">Shaded on the map: {traced.whole ? 'all the land it held' : `its land at ${traced.dates.length} dates, peak included`}, {life}</p>}
         <button
           className="text-btn focus-btn"
           aria-pressed={focusOn}

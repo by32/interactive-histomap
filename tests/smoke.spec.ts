@@ -636,6 +636,44 @@ for (const [width, height] of [[390, 844], [667, 375]])
     } else expect(await under(x, panel.y - 30)).toBe(name)
   })
 
+test('Focus says what it shades: all of a short life, and 24 dates of a long one', async ({ page }) => {
+  await page.goto('#y=1250&s=mongol-empire')
+  const focus = page.locator('.focus-btn')
+  await focus.click()
+  await expect(page.locator('.focus-note')).toHaveText('Shaded on the map: all the land it held, 1206 – 1293')
+  await focus.click()
+  await expect(page.locator('.focus-note')).toHaveCount(0)
+  await page.goto('#y=2024&s=greece-modern')
+  await focus.click()
+  await expect(page.locator('.focus-note')).toHaveText('Shaded on the map: its land at 24 dates, peak included, 1800 – 2024')
+  // and the map draws them: what goes when Focus ends is the land about Smyrna and in Thrace that Greece held in 1920
+  const map = (await page.locator('.maplibregl-canvas').boundingBox())!
+  const clip = { ...map, width: (await page.locator('.info-panel').boundingBox())!.x - map.x - 10 }
+  const seen = async () => sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer()
+  // once it has come to rest, and is not the picture that it must differ from
+  const settled = async (other?: Buffer) => {
+    let last = await seen()
+    await expect(async () => {
+      const now = await seen()
+      const still = now.equals(last)
+      last = now
+      expect(still && !(other && now.equals(other))).toBe(true)
+    }).toPass({ intervals: [1000], timeout: 30_000 })
+    return last
+  }
+  await page.waitForTimeout(3000)
+  const on = await settled()
+  await focus.click()
+  const off = await settled(on)
+  // the most of it side by side, for old borders go too, but are thin lines
+  let [run, widest] = [0, 0]
+  for (let i = 0; i < on.length; i += 3) {
+    run = Math.abs(on[i] - off[i]) + Math.abs(on[i + 1] - off[i + 1]) + Math.abs(on[i + 2] - off[i + 2]) > 12 ? run + 1 : 0
+    widest = Math.max(widest, run)
+  }
+  expect(widest, 'px of land in a row').toBeGreaterThan(40)
+})
+
 test('each map stays up as long as the speed button says', async ({ page }) => {
   await page.goto('#y=1700')
   const label = page.locator('.year-label')

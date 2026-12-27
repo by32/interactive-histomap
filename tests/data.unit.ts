@@ -4,7 +4,7 @@ import { againstPublished, errataBlocks, facts, LATE_EVENTS, lateEvents, loadDat
 import { cellArea, eachCell } from '../scripts/data/grid.mjs'
 import { eventsNear, FULL_VIEW, layoutFrame, legible, LINED, makeAxis, stackBands, ticks, viewOfYears, zoomOf, MAX_ZOOM, ratioOf } from '../src/lib/ribbonLayout'
 import { fitNames } from '../src/lib/ribbonNames'
-import { areaAt, areaAtIndex, clampYear, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
+import { areaAt, areaAtIndex, clampYear, focusDates, inSpans, nextYear, parseYear, prevYear, recordSpan, stepStop } from '../src/lib/time'
 import { buildSearch, drawnAs, fold, onMap, search, valueIn } from '../src/lib/search'
 import { SPEEDS } from '../src/store'
 import { linkTo, linkedState, resolveEntity } from '../src/lib/urlState'
@@ -716,4 +716,27 @@ test('zoomed in, a thin band along the edge has its name too', () => {
     }
   }
   expect(thin).toEqual(expect.arrayContaining(['maya', 'aksum', 'inca', 'kush']))
+})
+
+test('Focus draws every state at its largest, and says when it leaves dates out', () => {
+  for (const id of states) {
+    const all = dates.filter((d) => inSpans(entities[id].spans, d))
+    const { dates: traced, whole } = focusDates(timeline, id, entities[id].spans)
+    expect(traced.filter((d, i) => all.includes(d) && !(d <= traced[i - 1])), `${id}: up to 24 of its dates, in order`).toHaveLength(Math.min(24, all.length))
+    // one for every time that its land changed, or it does not say that it is all the land
+    const runs = timeline.series[id].flatMap((from, i, r) => (i % 3 ? [] : [[dates[from], dates[r[i + 1]]]]))
+    expect(runs.every(([from, to]) => traced.some((d) => from <= d && d <= to)), `${id}: each of its ${runs.length} extents`).toBe(whole)
+    expect(whole, id).toBe(all.length <= 24 || runs.length <= 24)
+    // the peak that the details give for it
+    const peak = areaAt(timeline, id, entities[id].peakYear!)
+    expect(peak, id).toBeGreaterThan(0)
+    expect(Math.max(...traced.map((d) => areaAt(timeline, id, d))), `${id}: the peak of ${entities[id].peakYear}`).toBe(peak)
+  }
+})
+
+test('Focus on Greece shades Smyrna and East Thrace, which it held for three years', () => {
+  const traced = focusDates(timeline, 'greece-modern', entities['greece-modern'].spans).dates
+  const land = eras().flatMap(({ rows, geometry }) => rows.flatMap(([polity, from, to], i) => (polityOf[polity] === 'greece-modern' && traced.some((d) => from <= d && d <= to) ? [geometry(i)] : [])))
+  for (const at of [[27.3, 38.4], [27, 41.3], [23.7, 38.1]]) expect(land.some((shape) => inShape(at, shape)), `${at}`).toBe(true)
+  expect(land.some((shape) => inShape([32.8, 39.9], shape)), 'but not Ankara').toBe(false)
 })
